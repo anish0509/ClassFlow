@@ -28,6 +28,7 @@ yarn-error.*
 
 # macOS
 .DS_Store
+**/.DS_Store
 *.pem
 
 # local env files
@@ -36,6 +37,15 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
-# generated native folders
-/ios
+# Local scratch, logs, binary dumps, and reference folders
+/.build/
+/extra files/
+/main
+
+# iOS build and user-specific Xcode files (keep ios/ source tracked)
+/ios/.build/
+/ios/ClassFlowPreview.app/
+/ios/DerivedData/
+**/xcuserdata/
+*.xcresult/
 
