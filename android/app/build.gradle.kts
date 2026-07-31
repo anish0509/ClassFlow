@@ -29,8 +29,8 @@ android {
         applicationId = "com.anish18.classflow"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 20427
+        versionName = "2.5.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -73,6 +73,7 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+        freeCompilerArgs += listOf("-Xcontext-receivers")
     }
 
     buildFeatures {
@@ -97,15 +98,19 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
     implementation("androidx.activity:activity-compose:1.8.2")
     implementation("androidx.appcompat:appcompat:1.6.1")
+    implementation("androidx.startup:startup-runtime:1.1.1")
 
     // Compose
-    val composeBom = platform("androidx.compose:compose-bom:2024.02.00")
+    val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+
+    // Phosphor Icons for iOS/SF-Symbols inspired iconography
+    implementation("com.adamglin:phosphor-icon:1.0.0")
 
     // Navigation
     implementation("androidx.navigation:navigation-compose:2.7.7")
@@ -130,14 +135,24 @@ dependencies {
     // JSON Serialization
     implementation("com.google.code.gson:gson:2.10.1")
 
+    // Google Gemini Generative AI SDK for Android
+    implementation("com.google.ai.client.generativeai:generativeai:0.9.0")
+
     // QR Code generation and decoding
     implementation("com.google.zxing:core:3.5.3")
 
     // Realtime backdrop blur library (Haze)
     implementation("dev.chrisbanes.haze:haze:0.6.0")
 
-    // Google Code Scanner for live QR scanning
+    // Google Code Scanner for live camera QR scanning
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+
+    // ML Kit Barcode Scanning for instant screenshot and bitmap scanning
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+
+    // Jetpack Glance (Compose for App Widgets)
+    implementation("androidx.glance:glance-appwidget:1.0.0")
+    implementation("androidx.glance:glance-material3:1.0.0")
 
     // Testing
     testImplementation("junit:junit:4.13.2")
