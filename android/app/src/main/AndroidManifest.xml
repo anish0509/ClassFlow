@@ -44,13 +44,22 @@
               android:resource="@xml/file_paths" />
       </provider>
 
+      <provider
+          android:name="androidx.startup.InitializationProvider"
+          android:authorities="${applicationId}.androidx-startup"
+          android:exported="false">
+          <meta-data
+              android:name="com.anish18.classflow.core.designsystem.glass.agsl.internal.GlassAgslInitializer"
+              android:value="androidx.startup" />
+      </provider>
+
       <receiver 
-          android:name="com.anish18.classflow.utils.NotificationReceiver"
+          android:name="com.anish18.classflow.core.alarm.NotificationReceiver"
           android:enabled="true"
           android:exported="false" />
 
       <receiver
-          android:name="com.anish18.classflow.utils.BootReceiver"
+          android:name="com.anish18.classflow.core.alarm.BootReceiver"
           android:enabled="true"
           android:exported="true">
           <intent-filter>
@@ -58,9 +67,11 @@
           </intent-filter>
       </receiver>
 
+      <!-- Jetpack Glance Classes Widget Receiver -->
       <receiver
-          android:name="com.anish18.classflow.ui.widgets.ClassesWidgetProvider"
-          android:exported="true">
+          android:name="com.anish18.classflow.core.widgets.ClassesWidgetReceiver"
+          android:exported="true"
+          android:label="ClassFlow Today's Classes">
           <intent-filter>
               <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
           </intent-filter>
@@ -69,26 +80,17 @@
               android:resource="@xml/classes_widget_info" />
       </receiver>
 
-      <service
-          android:name="com.anish18.classflow.ui.widgets.ClassesWidgetService"
-          android:permission="android.permission.BIND_REMOTEVIEWS"
-          android:exported="false" />
-
+      <!-- Jetpack Glance Tasks Widget Receiver -->
       <receiver
-          android:name="com.anish18.classflow.ui.widgets.TasksWidgetProvider"
-          android:exported="true">
+          android:name="com.anish18.classflow.core.widgets.TasksWidgetReceiver"
+          android:exported="true"
+          android:label="ClassFlow Tasks">
           <intent-filter>
               <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-              <action android:name="com.anish18.classflow.widgets.COMPLETE_TASK" />
           </intent-filter>
           <meta-data
               android:name="android.appwidget.provider"
               android:resource="@xml/tasks_widget_info" />
       </receiver>
-
-      <service
-          android:name="com.anish18.classflow.ui.widgets.TasksWidgetService"
-          android:permission="android.permission.BIND_REMOTEVIEWS"
-          android:exported="false" />
   </application>
 </manifest>
