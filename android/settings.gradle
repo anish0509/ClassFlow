@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "UniTimetable"
+rootProject.name = "ClassFlow"
 include ':app'
