@@ -1,1 +1,13 @@
-<resources/>
+<resources>
+  <!-- Liquid Glass Widget Colors (Dark) -->
+  <color name="widget_text_primary">#FFFFFF</color>
+  <color name="widget_text_secondary">#CBD5E1</color>
+  <color name="widget_text_muted">#94A3B8</color>
+  <color name="widget_cyan_tint">#32ADE6</color>
+  <color name="widget_purple_tint">#BF5AF2</color>
+  <color name="widget_green_tint">#30D158</color>
+  <color name="widget_orange_tint">#FF9F0A</color>
+  <color name="widget_red_tint">#FF453A</color>
+  <color name="widget_present_bg">#3830D158</color>
+  <color name="widget_absent_bg">#34FF453A</color>
+</resources>
