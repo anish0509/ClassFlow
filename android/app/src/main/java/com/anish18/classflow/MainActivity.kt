@@ -7,16 +7,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.anish18.classflow.data.repository.AppSettings
-import com.anish18.classflow.data.repository.TimetableRepository
-import com.anish18.classflow.ui.MainScreen
-import com.anish18.classflow.ui.theme.UniTimetableTheme
-import com.anish18.classflow.utils.AlarmScheduler
+import com.anish18.classflow.core.data.repository.AppSettings
+import com.anish18.classflow.core.data.repository.TimetableRepository
+import com.anish18.classflow.features.navigation.MainScreen
+import com.anish18.classflow.core.designsystem.theme.UniTimetableTheme
+import com.anish18.classflow.core.designsystem.theme.ThemeState
+import com.anish18.classflow.core.alarm.AlarmScheduler
+import com.anish18.classflow.core.widgets.ClassesWidgetReceiver
+import com.anish18.classflow.core.widgets.TasksWidgetReceiver
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
 import androidx.core.view.WindowCompat
 
 @AndroidEntryPoint
@@ -53,16 +55,16 @@ class MainActivity : ComponentActivity() {
         }
 
         // Trigger widget update broadcast on app launch
-        sendBroadcast(android.content.Intent(this, com.anish18.classflow.ui.widgets.ClassesWidgetProvider::class.java).apply {
+        sendBroadcast(android.content.Intent(this, ClassesWidgetReceiver::class.java).apply {
             action = android.appwidget.AppWidgetManager.ACTION_APPWIDGET_UPDATE
             val appWidgetManager = android.appwidget.AppWidgetManager.getInstance(this@MainActivity)
-            val ids = appWidgetManager.getAppWidgetIds(android.content.ComponentName(this@MainActivity, com.anish18.classflow.ui.widgets.ClassesWidgetProvider::class.java))
+            val ids = appWidgetManager.getAppWidgetIds(android.content.ComponentName(this@MainActivity, ClassesWidgetReceiver::class.java))
             putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
         })
-        sendBroadcast(android.content.Intent(this, com.anish18.classflow.ui.widgets.TasksWidgetProvider::class.java).apply {
+        sendBroadcast(android.content.Intent(this, TasksWidgetReceiver::class.java).apply {
             action = android.appwidget.AppWidgetManager.ACTION_APPWIDGET_UPDATE
             val appWidgetManager = android.appwidget.AppWidgetManager.getInstance(this@MainActivity)
-            val ids = appWidgetManager.getAppWidgetIds(android.content.ComponentName(this@MainActivity, com.anish18.classflow.ui.widgets.TasksWidgetProvider::class.java))
+            val ids = appWidgetManager.getAppWidgetIds(android.content.ComponentName(this@MainActivity, TasksWidgetReceiver::class.java))
             putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
         })
 
@@ -72,14 +74,16 @@ class MainActivity : ComponentActivity() {
             val wallpaperColorHex by appSettings.wallpaperColorHex.collectAsState()
             val wallpaperGradientId by appSettings.wallpaperGradientId.collectAsState()
             val wallpaperImageUri by appSettings.wallpaperImageUri.collectAsState()
+            val wallpaperDimLevel by appSettings.wallpaperDimLevel.collectAsState()
             val destination by destinationFlow.collectAsState()
             
-            androidx.compose.runtime.LaunchedEffect(backgroundStyle, wallpaperType, wallpaperColorHex, wallpaperGradientId, wallpaperImageUri) {
-                com.anish18.classflow.ui.theme.ThemeState.isDark = (backgroundStyle == "Dark")
-                com.anish18.classflow.ui.theme.ThemeState.wallpaperType = wallpaperType
-                com.anish18.classflow.ui.theme.ThemeState.wallpaperColorHex = wallpaperColorHex
-                com.anish18.classflow.ui.theme.ThemeState.wallpaperGradientId = wallpaperGradientId
-                com.anish18.classflow.ui.theme.ThemeState.wallpaperImageUri = wallpaperImageUri
+            androidx.compose.runtime.LaunchedEffect(backgroundStyle, wallpaperType, wallpaperColorHex, wallpaperGradientId, wallpaperImageUri, wallpaperDimLevel) {
+                ThemeState.isDark = (backgroundStyle == "Dark")
+                ThemeState.wallpaperType = wallpaperType
+                ThemeState.wallpaperColorHex = wallpaperColorHex
+                ThemeState.wallpaperGradientId = wallpaperGradientId
+                ThemeState.wallpaperImageUri = wallpaperImageUri
+                ThemeState.wallpaperDimLevel = wallpaperDimLevel
             }
             
             UniTimetableTheme {
