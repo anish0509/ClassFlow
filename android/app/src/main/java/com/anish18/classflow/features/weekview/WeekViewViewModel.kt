@@ -1,0 +1,167 @@
+package com.anish18.classflow.features.weekview
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.anish18.classflow.core.data.model.ClassSession
+import com.anish18.classflow.core.data.model.Course
+import com.anish18.classflow.core.data.model.Semester
+import com.anish18.classflow.core.data.model.Task
+import com.anish18.classflow.core.data.model.Attendance
+import com.anish18.classflow.core.data.model.Holiday
+import com.anish18.classflow.core.data.repository.AppSettings
+import com.anish18.classflow.core.data.repository.TimetableRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import android.content.Context
+import com.anish18.classflow.core.alarm.AlarmScheduler
+import com.anish18.classflow.core.data.model.Exam
+import com.anish18.classflow.core.data.repository.ExamRepository
+import com.anish18.classflow.core.designsystem.components.GlobalUndoManager
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.UUID
+import javax.inject.Inject
+
+@HiltViewModel
+class WeekViewViewModel @Inject constructor(
+    private val repository: TimetableRepository,
+    private val examRepository: ExamRepository,
+    private val appSettings: AppSettings,
+    private val undoManager: GlobalUndoManager,
+    @ApplicationContext private val context: Context
+) : ViewModel() {
+
+    val activeSemester: StateFlow<Semester?> = repository.activeSemesterFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val courses: StateFlow<List<Course>> = repository.activeCoursesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val classes: StateFlow<List<ClassSession>> = repository.activeClassesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val attendance: StateFlow<List<Attendance>> = repository.allAttendanceFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val tasks: StateFlow<List<Task>> = repository.allTasksFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val exams: StateFlow<List<Exam>> = examRepository.getAllExamsFlow()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val holidays: StateFlow<List<Holiday>> = repository.allHolidaysFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val showTasksOnTimetable: StateFlow<Boolean> = appSettings.showTasksOnTimetable
+
+    fun toggleTaskStatus(task: Task) {
+        viewModelScope.launch {
+            val updated = if (task.status.equals("completed", ignoreCase = true)) {
+                task.copy(status = "pending", completedAt = null)
+            } else {
+                AlarmScheduler.cancelTaskAlarm(context, task.id)
+                task.copy(status = "completed", completedAt = Instant.now().toString())
+            }
+            repository.updateTask(updated)
+        }
+    }
+
+    fun deleteTask(task: Task) {
+        viewModelScope.launch {
+            AlarmScheduler.cancelTaskAlarm(context, task.id)
+            repository.deleteTask(task)
+            undoManager.triggerUndo("Task deleted") {
+                repository.insertTask(task)
+            }
+        }
+    }
+
+    fun toggleExamCompleted(exam: Exam) {
+        viewModelScope.launch {
+            val newCompleted = !exam.isCompleted
+            if (newCompleted) {
+                AlarmScheduler.cancelExamAlarm(context, exam.id)
+            }
+            examRepository.updateExam(exam.copy(isCompleted = newCompleted))
+        }
+    }
+
+    fun deleteExam(exam: Exam) {
+        viewModelScope.launch {
+            AlarmScheduler.cancelExamAlarm(context, exam.id)
+            examRepository.deleteExam(exam)
+            undoManager.triggerUndo("Exam deleted") {
+                examRepository.addExam(exam)
+            }
+        }
+    }
+
+    fun markAttendance(classSession: ClassSession, date: String, status: String) {
+        viewModelScope.launch {
+            val existing = repository.getAttendanceForClassAndDate(classSession.id, date)
+            if (existing != null) {
+                if (existing.status.equals(status, ignoreCase = true)) {
+                    repository.deleteAttendance(existing)
+                } else {
+                    repository.updateAttendance(existing.copy(status = status))
+                }
+            } else {
+                repository.insertAttendance(
+                    Attendance(
+                        id = UUID.randomUUID().toString(),
+                        courseId = classSession.courseId,
+                        classId = classSession.id,
+                        date = date,
+                        status = status,
+                        markedAt = Instant.now().toString()
+                    )
+                )
+            }
+        }
+    }
+
+    fun restoreShiftClassSession(classSession: ClassSession, targetDate: LocalDate) {
+        viewModelScope.launch {
+            val dateStr = targetDate.toString()
+            val allAttendance = repository.getAttendanceForCourse(classSession.courseId)
+
+            val shiftedToRecords = allAttendance.filter {
+                it.classId == classSession.id && it.shiftedToDate == dateStr && it.status == "shifted"
+            }
+            shiftedToRecords.forEach { repository.deleteAttendance(it) }
+
+            val shiftedFromRecords = allAttendance.filter {
+                it.classId == classSession.id && it.date == dateStr && it.status == "shifted"
+            }
+            shiftedFromRecords.forEach { repository.deleteAttendance(it) }
+        }
+    }
+
+    fun addHoliday(date: String, reason: String, isAcademic: Boolean = true) {
+        viewModelScope.launch {
+            repository.addHoliday(date, reason, isAcademic)
+        }
+    }
+
+    fun updateHoliday(holiday: Holiday) {
+        viewModelScope.launch {
+            repository.insertHoliday(holiday)
+        }
+    }
+
+    fun removeHoliday(holiday: Holiday) {
+        viewModelScope.launch {
+            repository.removeHoliday(holiday)
+        }
+    }
+
+    fun deleteClassSession(classSession: ClassSession) {
+        viewModelScope.launch {
+            repository.deleteClass(classSession)
+        }
+    }
+}
