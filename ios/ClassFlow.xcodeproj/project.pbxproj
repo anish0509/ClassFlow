@@ -1,0 +1,1003 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 54;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		C11E48301548483B89912001 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912001 /* SearchView.swift */; };
+		C11E48301548483B89912002 /* AddExamDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912002 /* AddExamDialog.swift */; };
+		C11E48301548483B89912003 /* AddSemesterDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912003 /* AddSemesterDialog.swift */; };
+		C11E48301548483B89912004 /* AddHolidayDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912004 /* AddHolidayDialog.swift */; };
+		C11E48301548483B89912005 /* AddCourseDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912005 /* AddCourseDialog.swift */; };
+		DB1000000000000000000001 /* CourseAttachment.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000001 /* CourseAttachment.swift */; };
+		DB1000000000000000000002 /* SQLiteEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000002 /* SQLiteEngine.swift */; };
+		DB1000000000000000000003 /* TimetableSchema.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000003 /* TimetableSchema.swift */; };
+		DB1000000000000000000004 /* TimetableDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000004 /* TimetableDatabase.swift */; };
+		DB1000000000000000000005 /* SemesterDao.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000005 /* SemesterDao.swift */; };
+		DB1000000000000000000006 /* CourseDao.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000006 /* CourseDao.swift */; };
+		DB1000000000000000000007 /* ClassSessionDao.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000007 /* ClassSessionDao.swift */; };
+		DB1000000000000000000008 /* AttendanceDao.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000008 /* AttendanceDao.swift */; };
+		DB1000000000000000000009 /* TaskDao.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000009 /* TaskDao.swift */; };
+		DB100000000000000000000A /* ExamDao.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB200000000000000000000A /* ExamDao.swift */; };
+		DB100000000000000000000B /* HolidayDao.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB200000000000000000000B /* HolidayDao.swift */; };
+		DB100000000000000000000C /* CourseAttachmentDao.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB200000000000000000000C /* CourseAttachmentDao.swift */; };
+		DB100000000000000000000D /* SettingsDao.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB200000000000000000000D /* SettingsDao.swift */; };
+		DB100000000000000000000E /* DatabaseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB200000000000000000000E /* DatabaseTests.swift */; };
+		B11E48301548483B89912001 /* AppleGlassSDK.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E48301548483B89912001 /* AppleGlassSDK.swift */; };
+		B22E48301548483B89912002 /* NavigationCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A22E48301548483B89912002 /* NavigationCoordinator.swift */; };
+		42B4A274E2BE44DC8FD10D5A /* ClassFlowApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC38A0C2250D4BBE8D28EB2E /* ClassFlowApp.swift */; };
+		9937F79830E94AC7841AC8C1 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B18826FBEC034E228E14C143 /* ContentView.swift */; };
+		87810323F7FE46D99A74A61E /* Course.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0C02BBF5884C13BA165420 /* Course.swift */; };
+		0BB12A5C27894AB4BCCAEEB4 /* ClassSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A9DADEA809649F3A03A334D /* ClassSession.swift */; };
+		6E8E6C00EAD54C4AA64DA6F8 /* Attendance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51456BDEE39B428FB5BE8E81 /* Attendance.swift */; };
+		0EC56A671FEF47409742DD78 /* Task.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4860F9509A0C4CF98C55A8A2 /* Task.swift */; };
+		7B2FA71AF78B44E0AE8C0AF8 /* Exam.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42151B05578B4806A74C7503 /* Exam.swift */; };
+		98DB7B8786C54AD8B806A446 /* Holiday.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4C3B8F9F8F141A9816CC56A /* Holiday.swift */; };
+		D731909346764F84BB6D6584 /* Semester.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD465022CA55425E8A17ED24 /* Semester.swift */; };
+		F9A0C324B4FC406EBCFF5512 /* TimetableStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90D032EF055140859B3C3974 /* TimetableStore.swift */; };
+		119D423E0D2F422481E6266F /* ThemeManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62E1C9BBF4BA446AB7329AED /* ThemeManager.swift */; };
+		69B60F9C592B481C9FB76E41 /* CFState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5490636D64854D9FB2005B1E /* CFState.swift */; };
+		C0EFAFFAF12C4A339BBAF9EE /* iOSTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1170FB4DD0EC4F6F9F173D11 /* iOSTabBar.swift */; };
+		7AE57A01732E480EA409E429 /* LiquidGlassModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DED6DA16B4D4D9291BC962F /* LiquidGlassModifier.swift */; };
+		8521F3E6714B480AB32BB238 /* LiquidGlassBottomTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05862D6DA1BB45AAB5FA64F6 /* LiquidGlassBottomTabs.swift */; };
+		DEBD74B055FD44F1A3A80B81 /* AttendanceRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 081D9BFECCD4443B83062488 /* AttendanceRing.swift */; };
+		0D93BBDB18C3462885B69051 /* GlassCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6FF3A313B4846FB923A860E /* GlassCard.swift */; };
+		0A38613895FA4936B69C7AFA /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 588F78BCE4EF41D1845ECABB /* HomeView.swift */; };
+		01AFF62D9E7941ACA52912AC /* WeekView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25F789C364704B68A0370A3D /* WeekView.swift */; };
+		C6DE19C906CC46DBA008D939 /* ClassesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E3190109E8468E869B1D89 /* ClassesView.swift */; };
+		D50E452595374B07BCF2A7CE /* CourseDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2722E572B6E4412DB1351889 /* CourseDetailView.swift */; };
+		B46C28A554674695933E292C /* TasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71F05825E2E9400ABF7A05D2 /* TasksView.swift */; };
+		C791AC8DF1934B83BE9C5282 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CAE5FD82D014C8784B1EAD0 /* SettingsView.swift */; };
+		14BC5092FF204B3C957C4021 /* TimetableQR.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED21A302330242BA86A3D067 /* TimetableQR.swift */; };
+		80DF15F27BBB4FE0AF23523D /* FlowAiView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EC555992A264F7C8203DD5A /* FlowAiView.swift */; };
+		D64ADAE2EFF748D0B271ED16 /* AddClassDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F94E415D46CF42678082D3C3 /* AddClassDialog.swift */; };
+		992373B2E28D4D3FAB8BD30A /* AddTaskDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6898783535C2444CA144FC73 /* AddTaskDialog.swift */; };
+		DB1000000000000000000010 /* AttendanceMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000010 /* AttendanceMenu.swift */; };
+		DB1000000000000000000011 /* ShiftClassDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000011 /* ShiftClassDialog.swift */; };
+		DB1000000000000000000012 /* MonthViewGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000012 /* MonthViewGrid.swift */; };
+		FE1000000000000000000001 /* AttendanceAndSwipeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000001 /* AttendanceAndSwipeUITests.swift */; };
+		FE1000000000000000000002 /* SettingsWidgetsAnd24hWeekUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000002 /* SettingsWidgetsAnd24hWeekUITests.swift */; };
+		CF1000000000000000000001 /* NotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000001 /* NotificationManager.swift */; };
+		CF1000000000000000000002 /* WidgetSnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000002 /* WidgetSnapshotStore.swift */; };
+		CF1000000000000000000003 /* SettingsSearchPopupOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000003 /* SettingsSearchPopupOverlay.swift */; };
+		CF1000000000000000000004 /* SettingsSubpages.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000004 /* SettingsSubpages.swift */; };
+		CF1000000000000000000006 /* CFTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000006 /* CFTheme.swift */; };
+		WD1000000000000000000001 /* WidgetSnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000002 /* WidgetSnapshotStore.swift */; };
+		WD1000000000000000000002 /* WidgetThemeHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = WD2000000000000000000002 /* WidgetThemeHelpers.swift */; };
+		WD1000000000000000000003 /* ClassesScheduleWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = WD2000000000000000000003 /* ClassesScheduleWidget.swift */; };
+		WD1000000000000000000004 /* TasksStatusWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = WD2000000000000000000004 /* TasksStatusWidget.swift */; };
+		WD1000000000000000000005 /* ClassFlowWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = WD2000000000000000000005 /* ClassFlowWidgetBundle.swift */; };
+		WD1000000000000000000006 /* ClassFlowWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = WD5000000000000000000001 /* ClassFlowWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		7B11141155DB45AAB68ACEEE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3FF4FD77857944CBA88648C2 /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		WD3000000000000000000010 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				WD1000000000000000000006 /* ClassFlowWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		D11E48301548483B89912001 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SearchView.swift"; sourceTree = "<group>"; };
+		D11E48301548483B89912002 /* AddExamDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AddExamDialog.swift"; sourceTree = "<group>"; };
+		D11E48301548483B89912003 /* AddSemesterDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AddSemesterDialog.swift"; sourceTree = "<group>"; };
+		D11E48301548483B89912004 /* AddHolidayDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AddHolidayDialog.swift"; sourceTree = "<group>"; };
+		A11E48301548483B89912001 /* AppleGlassSDK.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppleGlassSDK.swift"; sourceTree = "<group>"; };
+		A22E48301548483B89912002 /* NavigationCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NavigationCoordinator.swift"; sourceTree = "<group>"; };
+		68C930C63EA14739B64A69DC /* ClassFlow.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ClassFlow.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FC38A0C2250D4BBE8D28EB2E /* ClassFlowApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ClassFlowApp.swift"; sourceTree = "<group>"; };
+		B18826FBEC034E228E14C143 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ContentView.swift"; sourceTree = "<group>"; };
+		1B0C02BBF5884C13BA165420 /* Course.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Course.swift"; sourceTree = "<group>"; };
+		3A9DADEA809649F3A03A334D /* ClassSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ClassSession.swift"; sourceTree = "<group>"; };
+		51456BDEE39B428FB5BE8E81 /* Attendance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Attendance.swift"; sourceTree = "<group>"; };
+		4860F9509A0C4CF98C55A8A2 /* Task.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Task.swift"; sourceTree = "<group>"; };
+		42151B05578B4806A74C7503 /* Exam.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Exam.swift"; sourceTree = "<group>"; };
+		A4C3B8F9F8F141A9816CC56A /* Holiday.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Holiday.swift"; sourceTree = "<group>"; };
+		CD465022CA55425E8A17ED24 /* Semester.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Semester.swift"; sourceTree = "<group>"; };
+		DB2000000000000000000001 /* CourseAttachment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CourseAttachment.swift"; sourceTree = "<group>"; };
+		DB2000000000000000000002 /* SQLiteEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SQLiteEngine.swift"; sourceTree = "<group>"; };
+		DB2000000000000000000003 /* TimetableSchema.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TimetableSchema.swift"; sourceTree = "<group>"; };
+		DB2000000000000000000004 /* TimetableDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TimetableDatabase.swift"; sourceTree = "<group>"; };
+		DB2000000000000000000005 /* SemesterDao.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SemesterDao.swift"; sourceTree = "<group>"; };
+		DB2000000000000000000006 /* CourseDao.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CourseDao.swift"; sourceTree = "<group>"; };
+		DB2000000000000000000007 /* ClassSessionDao.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ClassSessionDao.swift"; sourceTree = "<group>"; };
+		DB2000000000000000000008 /* AttendanceDao.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AttendanceDao.swift"; sourceTree = "<group>"; };
+		DB2000000000000000000009 /* TaskDao.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TaskDao.swift"; sourceTree = "<group>"; };
+		DB200000000000000000000A /* ExamDao.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ExamDao.swift"; sourceTree = "<group>"; };
+		DB200000000000000000000B /* HolidayDao.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HolidayDao.swift"; sourceTree = "<group>"; };
+		DB200000000000000000000C /* CourseAttachmentDao.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CourseAttachmentDao.swift"; sourceTree = "<group>"; };
+		DB200000000000000000000D /* SettingsDao.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsDao.swift"; sourceTree = "<group>"; };
+		DB200000000000000000000E /* DatabaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DatabaseTests.swift"; sourceTree = "<group>"; };
+		DB2000000000000000000010 /* AttendanceMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AttendanceMenu.swift"; sourceTree = "<group>"; };
+		DB2000000000000000000011 /* ShiftClassDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ShiftClassDialog.swift"; sourceTree = "<group>"; };
+		DB2000000000000000000012 /* MonthViewGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MonthViewGrid.swift"; sourceTree = "<group>"; };
+		DB5000000000000000000001 /* ClassFlowTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ClassFlowTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		FE2000000000000000000001 /* AttendanceAndSwipeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AttendanceAndSwipeUITests.swift"; sourceTree = "<group>"; };
+		FE2000000000000000000002 /* SettingsWidgetsAnd24hWeekUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsWidgetsAnd24hWeekUITests.swift"; sourceTree = "<group>"; };
+		FE5000000000000000000001 /* ClassFlowUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ClassFlowUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		90D032EF055140859B3C3974 /* TimetableStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TimetableStore.swift"; sourceTree = "<group>"; };
+		62E1C9BBF4BA446AB7329AED /* ThemeManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ThemeManager.swift"; sourceTree = "<group>"; };
+		5490636D64854D9FB2005B1E /* CFState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CFState.swift"; sourceTree = "<group>"; };
+		1170FB4DD0EC4F6F9F173D11 /* iOSTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "iOSTabBar.swift"; sourceTree = "<group>"; };
+		7DED6DA16B4D4D9291BC962F /* LiquidGlassModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LiquidGlassModifier.swift"; sourceTree = "<group>"; };
+		05862D6DA1BB45AAB5FA64F6 /* LiquidGlassBottomTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LiquidGlassBottomTabs.swift"; sourceTree = "<group>"; };
+		081D9BFECCD4443B83062488 /* AttendanceRing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AttendanceRing.swift"; sourceTree = "<group>"; };
+		F6FF3A313B4846FB923A860E /* GlassCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GlassCard.swift"; sourceTree = "<group>"; };
+		588F78BCE4EF41D1845ECABB /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeView.swift"; sourceTree = "<group>"; };
+		25F789C364704B68A0370A3D /* WeekView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WeekView.swift"; sourceTree = "<group>"; };
+		93E3190109E8468E869B1D89 /* ClassesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ClassesView.swift"; sourceTree = "<group>"; };
+		2722E572B6E4412DB1351889 /* CourseDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CourseDetailView.swift"; sourceTree = "<group>"; };
+		71F05825E2E9400ABF7A05D2 /* TasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TasksView.swift"; sourceTree = "<group>"; };
+		7CAE5FD82D014C8784B1EAD0 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsView.swift"; sourceTree = "<group>"; };
+		ED21A302330242BA86A3D067 /* TimetableQR.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TimetableQR.swift"; sourceTree = "<group>"; };
+		8EC555992A264F7C8203DD5A /* FlowAiView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FlowAiView.swift"; sourceTree = "<group>"; };
+		F94E415D46CF42678082D3C3 /* AddClassDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AddClassDialog.swift"; sourceTree = "<group>"; };
+		D11E48301548483B89912005 /* AddCourseDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AddCourseDialog.swift"; sourceTree = "<group>"; };
+		6898783535C2444CA144FC73 /* AddTaskDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AddTaskDialog.swift"; sourceTree = "<group>"; };
+		3FF4FD77857944CBA88648C2 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
+		461D62FC0AAF43E2A9DF3D1B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
+		CF2000000000000000000001 /* NotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NotificationManager.swift"; sourceTree = "<group>"; };
+		CF2000000000000000000002 /* WidgetSnapshotStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WidgetSnapshotStore.swift"; sourceTree = "<group>"; };
+		CF2000000000000000000003 /* SettingsSearchPopupOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsSearchPopupOverlay.swift"; sourceTree = "<group>"; };
+		CF2000000000000000000004 /* SettingsSubpages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsSubpages.swift"; sourceTree = "<group>"; };
+		CF2000000000000000000006 /* CFTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CFTheme.swift"; sourceTree = "<group>"; };
+		CF2000000000000000000005 /* ClassFlow.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "ClassFlow.entitlements"; sourceTree = "<group>"; };
+		WD2000000000000000000002 /* WidgetThemeHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WidgetThemeHelpers.swift"; sourceTree = "<group>"; };
+		WD2000000000000000000003 /* ClassesScheduleWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ClassesScheduleWidget.swift"; sourceTree = "<group>"; };
+		WD2000000000000000000004 /* TasksStatusWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TasksStatusWidget.swift"; sourceTree = "<group>"; };
+		WD2000000000000000000005 /* ClassFlowWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ClassFlowWidgetBundle.swift"; sourceTree = "<group>"; };
+		WD2000000000000000000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
+		WD2000000000000000000007 /* ClassFlowWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "ClassFlowWidget.entitlements"; sourceTree = "<group>"; };
+		WD5000000000000000000001 /* ClassFlowWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ClassFlowWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXContainerItemProxy section */
+		WD6000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4B86AE9DE0844E3C966D2759 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = WD4000000000000000000001;
+			remoteInfo = ClassFlowWidget;
+		};
+		DB6000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4B86AE9DE0844E3C966D2759 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 83F1E035481D49E2A863B03B;
+			remoteInfo = ClassFlow;
+		};
+		FE6000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4B86AE9DE0844E3C966D2759 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 83F1E035481D49E2A863B03B;
+			remoteInfo = ClassFlow;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		WD7000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DB7000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FE7000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8D47D55F45014C5FAF3B9719 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		8D9E7B984B0548DF9D23A8C4 = {
+			isa = PBXGroup;
+			children = (
+				C8F76EB6765B4A04B64EE14A /* ClassFlow */,
+				WD3000000000000000000001 /* ClassFlowWidget */,
+				DB3000000000000000000003 /* Tests */,
+				2378FAFDC7EC4D4BBDBF4954 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		WD3000000000000000000001 /* ClassFlowWidget */ = {
+			isa = PBXGroup;
+			children = (
+				WD2000000000000000000002 /* WidgetThemeHelpers.swift */,
+				WD2000000000000000000003 /* ClassesScheduleWidget.swift */,
+				WD2000000000000000000004 /* TasksStatusWidget.swift */,
+				WD2000000000000000000005 /* ClassFlowWidgetBundle.swift */,
+				WD2000000000000000000006 /* Info.plist */,
+				WD2000000000000000000007 /* ClassFlowWidget.entitlements */,
+			);
+			path = ClassFlowWidget;
+			sourceTree = "<group>";
+		};
+		DB3000000000000000000003 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				DB3000000000000000000004 /* ClassFlowTests */,
+				FE3000000000000000000004 /* ClassFlowUITests */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		DB3000000000000000000004 /* ClassFlowTests */ = {
+			isa = PBXGroup;
+			children = (
+				DB200000000000000000000E /* DatabaseTests.swift */,
+			);
+			path = ClassFlowTests;
+			sourceTree = "<group>";
+		};
+		FE3000000000000000000004 /* ClassFlowUITests */ = {
+			isa = PBXGroup;
+			children = (
+				FE2000000000000000000001 /* AttendanceAndSwipeUITests.swift */,
+				FE2000000000000000000002 /* SettingsWidgetsAnd24hWeekUITests.swift */,
+			);
+			path = ClassFlowUITests;
+			sourceTree = "<group>";
+		};
+		2378FAFDC7EC4D4BBDBF4954 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				68C930C63EA14739B64A69DC /* ClassFlow.app */,
+				WD5000000000000000000001 /* ClassFlowWidget.appex */,
+				DB5000000000000000000001 /* ClassFlowTests.xctest */,
+				FE5000000000000000000001 /* ClassFlowUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		C8F76EB6765B4A04B64EE14A /* ClassFlow */ = {
+			isa = PBXGroup;
+			children = (
+				5B37579BE69D42A691B5F9C9 /* App */,
+				0CB9DA938F9E4824AED187D7 /* Core */,
+				D6D1DB369DB446188C921306 /* Features */,
+				0FAB1C242E414E5190303152 /* Resources */,
+			);
+			path = ClassFlow;
+			sourceTree = "<group>";
+		};
+		5B37579BE69D42A691B5F9C9 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				FC38A0C2250D4BBE8D28EB2E /* ClassFlowApp.swift */,
+				B18826FBEC034E228E14C143 /* ContentView.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		0CB9DA938F9E4824AED187D7 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				B848499899D34291B358E9B2 /* Models */,
+				DB3000000000000000000001 /* Database */,
+				89C56F48B52A4F2F8B50ABAD /* Services */,
+				FDE2D999F3ED457294060EB0 /* DesignSystem */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		DB3000000000000000000001 /* Database */ = {
+			isa = PBXGroup;
+			children = (
+				DB3000000000000000000002 /* DAOs */,
+				DB2000000000000000000002 /* SQLiteEngine.swift */,
+				DB2000000000000000000003 /* TimetableSchema.swift */,
+				DB2000000000000000000004 /* TimetableDatabase.swift */,
+			);
+			path = Database;
+			sourceTree = "<group>";
+		};
+		DB3000000000000000000002 /* DAOs */ = {
+			isa = PBXGroup;
+			children = (
+				DB2000000000000000000005 /* SemesterDao.swift */,
+				DB2000000000000000000006 /* CourseDao.swift */,
+				DB2000000000000000000007 /* ClassSessionDao.swift */,
+				DB2000000000000000000008 /* AttendanceDao.swift */,
+				DB2000000000000000000009 /* TaskDao.swift */,
+				DB200000000000000000000A /* ExamDao.swift */,
+				DB200000000000000000000B /* HolidayDao.swift */,
+				DB200000000000000000000C /* CourseAttachmentDao.swift */,
+				DB200000000000000000000D /* SettingsDao.swift */,
+			);
+			path = DAOs;
+			sourceTree = "<group>";
+		};
+		B848499899D34291B358E9B2 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				1B0C02BBF5884C13BA165420 /* Course.swift */,
+				3A9DADEA809649F3A03A334D /* ClassSession.swift */,
+				51456BDEE39B428FB5BE8E81 /* Attendance.swift */,
+				4860F9509A0C4CF98C55A8A2 /* Task.swift */,
+				42151B05578B4806A74C7503 /* Exam.swift */,
+				A4C3B8F9F8F141A9816CC56A /* Holiday.swift */,
+				CD465022CA55425E8A17ED24 /* Semester.swift */,
+				DB2000000000000000000001 /* CourseAttachment.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		89C56F48B52A4F2F8B50ABAD /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				90D032EF055140859B3C3974 /* TimetableStore.swift */,
+				62E1C9BBF4BA446AB7329AED /* ThemeManager.swift */,
+				A22E48301548483B89912002 /* NavigationCoordinator.swift */,
+				CF2000000000000000000001 /* NotificationManager.swift */,
+				CF2000000000000000000002 /* WidgetSnapshotStore.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		FDE2D999F3ED457294060EB0 /* DesignSystem */ = {
+			isa = PBXGroup;
+			children = (
+				5490636D64854D9FB2005B1E /* CFState.swift */,
+				CF2000000000000000000006 /* CFTheme.swift */,
+				1170FB4DD0EC4F6F9F173D11 /* iOSTabBar.swift */,
+				7DED6DA16B4D4D9291BC962F /* LiquidGlassModifier.swift */,
+				05862D6DA1BB45AAB5FA64F6 /* LiquidGlassBottomTabs.swift */,
+				081D9BFECCD4443B83062488 /* AttendanceRing.swift */,
+				F6FF3A313B4846FB923A860E /* GlassCard.swift */,
+				DB2000000000000000000010 /* AttendanceMenu.swift */,
+				A11E48301548483B89912001 /* AppleGlassSDK.swift */,
+			);
+			path = DesignSystem;
+			sourceTree = "<group>";
+		};
+		D6D1DB369DB446188C921306 /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				6EAB36FEDB384F13AB1B5FC2 /* Home */,
+				86B02BA0B2E74BFB9727D204 /* WeekView */,
+				610F084737BA4276A058F08B /* Classes */,
+				6936C37EC43B431F9A00634C /* Tasks */,
+				9CF9A9A2B63C48D2A6FA57F9 /* Settings */,
+				700E9AC0169B4A508BC11587 /* Assistant */,
+				C8BF134FF32E417D88432A67 /* Dialogs */,
+				E11E48301548483B89912001 /* Search */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		6EAB36FEDB384F13AB1B5FC2 /* Home */ = {
+			isa = PBXGroup;
+			children = (
+				588F78BCE4EF41D1845ECABB /* HomeView.swift */,
+			);
+			path = Home;
+			sourceTree = "<group>";
+		};
+		86B02BA0B2E74BFB9727D204 /* WeekView */ = {
+			isa = PBXGroup;
+			children = (
+				25F789C364704B68A0370A3D /* WeekView.swift */,
+				DB2000000000000000000012 /* MonthViewGrid.swift */,
+			);
+			path = WeekView;
+			sourceTree = "<group>";
+		};
+		610F084737BA4276A058F08B /* Classes */ = {
+			isa = PBXGroup;
+			children = (
+				93E3190109E8468E869B1D89 /* ClassesView.swift */,
+				2722E572B6E4412DB1351889 /* CourseDetailView.swift */,
+			);
+			path = Classes;
+			sourceTree = "<group>";
+		};
+		6936C37EC43B431F9A00634C /* Tasks */ = {
+			isa = PBXGroup;
+			children = (
+				71F05825E2E9400ABF7A05D2 /* TasksView.swift */,
+			);
+			path = Tasks;
+			sourceTree = "<group>";
+		};
+		9CF9A9A2B63C48D2A6FA57F9 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				7CAE5FD82D014C8784B1EAD0 /* SettingsView.swift */,
+				ED21A302330242BA86A3D067 /* TimetableQR.swift */,
+				CF2000000000000000000003 /* SettingsSearchPopupOverlay.swift */,
+				CF2000000000000000000004 /* SettingsSubpages.swift */,
+			);
+			path = Settings;
+			sourceTree = "<group>";
+		};
+		700E9AC0169B4A508BC11587 /* Assistant */ = {
+			isa = PBXGroup;
+			children = (
+				8EC555992A264F7C8203DD5A /* FlowAiView.swift */,
+			);
+			path = Assistant;
+			sourceTree = "<group>";
+		};
+		C8BF134FF32E417D88432A67 /* Dialogs */ = {
+			isa = PBXGroup;
+			children = (
+				F94E415D46CF42678082D3C3 /* AddClassDialog.swift */,
+				D11E48301548483B89912005 /* AddCourseDialog.swift */,
+				6898783535C2444CA144FC73 /* AddTaskDialog.swift */,
+				D11E48301548483B89912002 /* AddExamDialog.swift */,
+				D11E48301548483B89912003 /* AddSemesterDialog.swift */,
+				D11E48301548483B89912004 /* AddHolidayDialog.swift */,
+				DB2000000000000000000011 /* ShiftClassDialog.swift */,
+			);
+			path = Dialogs;
+			sourceTree = "<group>";
+		};
+		0FAB1C242E414E5190303152 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				3FF4FD77857944CBA88648C2 /* Assets.xcassets */,
+				461D62FC0AAF43E2A9DF3D1B /* Info.plist */,
+				CF2000000000000000000005 /* ClassFlow.entitlements */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		E11E48301548483B89912001 /* Search */ = {
+			isa = PBXGroup;
+			children = (
+				D11E48301548483B89912001 /* SearchView.swift */,
+			);
+			path = Search;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		83F1E035481D49E2A863B03B /* ClassFlow */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F8C1D7680EC848BE80C9815F /* Build configuration list for PBXNativeTarget "ClassFlow" */;
+			buildPhases = (
+				87588A1E83824BE9AE6416CC /* Sources */,
+				8D47D55F45014C5FAF3B9719 /* Frameworks */,
+				4EBB0442E0604FE8A9157EBD /* Resources */,
+				WD3000000000000000000010 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				WDA000000000000000000001 /* PBXTargetDependency */,
+			);
+			name = ClassFlow;
+			productName = ClassFlow;
+			productReference = 68C930C63EA14739B64A69DC /* ClassFlow.app */;
+			productType = "com.apple.product-type.application";
+		};
+		WD4000000000000000000001 /* ClassFlowWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = WD8000000000000000000001 /* Build configuration list for PBXNativeTarget "ClassFlowWidget" */;
+			buildPhases = (
+				WD9000000000000000000001 /* Sources */,
+				WD7000000000000000000001 /* Frameworks */,
+				WD8100000000000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ClassFlowWidget;
+			productName = ClassFlowWidget;
+			productReference = WD5000000000000000000001 /* ClassFlowWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		DB4000000000000000000001 /* ClassFlowTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DB8000000000000000000001 /* Build configuration list for PBXNativeTarget "ClassFlowTests" */;
+			buildPhases = (
+				DB9000000000000000000001 /* Sources */,
+				DB7000000000000000000001 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DBA000000000000000000001 /* PBXTargetDependency */,
+			);
+			name = ClassFlowTests;
+			productName = ClassFlowTests;
+			productReference = DB5000000000000000000001 /* ClassFlowTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		FE4000000000000000000001 /* ClassFlowUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FE8000000000000000000001 /* Build configuration list for PBXNativeTarget "ClassFlowUITests" */;
+			buildPhases = (
+				FE9000000000000000000001 /* Sources */,
+				FE7000000000000000000001 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				FEA000000000000000000001 /* PBXTargetDependency */,
+			);
+			name = ClassFlowUITests;
+			productName = ClassFlowUITests;
+			productReference = FE5000000000000000000001 /* ClassFlowUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		4B86AE9DE0844E3C966D2759 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					83F1E035481D49E2A863B03B = {
+						CreatedOnToolsVersion = 15.0;
+					};
+					WD4000000000000000000001 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+					DB4000000000000000000001 = {
+						CreatedOnToolsVersion = 15.0;
+						TestTargetID = 83F1E035481D49E2A863B03B;
+					};
+					FE4000000000000000000001 = {
+						CreatedOnToolsVersion = 15.0;
+						TestTargetID = 83F1E035481D49E2A863B03B;
+					};
+				};
+			};
+			buildConfigurationList = 3C799AC366C34F0B80FEDAD9 /* Build configuration list for PBXProject "ClassFlow" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 8D9E7B984B0548DF9D23A8C4;
+			productRefGroup = 2378FAFDC7EC4D4BBDBF4954 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				83F1E035481D49E2A863B03B /* ClassFlow */,
+				WD4000000000000000000001 /* ClassFlowWidget */,
+				DB4000000000000000000001 /* ClassFlowTests */,
+				FE4000000000000000000001 /* ClassFlowUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		4EBB0442E0604FE8A9157EBD /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7B11141155DB45AAB68ACEEE /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		WD8100000000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		87588A1E83824BE9AE6416CC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				42B4A274E2BE44DC8FD10D5A /* ClassFlowApp.swift in Sources */,
+				9937F79830E94AC7841AC8C1 /* ContentView.swift in Sources */,
+				87810323F7FE46D99A74A61E /* Course.swift in Sources */,
+				0BB12A5C27894AB4BCCAEEB4 /* ClassSession.swift in Sources */,
+				6E8E6C00EAD54C4AA64DA6F8 /* Attendance.swift in Sources */,
+				0EC56A671FEF47409742DD78 /* Task.swift in Sources */,
+				7B2FA71AF78B44E0AE8C0AF8 /* Exam.swift in Sources */,
+				98DB7B8786C54AD8B806A446 /* Holiday.swift in Sources */,
+				D731909346764F84BB6D6584 /* Semester.swift in Sources */,
+				F9A0C324B4FC406EBCFF5512 /* TimetableStore.swift in Sources */,
+				119D423E0D2F422481E6266F /* ThemeManager.swift in Sources */,
+				69B60F9C592B481C9FB76E41 /* CFState.swift in Sources */,
+				C0EFAFFAF12C4A339BBAF9EE /* iOSTabBar.swift in Sources */,
+				7AE57A01732E480EA409E429 /* LiquidGlassModifier.swift in Sources */,
+				8521F3E6714B480AB32BB238 /* LiquidGlassBottomTabs.swift in Sources */,
+				DEBD74B055FD44F1A3A80B81 /* AttendanceRing.swift in Sources */,
+				0D93BBDB18C3462885B69051 /* GlassCard.swift in Sources */,
+				B11E48301548483B89912001 /* AppleGlassSDK.swift in Sources */,
+				B22E48301548483B89912002 /* NavigationCoordinator.swift in Sources */,
+				C11E48301548483B89912001 /* SearchView.swift in Sources */,
+				C11E48301548483B89912002 /* AddExamDialog.swift in Sources */,
+				C11E48301548483B89912003 /* AddSemesterDialog.swift in Sources */,
+				C11E48301548483B89912004 /* AddHolidayDialog.swift in Sources */,
+				0A38613895FA4936B69C7AFA /* HomeView.swift in Sources */,
+				01AFF62D9E7941ACA52912AC /* WeekView.swift in Sources */,
+				C6DE19C906CC46DBA008D939 /* ClassesView.swift in Sources */,
+				D50E452595374B07BCF2A7CE /* CourseDetailView.swift in Sources */,
+				B46C28A554674695933E292C /* TasksView.swift in Sources */,
+				C791AC8DF1934B83BE9C5282 /* SettingsView.swift in Sources */,
+				14BC5092FF204B3C957C4021 /* TimetableQR.swift in Sources */,
+				80DF15F27BBB4FE0AF23523D /* FlowAiView.swift in Sources */,
+				D64ADAE2EFF748D0B271ED16 /* AddClassDialog.swift in Sources */,
+				C11E48301548483B89912005 /* AddCourseDialog.swift in Sources */,
+				992373B2E28D4D3FAB8BD30A /* AddTaskDialog.swift in Sources */,
+				DB1000000000000000000001 /* CourseAttachment.swift in Sources */,
+				DB1000000000000000000002 /* SQLiteEngine.swift in Sources */,
+				DB1000000000000000000003 /* TimetableSchema.swift in Sources */,
+				DB1000000000000000000004 /* TimetableDatabase.swift in Sources */,
+				DB1000000000000000000005 /* SemesterDao.swift in Sources */,
+				DB1000000000000000000006 /* CourseDao.swift in Sources */,
+				DB1000000000000000000007 /* ClassSessionDao.swift in Sources */,
+				DB1000000000000000000008 /* AttendanceDao.swift in Sources */,
+				DB1000000000000000000009 /* TaskDao.swift in Sources */,
+				DB100000000000000000000A /* ExamDao.swift in Sources */,
+				DB100000000000000000000B /* HolidayDao.swift in Sources */,
+				DB100000000000000000000C /* CourseAttachmentDao.swift in Sources */,
+				DB100000000000000000000D /* SettingsDao.swift in Sources */,
+				DB1000000000000000000010 /* AttendanceMenu.swift in Sources */,
+				DB1000000000000000000011 /* ShiftClassDialog.swift in Sources */,
+				DB1000000000000000000012 /* MonthViewGrid.swift in Sources */,
+				CF1000000000000000000001 /* NotificationManager.swift in Sources */,
+				CF1000000000000000000002 /* WidgetSnapshotStore.swift in Sources */,
+				CF1000000000000000000003 /* SettingsSearchPopupOverlay.swift in Sources */,
+				CF1000000000000000000004 /* SettingsSubpages.swift in Sources */,
+				CF1000000000000000000006 /* CFTheme.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		WD9000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				WD1000000000000000000001 /* WidgetSnapshotStore.swift in Sources */,
+				WD1000000000000000000002 /* WidgetThemeHelpers.swift in Sources */,
+				WD1000000000000000000003 /* ClassesScheduleWidget.swift in Sources */,
+				WD1000000000000000000004 /* TasksStatusWidget.swift in Sources */,
+				WD1000000000000000000005 /* ClassFlowWidgetBundle.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DB9000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DB100000000000000000000E /* DatabaseTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FE9000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FE1000000000000000000001 /* AttendanceAndSwipeUITests.swift in Sources */,
+				FE1000000000000000000002 /* SettingsWidgetsAnd24hWeekUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		WDA000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = WD4000000000000000000001 /* ClassFlowWidget */;
+			targetProxy = WD6000000000000000000001 /* PBXContainerItemProxy */;
+		};
+		DBA000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 83F1E035481D49E2A863B03B /* ClassFlow */;
+			targetProxy = DB6000000000000000000001 /* PBXContainerItemProxy */;
+		};
+		FEA000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 83F1E035481D49E2A863B03B /* ClassFlow */;
+			targetProxy = FE6000000000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		B1B165348C9044F58BBF9611 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		AD7C9079187B47A584FBECFA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		265F8FDA0D4D44998885B91B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = ClassFlow/Resources/ClassFlow.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ClassFlow/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.5.9;
+				PRODUCT_BUNDLE_IDENTIFIER = com.anish18.classflow.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		0E4EFE3723C34109BE26804B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = ClassFlow/Resources/ClassFlow.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ClassFlow/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.5.9;
+				PRODUCT_BUNDLE_IDENTIFIER = com.anish18.classflow.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		DBB000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 2.5.9;
+				PRODUCT_BUNDLE_IDENTIFIER = com.anish18.classflow.ios.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ClassFlow.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/ClassFlow";
+			};
+			name = Debug;
+		};
+		DBB000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 2.5.9;
+				PRODUCT_BUNDLE_IDENTIFIER = com.anish18.classflow.ios.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ClassFlow.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/ClassFlow";
+			};
+			name = Release;
+		};
+		FEB000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 2.5.9;
+				PRODUCT_BUNDLE_IDENTIFIER = com.anish18.classflow.ios.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = ClassFlow;
+				USES_XCTRUNNER = YES;
+			};
+			name = Debug;
+		};
+		FEB000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 2.5.9;
+				PRODUCT_BUNDLE_IDENTIFIER = com.anish18.classflow.ios.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = ClassFlow;
+				USES_XCTRUNNER = YES;
+			};
+			name = Release;
+		};
+		WDB000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = ClassFlowWidget/ClassFlowWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ClassFlowWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.5.9;
+				PRODUCT_BUNDLE_IDENTIFIER = com.anish18.classflow.ios.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		WDB000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = ClassFlowWidget/ClassFlowWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ClassFlowWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.5.9;
+				PRODUCT_BUNDLE_IDENTIFIER = com.anish18.classflow.ios.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		WD8000000000000000000001 /* Build configuration list for PBXNativeTarget "ClassFlowWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				WDB000000000000000000001 /* Debug */,
+				WDB000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		3C799AC366C34F0B80FEDAD9 /* Build configuration list for PBXProject "ClassFlow" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1B165348C9044F58BBF9611 /* Debug */,
+				AD7C9079187B47A584FBECFA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F8C1D7680EC848BE80C9815F /* Build configuration list for PBXNativeTarget "ClassFlow" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				265F8FDA0D4D44998885B91B /* Debug */,
+				0E4EFE3723C34109BE26804B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DB8000000000000000000001 /* Build configuration list for PBXNativeTarget "ClassFlowTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DBB000000000000000000001 /* Debug */,
+				DBB000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FE8000000000000000000001 /* Build configuration list for PBXNativeTarget "ClassFlowUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FEB000000000000000000001 /* Debug */,
+				FEB000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+	};
+	rootObject = 4B86AE9DE0844E3C966D2759 /* Project object */;
+}
