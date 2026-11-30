@@ -1,0 +1,1354 @@
+import Foundation
+import SwiftUI
+
+@MainActor
+public final class TimetableStore: ObservableObject {
+    public static let shared = TimetableStore(syncSystemIntegrations: true)
+    
+    public let database: TimetableDatabase
+    private let syncSystemIntegrations: Bool
+    private var hasCompletedInit: Bool = false
+    private var syncDebounceTask: Task<Void, Never>? = nil
+    
+    @Published public var semesters: [SemesterItem] = []
+    @Published public var allCourses: [Course] = []
+    @Published public var courses: [Course] = []
+    @Published public var allClasses: [ClassSession] = []
+    @Published public var classes: [ClassSession] = []
+    @Published public var attendances: [Attendance] = []
+    @Published public var allTasks: [TaskItem] = []
+    @Published public var tasks: [TaskItem] = []
+    @Published public var allExams: [ExamItem] = []
+    @Published public var exams: [ExamItem] = []
+    @Published public var holidays: [HolidayItem] = []
+    @Published public var attachments: [CourseAttachment] = []
+    
+    @Published public var minAttendanceGoal: Int = 75
+    @Published public var notificationsEnabled: Bool = true
+    @Published public var classReminderBuffer: Int = 10
+    @Published public var taskReminderEnabled: Bool = true
+    @Published public var taskReminderBuffer: Int = 30
+    @Published public var examReminderEnabled: Bool = true
+    @Published public var dailyDigestEnabled: Bool = false
+    @Published public var dailyDigestHour: Int = 7
+    @Published public var dailyDigestMinute: Int = 30
+    @Published public var recentRooms: [String] = []
+    @Published public var geminiApiKey: String? = nil
+    @Published public var geminiModel: String = "gemini-2.5-flash"
+    @Published public var lastErrorMessage: String? = nil
+    
+    public init(database: TimetableDatabase = .shared, syncSystemIntegrations: Bool = false) {
+        self.database = database
+        self.syncSystemIntegrations = syncSystemIntegrations
+        reloadFromDatabase()
+        self.hasCompletedInit = true
+        if syncSystemIntegrations {
+            DispatchQueue.main.async { [weak self] in
+                self?.syncExternalIntegrations()
+            }
+        }
+    }
+    
+    // MARK: - Reload & Sync From SQLite
+    
+    public func reloadFromDatabase() {
+        do {
+            let loadedSemesters = try database.semesterDao.getAll()
+            let activeSemId = loadedSemesters.first(where: { $0.isActive })?.id ?? loadedSemesters.first?.id
+            
+            self.semesters = loadedSemesters
+            self.allCourses = try database.courseDao.getAll()
+            self.courses = try database.courseDao.getForActiveSemester(activeSemId)
+            self.allClasses = try database.classSessionDao.getAll()
+            self.classes = try database.classSessionDao.getForActiveSemester(activeSemId)
+            self.attendances = try database.attendanceDao.getAll()
+            self.allTasks = try database.taskDao.getAll()
+            self.tasks = try database.taskDao.getForActiveSemester(activeSemId)
+            self.allExams = try database.examDao.getAll()
+            if let activeSemId {
+                self.exams = try database.examDao.getForSemester(activeSemId)
+            } else {
+                self.exams = self.allExams
+            }
+            self.holidays = try database.holidayDao.getAll()
+            self.attachments = try database.attachmentDao.getAll()
+            
+            self.minAttendanceGoal = try database.settingsDao.getInt(SettingsDao.Keys.minAttendanceGoal, default: 75)
+            self.notificationsEnabled = try database.settingsDao.getBool(SettingsDao.Keys.notificationsEnabled, default: true)
+            self.classReminderBuffer = try database.settingsDao.getInt(SettingsDao.Keys.classReminderBuffer, default: 10)
+            self.taskReminderEnabled = try database.settingsDao.getBool(SettingsDao.Keys.taskReminderEnabled, default: true)
+            self.taskReminderBuffer = try database.settingsDao.getInt(SettingsDao.Keys.taskReminderBuffer, default: 30)
+            self.examReminderEnabled = try database.settingsDao.getBool(SettingsDao.Keys.examReminderEnabled, default: true)
+            self.dailyDigestEnabled = try database.settingsDao.getBool(SettingsDao.Keys.dailyDigestEnabled, default: false)
+            self.dailyDigestHour = try database.settingsDao.getInt(SettingsDao.Keys.dailyDigestHour, default: 7)
+            self.dailyDigestMinute = try database.settingsDao.getInt(SettingsDao.Keys.dailyDigestMinute, default: 30)
+            self.recentRooms = try database.settingsDao.getStringList(SettingsDao.Keys.recentRooms)
+
+            // Migrate any legacy plaintext API key from SQLite into iOS Keychain transparently.
+            if let keychainKey = KeychainStore.getString(forKey: SettingsDao.Keys.geminiApiKey), !keychainKey.isEmpty {
+                self.geminiApiKey = keychainKey
+                try? database.settingsDao.remove(SettingsDao.Keys.geminiApiKey)
+            } else if let legacySqlKey = try database.settingsDao.getString(SettingsDao.Keys.geminiApiKey), !legacySqlKey.isEmpty {
+                KeychainStore.setString(legacySqlKey, forKey: SettingsDao.Keys.geminiApiKey)
+                try? database.settingsDao.remove(SettingsDao.Keys.geminiApiKey)
+                self.geminiApiKey = legacySqlKey
+            } else {
+                self.geminiApiKey = nil
+            }
+
+            self.geminiModel = (try database.settingsDao.getString(SettingsDao.Keys.geminiModel)) ?? "gemini-2.5-flash"
+            self.lastErrorMessage = database.startupWarningMessage
+            if syncSystemIntegrations && hasCompletedInit {
+                scheduleDebouncedSync()
+            }
+        } catch {
+            self.lastErrorMessage = error.localizedDescription
+            print("ClassFlow SQLite Reload Error: \(error)")
+        }
+    }
+    
+    /// Persists current preference values directly to SQLite (kept for API compatibility with callers).
+    public func saveToDisk() {
+        do {
+            try database.settingsDao.setInt(SettingsDao.Keys.minAttendanceGoal, value: minAttendanceGoal)
+            try database.settingsDao.setBool(SettingsDao.Keys.notificationsEnabled, value: notificationsEnabled)
+            try database.settingsDao.setInt(SettingsDao.Keys.classReminderBuffer, value: classReminderBuffer)
+            try database.settingsDao.setBool(SettingsDao.Keys.taskReminderEnabled, value: taskReminderEnabled)
+            try database.settingsDao.setInt(SettingsDao.Keys.taskReminderBuffer, value: taskReminderBuffer)
+            try database.settingsDao.setBool(SettingsDao.Keys.examReminderEnabled, value: examReminderEnabled)
+            try database.settingsDao.setBool(SettingsDao.Keys.dailyDigestEnabled, value: dailyDigestEnabled)
+            try database.settingsDao.setInt(SettingsDao.Keys.dailyDigestHour, value: dailyDigestHour)
+            try database.settingsDao.setInt(SettingsDao.Keys.dailyDigestMinute, value: dailyDigestMinute)
+            if syncSystemIntegrations && hasCompletedInit {
+                syncExternalIntegrations()
+            }
+        } catch {
+            self.lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    // MARK: - Query Methods
+    
+    public func course(for id: String) -> Course? {
+        allCourses.first(where: { $0.id == id }) ?? (try? database.courseDao.getById(id))
+    }
+    
+    public func sessions(for day: String) -> [ClassSession] {
+        let normalized = ClassSession.normalizeDay(day)
+        return classes.filter { ClassSession.normalizeDay($0.dayOfWeek) == normalized }
+            .sorted { $0.startTime < $1.startTime }
+    }
+    
+    public func sessions(forDate date: Date) -> [ClassSession] {
+        let dateStr = ClassSession.dateString(for: date)
+        let targetDayName = ClassSession.dayName(for: date)
+        
+        let shiftedAwayClassIds = Set(
+            attendances
+                .filter { $0.date == dateStr && ($0.status == .shifted || $0.shiftedToDate != nil) }
+                .map { $0.classId }
+        )
+        
+        let regularSessions = classes.filter { session in
+            guard !shiftedAwayClassIds.contains(session.id) else { return false }
+            return session.isActive(on: date)
+        }
+        
+        let shiftedToSessions: [ClassSession] = attendances.compactMap { att in
+            guard att.shiftedToDate == dateStr,
+                  att.status == .shifted || att.date == dateStr else { return nil }
+            guard let original = classes.first(where: { $0.id == att.classId }) else { return nil }
+            return ClassSession(
+                id: original.id,
+                courseId: original.courseId,
+                dayOfWeek: targetDayName,
+                startTime: att.shiftedStartTime ?? original.startTime,
+                endTime: att.shiftedEndTime ?? original.endTime,
+                room: att.shiftedRoom ?? original.room,
+                semesterId: original.semesterId,
+                buildingBlock: original.buildingBlock,
+                floor: original.floor,
+                isExtra: true,
+                extraDate: dateStr,
+                repeatMode: "once"
+            )
+        }
+        
+        return (regularSessions + shiftedToSessions).sorted { $0.startTime < $1.startTime }
+    }
+    
+    /// Original scheduled sessions that have been shifted away from `date` to another date.
+    public func shiftedAwayRecords(forDate date: Date) -> [(session: ClassSession, record: Attendance)] {
+        let dateStr = ClassSession.dateString(for: date)
+        return attendances.compactMap { att in
+            guard att.date == dateStr,
+                  att.status == .shifted,
+                  let destination = att.shiftedToDate,
+                  destination != dateStr,
+                  let original = classes.first(where: { $0.id == att.classId }) else {
+                return nil
+            }
+            return (original, att)
+        }
+        .sorted { $0.session.startTime < $1.session.startTime }
+    }
+    
+    /// Returns the originating shift record if `classId` was shifted TO `dateStr`.
+    public func shiftInRecord(for classId: String, onDate dateStr: String) -> Attendance? {
+        attendances.first {
+            $0.classId == classId &&
+            $0.shiftedToDate == dateStr &&
+            ($0.status == .shifted || $0.date == dateStr)
+        }
+    }
+    
+    public func activeSemester() -> SemesterItem? {
+        semesters.first(where: { $0.isActive }) ?? semesters.first
+    }
+    
+    public func holiday(for date: String) -> HolidayItem? {
+        holidays.first(where: { $0.date == date })
+    }
+    
+    public func isAcademicHoliday(date: String) -> Bool {
+        holidays.contains(where: { $0.date == date && $0.isAcademic })
+    }
+    
+    public func attendanceRecord(for classId: String, courseId: String? = nil, date: String) -> Attendance? {
+        if classId == "manual" || classId == "unknown" || classId.isEmpty {
+            if let courseId {
+                return attendances.first(where: { $0.classId == "manual" && $0.courseId == courseId && $0.date == date })
+            }
+            return attendances.first(where: { $0.classId == "manual" && $0.date == date })
+        }
+        return attendances.first(where: { $0.classId == classId && $0.date == date })
+    }
+    
+    public func attendanceRecords(for courseId: String) -> [Attendance] {
+        attendances.filter { $0.courseId == courseId }
+    }
+    
+    public func attachments(for courseId: String) -> [CourseAttachment] {
+        attachments.filter { $0.courseId == courseId }
+    }
+    
+    public func tasks(for courseId: String) -> [TaskItem] {
+        tasks.filter { $0.courseId == courseId }
+    }
+    
+    public func exams(for courseId: String) -> [ExamItem] {
+        exams.filter { $0.courseId == courseId }
+    }
+
+    public func tasks(forDate date: Date) -> [TaskItem] {
+        let dateStr = ClassSession.dateString(for: date)
+        return tasks
+            .filter { $0.dueDate == dateStr }
+            .sorted { lhs, rhs in
+                if lhs.status != rhs.status {
+                    return lhs.status == .pending
+                }
+                let lhsMins = lhs.dueMinutes ?? Int.max
+                let rhsMins = rhs.dueMinutes ?? Int.max
+                if lhsMins != rhsMins {
+                    return lhsMins < rhsMins
+                }
+                let lhsPri = Self.priorityWeight(lhs.priority)
+                let rhsPri = Self.priorityWeight(rhs.priority)
+                if lhsPri != rhsPri {
+                    return lhsPri > rhsPri
+                }
+                return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+            }
+    }
+
+    public func exams(forDate date: Date) -> [ExamItem] {
+        let dateStr = ClassSession.dateString(for: date)
+        return exams
+            .filter { $0.examDate == dateStr }
+            .sorted { lhs, rhs in
+                if lhs.isCompleted != rhs.isCompleted {
+                    return !lhs.isCompleted
+                }
+                if lhs.startMinutes != rhs.startMinutes {
+                    return lhs.startMinutes < rhs.startMinutes
+                }
+                return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+            }
+    }
+
+    private static func priorityWeight(_ priority: TaskPriority) -> Int {
+        switch priority {
+        case .high: return 3
+        case .medium: return 2
+        case .low: return 1
+        }
+    }
+    
+    // MARK: - Attendance Statistics & Bunk Calculator
+    
+    public func attendancePercentage(for courseId: String) -> Double {
+        let breakdown = attendanceBreakdown(for: courseId)
+        guard breakdown.totalHeld > 0 else { return 100.0 }
+        return (Double(breakdown.attended) / Double(breakdown.totalHeld)) * 100.0
+    }
+    
+    public func attendanceBreakdown(for courseId: String) -> (attended: Int, missed: Int, cancelled: Int, totalHeld: Int) {
+        let records = attendances.filter { $0.courseId == courseId }
+        let attended = records.filter { $0.status == .present }.count
+        let missed = records.filter { $0.status == .absent }.count
+        let cancelled = records.filter { $0.status == .cancelled || $0.status == .holiday }.count
+        return (attended, missed, cancelled, attended + missed)
+    }
+    
+    /// Bunk Calculator (ClassFlow Signature Feature)
+    public func bunkForecast(for courseId: String, customTargetGoal: Int? = nil) -> (canBunk: Bool, count: Int, message: String) {
+        let target = Double(customTargetGoal ?? course(for: courseId)?.minAttendanceRequirement ?? minAttendanceGoal)
+        let breakdown = attendanceBreakdown(for: courseId)
+        let attended = Double(breakdown.attended)
+        let totalHeld = Double(breakdown.totalHeld)
+        
+        if totalHeld == 0 {
+            return (true, 1, "No classes held yet. You are at 100% attendance.")
+        }
+        
+        let currentPct = (attended / totalHeld) * 100.0
+        
+        if currentPct >= target {
+            let maxBunks = target > 0 ? Int(floor((100.0 * attended - target * totalHeld) / target)) : 99
+            let safeBunks = max(0, maxBunks)
+            let msg = safeBunks > 0
+                ? "You can safely miss the next \(safeBunks) class\(safeBunks == 1 ? "" : "es") and remain above \(Int(target))%."
+                : "You are currently at \(Int(round(currentPct)))%. You cannot miss the next class without falling below \(Int(target))%."
+            return (true, safeBunks, msg)
+        } else {
+            let divisor = 100.0 - target
+            let needed = divisor > 0 ? Int(ceil((target * totalHeld - 100.0 * attended) / divisor)) : 1
+            let safeNeeded = max(1, needed)
+            let msg = "Attendance shortage! You must attend the next \(safeNeeded) class\(safeNeeded == 1 ? "" : "es") in a row to reach \(Int(target))%."
+            return (false, safeNeeded, msg)
+        }
+    }
+    
+    // MARK: - Next Upcoming Class Countdown
+    
+    public func nextUpcomingClass(for date: Date = Date()) -> (session: ClassSession, course: Course, minutesUntil: Int, isOngoing: Bool)? {
+        let calendar = Calendar.current
+        let daySessions = sessions(forDate: date)
+        let dateStr = ClassSession.dateString(for: date)
+        guard !daySessions.isEmpty, !isAcademicHoliday(date: dateStr) else { return nil }
+        
+        let isToday = calendar.isDateInToday(date)
+        let currentHour = calendar.component(.hour, from: Date())
+        let currentMinute = calendar.component(.minute, from: Date())
+        let currentTotalMins = isToday ? (currentHour * 60 + currentMinute) : -1
+        
+        for session in daySessions {
+            guard session.endMinutes > session.startMinutes else { continue }
+            // Skip cancelled classes when picking next upcoming class
+            if let existing = attendanceRecord(for: session.id, courseId: session.courseId, date: dateStr),
+               existing.status == .cancelled || existing.status == .holiday {
+                continue
+            }
+            if currentTotalMins <= session.endMinutes {
+                if let course = course(for: session.courseId) {
+                    let isOngoing = isToday && currentTotalMins >= session.startMinutes && currentTotalMins <= session.endMinutes
+                    let diff: Int
+                    if isToday {
+                        diff = max(0, session.startMinutes - currentTotalMins)
+                    } else {
+                        let dayStart = calendar.startOfDay(for: date)
+                        let sessionStart = calendar.date(byAdding: .minute, value: session.startMinutes, to: dayStart) ?? date
+                        diff = max(0, Int(sessionStart.timeIntervalSince(Date()) / 60.0))
+                    }
+                    return (session, course, diff, isOngoing)
+                }
+            }
+        }
+        return nil
+    }
+    
+    public func nextUpcomingClassToday() -> (session: ClassSession, course: Course, minutesUntil: Int)? {
+        if let upcoming = nextUpcomingClass(for: Date()) {
+            return (upcoming.session, upcoming.course, upcoming.minutesUntil)
+        }
+        return nil
+    }
+    
+    // MARK: - CRUD Mutations (SQLite Backed)
+    
+    public func markAttendance(classId: String, courseId: String, date: String? = nil, status: AttendanceStatus, notes: String? = nil) {
+        let targetDate = date ?? ClassSession.dateString(for: Date())
+        let resolvedCourseId: String
+        if let knownCourse = course(for: courseId) {
+            resolvedCourseId = knownCourse.id
+        } else if let session = allClasses.first(where: { $0.id == classId }) {
+            resolvedCourseId = session.courseId
+        } else {
+            return
+        }
+        
+        let existing = try? database.attendanceDao.getForClassAndDate(
+            classId: classId,
+            courseId: resolvedCourseId,
+            date: targetDate
+        )
+        let preserveSameDayShift = status != .shifted &&
+            existing?.date == targetDate &&
+            existing?.shiftedToDate == targetDate
+        
+        let att = Attendance(
+            id: existing?.id ?? UUID().uuidString,
+            classId: classId,
+            courseId: resolvedCourseId,
+            date: targetDate,
+            status: status,
+            notes: notes,
+            shiftedToDate: preserveSameDayShift ? existing?.shiftedToDate : nil,
+            shiftedStartTime: preserveSameDayShift ? existing?.shiftedStartTime : nil,
+            shiftedEndTime: preserveSameDayShift ? existing?.shiftedEndTime : nil,
+            shiftedRoom: preserveSameDayShift ? existing?.shiftedRoom : nil
+        )
+        do {
+            try database.attendanceDao.upsert(att)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func shiftClassSession(
+        session: ClassSession,
+        originalDate: Date,
+        newDate: Date,
+        startTime: String,
+        endTime: String,
+        room: String
+    ) {
+        let originalDateStr = ClassSession.dateString(for: originalDate)
+        let newDateStr = ClassSession.dateString(for: newDate)
+        let trimmedRoom = room.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedRoom = trimmedRoom.isEmpty ? nil : trimmedRoom
+        
+        do {
+            try database.engine.transaction {
+                let courseAttendance = try database.attendanceDao.getForCourse(session.courseId)
+                // If originalDate was itself the target of a prior shift, update or restore that parent record.
+                if let parentRecord = courseAttendance.first(where: {
+                    $0.classId == session.id && $0.shiftedToDate == originalDateStr && $0.status == .shifted
+                }) {
+                    if newDateStr == parentRecord.date &&
+                        startTime == session.startTime &&
+                        endTime == session.endTime &&
+                        (resolvedRoom ?? "") == (session.room ?? "") {
+                        try database.attendanceDao.delete(id: parentRecord.id)
+                    } else if newDateStr == parentRecord.date && parentRecord.date != originalDateStr {
+                        // Shifting back to original date with original slot restores cleanly
+                        try database.attendanceDao.delete(id: parentRecord.id)
+                    } else {
+                        var updatedParent = parentRecord
+                        updatedParent.shiftedToDate = newDateStr
+                        updatedParent.shiftedStartTime = startTime
+                        updatedParent.shiftedEndTime = endTime
+                        updatedParent.shiftedRoom = resolvedRoom
+                        updatedParent.markedAt = ClassSession.isoTimestamp()
+                        try database.attendanceDao.upsert(updatedParent)
+                    }
+                    
+                    if parentRecord.date != originalDateStr,
+                       let strayRecord = courseAttendance.first(where: {
+                           $0.classId == session.id && $0.date == originalDateStr && $0.status != .shifted
+                       }) {
+                        try database.attendanceDao.delete(id: strayRecord.id)
+                    }
+                } else {
+                    let existing = try database.attendanceDao.getForClassAndDate(
+                        classId: session.id,
+                        courseId: session.courseId,
+                        date: originalDateStr
+                    )
+                    let record = Attendance(
+                        id: existing?.id ?? UUID().uuidString,
+                        classId: session.id,
+                        courseId: session.courseId,
+                        date: originalDateStr,
+                        status: .shifted,
+                        notes: existing?.notes,
+                        shiftedToDate: newDateStr,
+                        shiftedStartTime: startTime,
+                        shiftedEndTime: endTime,
+                        shiftedRoom: resolvedRoom
+                    )
+                    try database.attendanceDao.upsert(record)
+                }
+            }
+            if let resolvedRoom {
+                addRecentRoom(resolvedRoom)
+            } else {
+                reloadFromDatabase()
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func restoreShift(classId: String, courseId: String? = nil, onDate date: Date) {
+        let dateStr = ClassSession.dateString(for: date)
+        do {
+            try database.engine.transaction {
+                let candidateRecords: [Attendance]
+                if let courseId {
+                    candidateRecords = try database.attendanceDao.getForCourse(courseId)
+                } else {
+                    candidateRecords = try database.attendanceDao.getAll()
+                }
+                let toDelete = candidateRecords.filter {
+                    $0.classId == classId &&
+                    ($0.status == .shifted || $0.shiftedToDate != nil) &&
+                    ($0.date == dateStr || $0.shiftedToDate == dateStr)
+                }
+                for item in toDelete {
+                    try database.attendanceDao.delete(id: item.id)
+                }
+            }
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func checkDateClash(
+        date: Date,
+        startTime: String,
+        endTime: String,
+        excludeClassId: String? = nil
+    ) -> ClassSession? {
+        guard let startMins = Self.parseTimeMinutes(startTime),
+              let endMins = Self.parseTimeMinutes(endTime),
+              endMins > startMins else { return nil }
+        return sessions(forDate: date).first { session in
+            if let excludeClassId, session.id == excludeClassId { return false }
+            return session.startMinutes < endMins && session.endMinutes > startMins
+        }
+    }
+    
+    public static func shortDateLabel(from dateStr: String?) -> String? {
+        guard let dateStr else { return nil }
+        return ClassSession.shortDateLabel(from: dateStr) ?? dateStr
+    }
+    
+    private static func parseTimeMinutes(_ value: String) -> Int? {
+        ClassSession.parseTimeMinutes(value)
+    }
+    
+    public func logManualAttendance(courseId: String, date: String? = nil, status: AttendanceStatus, notes: String? = nil) {
+        let targetDate = date ?? ClassSession.dateString(for: Date())
+        guard course(for: courseId) != nil else { return }
+        let att = Attendance(
+            id: UUID().uuidString,
+            classId: "manual",
+            courseId: courseId,
+            date: targetDate,
+            status: status,
+            notes: notes ?? "Manual Log"
+        )
+        do {
+            try database.attendanceDao.insert(att)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func removeAttendance(id: String) {
+        do {
+            try database.attendanceDao.delete(id: id)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func removeAttendance(classId: String, courseId: String? = nil, date: String) {
+        do {
+            if let existing = try database.attendanceDao.getForClassAndDate(classId: classId, courseId: courseId, date: date) {
+                try database.attendanceDao.delete(id: existing.id)
+                reloadFromDatabase()
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func addCourse(_ course: Course) {
+        var toSave = course
+        if toSave.semesterId == nil {
+            toSave.semesterId = activeSemester()?.id
+        }
+        do {
+            try database.courseDao.upsert(toSave)
+            if !toSave.room.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                addRecentRoom(toSave.room)
+            } else {
+                reloadFromDatabase()
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func updateCourse(_ course: Course) {
+        do {
+            try database.courseDao.update(course)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func deleteCourse(id: String) {
+        do {
+            // Remove stored attachment files before SQLite cascade removes attachment rows
+            let courseAttachments = try database.attachmentDao.getForCourse(id)
+            for attachment in courseAttachments {
+                if FileManager.default.fileExists(atPath: attachment.localPath) {
+                    try? FileManager.default.removeItem(atPath: attachment.localPath)
+                }
+            }
+            try database.courseDao.delete(id: id)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func addClassSession(_ session: ClassSession) {
+        var toSave = session
+        if toSave.semesterId == nil {
+            toSave.semesterId = course(for: session.courseId)?.semesterId ?? activeSemester()?.id
+        }
+        do {
+            try database.classSessionDao.upsert(toSave)
+            if let room = toSave.room, !room.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                addRecentRoom(room)
+            } else {
+                reloadFromDatabase()
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func updateClassSession(_ session: ClassSession) {
+        do {
+            try database.classSessionDao.update(session)
+            if let room = session.room, !room.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                addRecentRoom(room)
+            } else {
+                reloadFromDatabase()
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func deleteClassSession(id: String) {
+        do {
+            try database.classSessionDao.delete(id: id)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func checkClash(
+        dayOfWeek: String,
+        startTime: String,
+        endTime: String,
+        semesterId: String? = nil,
+        excludeClassId: String? = nil
+    ) -> ClassSession? {
+        let targetSemId = semesterId ?? activeSemester()?.id
+        return try? database.checkClash(
+            dayOfWeek: dayOfWeek,
+            startTime: startTime,
+            endTime: endTime,
+            semesterId: targetSemId,
+            excludeClassId: excludeClassId
+        )
+    }
+    
+    public func addTask(_ task: TaskItem) {
+        var toSave = task
+        if toSave.semesterId == nil {
+            if let cid = toSave.courseId, let courseSem = course(for: cid)?.semesterId {
+                toSave.semesterId = courseSem
+            } else {
+                toSave.semesterId = activeSemester()?.id
+            }
+        }
+        do {
+            try database.taskDao.upsert(toSave)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func updateTask(_ task: TaskItem) {
+        do {
+            try database.taskDao.update(task)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func toggleTask(id: String) {
+        do {
+            try database.taskDao.toggleStatus(id: id)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func deleteTask(id: String) {
+        do {
+            try database.taskDao.delete(id: id)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func addExam(_ exam: ExamItem) {
+        var toSave = exam
+        if toSave.semesterId == nil {
+            if let courseId = exam.courseId, let courseSem = course(for: courseId)?.semesterId {
+                toSave.semesterId = courseSem
+            } else {
+                toSave.semesterId = activeSemester()?.id
+            }
+        }
+        do {
+            try database.examDao.upsert(toSave)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func updateExam(_ exam: ExamItem) {
+        do {
+            try database.examDao.update(exam)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func toggleExamCompleted(id: String) {
+        do {
+            try database.examDao.toggleCompleted(id: id)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func deleteExam(id: String) {
+        do {
+            try database.examDao.delete(id: id)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func addSemester(_ semester: SemesterItem) {
+        do {
+            try database.engine.transaction {
+                if semester.isActive || semesters.isEmpty {
+                    try database.semesterDao.deactivateAll()
+                    var activeCopy = semester
+                    activeCopy.isActive = true
+                    try database.semesterDao.upsert(activeCopy)
+                } else {
+                    try database.semesterDao.upsert(semester)
+                }
+            }
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func setActiveSemester(id: String) {
+        do {
+            try database.semesterDao.setActive(id: id)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func updateSemester(_ semester: SemesterItem) {
+        do {
+            try database.engine.transaction {
+                if semester.isActive {
+                    try database.semesterDao.deactivateAll()
+                }
+                try database.semesterDao.update(semester)
+            }
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func deleteSemester(id: String) {
+        do {
+            try database.engine.transaction {
+                let target = try database.semesterDao.getById(id)
+                try database.semesterDao.delete(id: id)
+                if target?.isActive == true, let replacement = try database.semesterDao.getAll().first {
+                    try database.semesterDao.setActive(id: replacement.id)
+                }
+            }
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func addHoliday(_ holiday: HolidayItem) {
+        do {
+            try database.engine.transaction {
+                if holiday.isAcademic {
+                    try database.attendanceDao.deleteForDate(holiday.date)
+                }
+                try database.holidayDao.upsert(holiday)
+            }
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func updateHoliday(_ holiday: HolidayItem) {
+        addHoliday(holiday)
+    }
+    
+    public func deleteHoliday(id: String) {
+        do {
+            try database.holidayDao.delete(id: id)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func addAttachment(_ attachment: CourseAttachment) {
+        do {
+            try database.attachmentDao.upsert(attachment)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func deleteAttachment(id: String) {
+        do {
+            if let existing = try database.attachmentDao.getById(id),
+               FileManager.default.fileExists(atPath: existing.localPath) {
+                try? FileManager.default.removeItem(atPath: existing.localPath)
+            }
+            try database.attachmentDao.delete(id: id)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    // MARK: - Persistent Settings
+    
+    public func setMinAttendanceGoal(_ goal: Int) {
+        let clamped = min(95, max(50, goal))
+        minAttendanceGoal = clamped
+        do {
+            try database.settingsDao.setInt(SettingsDao.Keys.minAttendanceGoal, value: clamped)
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func setNotificationsEnabled(_ enabled: Bool) {
+        notificationsEnabled = enabled
+        do {
+            try database.settingsDao.setBool(SettingsDao.Keys.notificationsEnabled, value: enabled)
+            if syncSystemIntegrations && hasCompletedInit {
+                syncExternalIntegrations()
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func setClassReminderBuffer(_ minutes: Int) {
+        let valid = max(0, min(120, minutes))
+        classReminderBuffer = valid
+        do {
+            try database.settingsDao.setInt(SettingsDao.Keys.classReminderBuffer, value: valid)
+            if syncSystemIntegrations && hasCompletedInit {
+                syncExternalIntegrations()
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func setTaskReminderEnabled(_ enabled: Bool) {
+        taskReminderEnabled = enabled
+        do {
+            try database.settingsDao.setBool(SettingsDao.Keys.taskReminderEnabled, value: enabled)
+            if syncSystemIntegrations && hasCompletedInit {
+                syncExternalIntegrations()
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func setTaskReminderBuffer(_ minutes: Int) {
+        let valid = max(5, min(1440, minutes))
+        taskReminderBuffer = valid
+        do {
+            try database.settingsDao.setInt(SettingsDao.Keys.taskReminderBuffer, value: valid)
+            if syncSystemIntegrations && hasCompletedInit {
+                syncExternalIntegrations()
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func setExamReminderEnabled(_ enabled: Bool) {
+        examReminderEnabled = enabled
+        do {
+            try database.settingsDao.setBool(SettingsDao.Keys.examReminderEnabled, value: enabled)
+            if syncSystemIntegrations && hasCompletedInit {
+                syncExternalIntegrations()
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func setDailyDigestEnabled(_ enabled: Bool) {
+        dailyDigestEnabled = enabled
+        do {
+            try database.settingsDao.setBool(SettingsDao.Keys.dailyDigestEnabled, value: enabled)
+            if syncSystemIntegrations && hasCompletedInit {
+                syncExternalIntegrations()
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func setDailyDigestTime(hour: Int, minute: Int) {
+        let h = max(0, min(23, hour))
+        let m = max(0, min(59, minute))
+        dailyDigestHour = h
+        dailyDigestMinute = m
+        do {
+            try database.settingsDao.setInt(SettingsDao.Keys.dailyDigestHour, value: h)
+            try database.settingsDao.setInt(SettingsDao.Keys.dailyDigestMinute, value: m)
+            if syncSystemIntegrations && hasCompletedInit {
+                syncExternalIntegrations()
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    private func widgetClassEntries(for date: Date) -> [WidgetClassEntry] {
+        let dateStr = ClassSession.dateString(for: date)
+        return sessions(forDate: date).map { session in
+            let course = self.course(for: session.courseId)
+            let record = attendanceRecord(for: session.id, courseId: session.courseId, date: dateStr)
+            let shiftIn = shiftInRecord(for: session.id, onDate: dateStr)
+            return WidgetClassEntry(
+                id: session.id,
+                courseId: session.courseId,
+                courseName: course?.name ?? "Unknown Course",
+                shortName: (course?.shortName.isEmpty == false ? course!.shortName : course?.name) ?? "CLASS",
+                professor: course?.professor ?? "",
+                startTime: session.startTime,
+                endTime: session.endTime,
+                room: (session.room?.isEmpty == false ? session.room : course?.room) ?? "",
+                colorHex: course?.colorHex ?? "#0088FF",
+                attendanceStatus: record?.status.rawValue,
+                isShifted: shiftIn != nil || record?.status == .shifted
+            )
+        }
+    }
+
+    public func buildWidgetSnapshot(for date: Date = Date()) -> WidgetSnapshot {
+        let cal = Calendar.current
+        let anchorDay = cal.startOfDay(for: date)
+        let dateStr = ClassSession.dateString(for: anchorDay)
+        let todayHoliday = holiday(for: dateStr)
+        let classEntries = widgetClassEntries(for: anchorDay)
+
+        let rollingDays: [WidgetDaySchedule] = (0..<7).compactMap { offset in
+            guard let dayDate = cal.date(byAdding: .day, value: offset, to: anchorDay) else { return nil }
+            let dayStr = ClassSession.dateString(for: dayDate)
+            let dayHoliday = holiday(for: dayStr)
+            return WidgetDaySchedule(
+                dateString: dayStr,
+                isHoliday: dayHoliday?.isAcademic == true,
+                holidayReason: dayHoliday?.reason,
+                classes: widgetClassEntries(for: dayDate)
+            )
+        }
+        
+        let taskEntries: [WidgetTaskEntry] = tasks
+            .filter { $0.status == .pending }
+            .sorted { ($0.dueDate ?? "9999-99-99") < ($1.dueDate ?? "9999-99-99") }
+            .prefix(12)
+            .map { task in
+                let course = task.courseId.flatMap { self.course(for: $0) }
+                return WidgetTaskEntry(
+                    id: task.id,
+                    title: task.title,
+                    courseShortName: course.map { $0.shortName.isEmpty ? String($0.name.prefix(6)) : $0.shortName },
+                    courseColorHex: course?.colorHex,
+                    dueDate: task.dueDate,
+                    dueTime: task.dueTime,
+                    priority: task.priority.rawValue,
+                    isOverdue: task.isOverdue
+                )
+            }
+        
+        return WidgetSnapshot(
+            updatedAt: date,
+            dateString: dateStr,
+            semesterName: activeSemester()?.name ?? "All Semesters",
+            isHolidayToday: todayHoliday?.isAcademic == true,
+            holidayReason: todayHoliday?.reason,
+            todayClasses: classEntries,
+            pendingTasks: taskEntries,
+            rollingDays: rollingDays
+        )
+    }
+
+    private func scheduleDebouncedSync() {
+        syncDebounceTask?.cancel()
+        syncDebounceTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled, let self else { return }
+            self.syncExternalIntegrations()
+        }
+    }
+    
+    public func syncExternalIntegrations() {
+        syncDebounceTask?.cancel()
+        let snapshot = buildWidgetSnapshot(for: Date())
+        WidgetSnapshotStore.save(snapshot, reloadTimelines: true)
+        Task { @MainActor in
+            await NotificationManager.shared.syncFromStore(self)
+        }
+    }
+    
+    public func addRecentRoom(_ room: String) {
+        let trimmed = room.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let updated = ([trimmed] + recentRooms.filter { $0.caseInsensitiveCompare(trimmed) != .orderedSame }).prefix(5)
+        let list = Array(updated)
+        do {
+            try database.settingsDao.setStringList(SettingsDao.Keys.recentRooms, value: list)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func setGeminiApiKey(_ key: String?) {
+        let cleaned = key?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let cleaned, !cleaned.isEmpty {
+            KeychainStore.setString(cleaned, forKey: SettingsDao.Keys.geminiApiKey)
+        } else {
+            KeychainStore.remove(forKey: SettingsDao.Keys.geminiApiKey)
+        }
+        try? database.settingsDao.remove(SettingsDao.Keys.geminiApiKey)
+        self.geminiApiKey = (cleaned?.isEmpty == false) ? cleaned : nil
+    }
+
+    public func setGeminiModel(_ model: String) {
+        let cleaned = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        self.geminiModel = cleaned
+        do {
+            try database.settingsDao.setString(SettingsDao.Keys.geminiModel, value: cleaned)
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func clearAllData() {
+        do {
+            try database.clearAllData()
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    public func resetToDemoData() {
+        do {
+            try database.seedDemoData()
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+    
+    // MARK: - Search Engine (SQLite Queries)
+    
+    public func search(query: String) -> (courses: [Course], classes: [ClassSession], tasks: [TaskItem], exams: [ExamItem]) {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else {
+            return (courses, classes, tasks, exams)
+        }
+        
+        let activeSemId = activeSemester()?.id
+        do {
+            let matchedCourses = try database.courseDao.search(query: q, semesterId: activeSemId)
+            let matchedClasses = try database.classSessionDao.search(query: q, semesterId: activeSemId)
+            let matchedTasks = try database.taskDao.search(query: q, semesterId: activeSemId)
+            let allMatchedExams = try database.examDao.search(query: q)
+            let matchedExams = activeSemId.map { semId in
+                allMatchedExams.filter { $0.semesterId == semId || $0.semesterId == nil }
+            } ?? allMatchedExams
+            return (matchedCourses, matchedClasses, matchedTasks, matchedExams)
+        } catch {
+            lastErrorMessage = error.localizedDescription
+            return ([], [], [], [])
+        }
+    }
+    
+    // MARK: - Data Export & Import (JSON & iCalendar)
+    
+    public func exportJSON() -> String {
+        (try? database.exportJSON()) ?? "{}"
+    }
+    
+    public func importJSON(_ json: String, sharedSemesterOnly: Bool = false) -> Bool {
+        do {
+            try database.importJSON(json, sharedSemesterOnly: sharedSemesterOnly)
+            reloadFromDatabase()
+            return true
+        } catch {
+            lastErrorMessage = error.localizedDescription
+            return false
+        }
+    }
+    
+    /// Generates RFC 5545 standard .ics calendar for native Apple Calendar sync
+    public func exportICS() -> String {
+        let activeSem = activeSemester()
+        let exportClasses = classes
+        let exportExams = exams
+        let exportHolidays = holidays
+        let exportAttendances = attendances
+        let tzID = TimeZone.current.identifier
+
+        var cal = Calendar(identifier: .gregorian)
+        cal.locale = Locale(identifier: "en_US_POSIX")
+        cal.timeZone = TimeZone.current
+
+        let semesterStartDate = activeSem.flatMap { ClassSession.parseDate($0.startDate) } ?? cal.startOfDay(for: Date())
+        let semesterEndDate = activeSem.flatMap { ClassSession.parseDate($0.endDate) }
+
+        let nowUtc = ClassSession.icsUTCTimestamp(for: Date())
+        let untilCompact: String? = semesterEndDate.map { end in
+            ClassSession.dateString(for: end).replacingOccurrences(of: "-", with: "") + "T235959Z"
+        }
+
+        let academicHolidayCompacts: [String] = exportHolidays
+            .filter { $0.isAcademic }
+            .map { $0.date.replacingOccurrences(of: "-", with: "") }
+            .filter { $0.count == 8 }
+
+        var ics = "BEGIN:VCALENDAR\r\n"
+        ics += "VERSION:2.0\r\n"
+        ics += "PRODID:-//ClassFlow//Timetable Calendar 2.5.9//EN\r\n"
+        ics += "CALSCALE:GREGORIAN\r\n"
+        ics += "METHOD:PUBLISH\r\n"
+        ics += "X-WR-TIMEZONE:\(Self.escapeICS(tzID))\r\n"
+
+        let weekdayNumberMap: [String: Int] = [
+            "sunday": 1,
+            "monday": 2,
+            "tuesday": 3,
+            "wednesday": 4,
+            "thursday": 5,
+            "friday": 6,
+            "saturday": 7
+        ]
+        let weekdayICS: [String: String] = [
+            "monday": "MO",
+            "tuesday": "TU",
+            "wednesday": "WE",
+            "thursday": "TH",
+            "friday": "FR",
+            "saturday": "SA",
+            "sunday": "SU"
+        ]
+
+        func firstOccurrenceDate(onTargetWeekday weekday: Int, startingFrom anchor: Date) -> Date {
+            let anchorWeekday = cal.component(.weekday, from: anchor)
+            let delta = (weekday - anchorWeekday + 7) % 7
+            return cal.date(byAdding: .day, value: delta, to: anchor) ?? anchor
+        }
+
+        for session in exportClasses {
+            guard let course = course(for: session.courseId) else { continue }
+            let normalizedDay = ClassSession.normalizeDay(session.dayOfWeek)
+            let targetWeekday = weekdayNumberMap[normalizedDay] ?? 2
+            let rruleDay = weekdayICS[normalizedDay] ?? "MO"
+            let startFormatted = Self.icsTimeComponent(session.startTime)
+            let endFormatted = Self.icsTimeComponent(session.endTime)
+
+            let eventStartCompact: String = {
+                if let extra = session.extraDate?.replacingOccurrences(of: "-", with: ""), extra.count == 8 {
+                    return extra
+                }
+                let firstDate = firstOccurrenceDate(onTargetWeekday: targetWeekday, startingFrom: semesterStartDate)
+                return ClassSession.dateString(for: firstDate).replacingOccurrences(of: "-", with: "")
+            }()
+
+            let mode = session.repeatMode.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+            ics += "BEGIN:VEVENT\r\n"
+            ics += "UID:\(session.id)@classflow.app\r\n"
+            ics += "DTSTAMP:\(nowUtc)\r\n"
+            ics += "DTSTART;TZID=\(tzID):\(eventStartCompact)T\(startFormatted)\r\n"
+            ics += "DTEND;TZID=\(tzID):\(eventStartCompact)T\(endFormatted)\r\n"
+
+            if mode != "once" {
+                let untilClause = untilCompact.map { ";UNTIL=\($0)" } ?? ""
+                switch mode {
+                case "bi-weekly":
+                    ics += "RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=\(rruleDay)\(untilClause)\r\n"
+                case "monthly":
+                    ics += "RRULE:FREQ=MONTHLY\(untilClause)\r\n"
+                case "yearly":
+                    ics += "RRULE:FREQ=YEARLY\(untilClause)\r\n"
+                default:
+                    ics += "RRULE:FREQ=WEEKLY;BYDAY=\(rruleDay)\(untilClause)\r\n"
+                }
+
+                // Exclude academic holidays and dates where this session was cancelled or shifted away.
+                let sessionExceptions = exportAttendances
+                    .filter {
+                        $0.classId == session.id &&
+                        ($0.status == .cancelled || $0.status == .holiday || $0.status == .shifted)
+                    }
+                    .map { $0.date.replacingOccurrences(of: "-", with: "") }
+                    .filter { $0.count == 8 }
+                let allExcludedDates = Array(Set(academicHolidayCompacts + sessionExceptions)).sorted()
+                for excluded in allExcludedDates {
+                    ics += "EXDATE;TZID=\(tzID):\(excluded)T\(startFormatted)\r\n"
+                }
+            }
+
+            let summaryText = "\(course.shortName): \(course.name)"
+            let locationText = (session.room?.isEmpty == false ? session.room : nil) ?? course.room
+            let descText = course.professor.isEmpty ? "ClassFlow Scheduled Session" : "Professor: \(course.professor)"
+            ics += "SUMMARY:\(Self.escapeICS(summaryText))\r\n"
+            if !locationText.isEmpty {
+                ics += "LOCATION:\(Self.escapeICS(locationText))\r\n"
+            }
+            ics += "DESCRIPTION:\(Self.escapeICS(descText))\r\n"
+            ics += "END:VEVENT\r\n"
+        }
+
+        // Export shifted-in class occurrences as individual calendar events.
+        for att in exportAttendances where att.status == .shifted {
+            guard let destDate = att.shiftedToDate,
+                  let session = exportClasses.first(where: { $0.id == att.classId }),
+                  let course = course(for: session.courseId) else { continue }
+            let destCompact = destDate.replacingOccurrences(of: "-", with: "")
+            guard destCompact.count == 8 else { continue }
+            let startFmt = Self.icsTimeComponent(att.shiftedStartTime ?? session.startTime)
+            let endFmt = Self.icsTimeComponent(att.shiftedEndTime ?? session.endTime)
+            let room = (att.shiftedRoom?.isEmpty == false ? att.shiftedRoom : nil) ?? session.room ?? course.room
+
+            ics += "BEGIN:VEVENT\r\n"
+            ics += "UID:shift-\(att.id)@classflow.app\r\n"
+            ics += "DTSTAMP:\(nowUtc)\r\n"
+            ics += "DTSTART;TZID=\(tzID):\(destCompact)T\(startFmt)\r\n"
+            ics += "DTEND;TZID=\(tzID):\(destCompact)T\(endFmt)\r\n"
+            ics += "SUMMARY:\(Self.escapeICS("\(course.shortName): \(course.name) (Rescheduled)"))\r\n"
+            if !room.isEmpty {
+                ics += "LOCATION:\(Self.escapeICS(room))\r\n"
+            }
+            ics += "END:VEVENT\r\n"
+        }
+        
+        for exam in exportExams {
+            let course = exam.courseId.flatMap { self.course(for: $0) }
+            let cleanDate = exam.examDate.replacingOccurrences(of: "-", with: "")
+            guard cleanDate.count == 8 else { continue }
+            
+            ics += "BEGIN:VEVENT\r\n"
+            ics += "UID:\(exam.id)@classflow.app\r\n"
+            ics += "DTSTAMP:\(nowUtc)\r\n"
+            if let examMins = ClassSession.parseTimeMinutes(exam.examTime) {
+                let startTimeFmt = Self.icsTimeComponent(ClassSession.format24Hour(examMins))
+                let endTimeFmt = Self.icsTimeComponent(ClassSession.format24Hour(min(23 * 60 + 59, examMins + 90)))
+                ics += "DTSTART;TZID=\(tzID):\(cleanDate)T\(startTimeFmt)\r\n"
+                ics += "DTEND;TZID=\(tzID):\(cleanDate)T\(endTimeFmt)\r\n"
+            } else {
+                ics += "DTSTART;VALUE=DATE:\(cleanDate)\r\n"
+            }
+            ics += "SUMMARY:\(Self.escapeICS("\(exam.examType): \(exam.title) (\(course?.shortName ?? "Exam"))"))\r\n"
+            if let loc = exam.location, !loc.isEmpty { ics += "LOCATION:\(Self.escapeICS(loc))\r\n" }
+            if let notes = exam.notes, !notes.isEmpty { ics += "DESCRIPTION:\(Self.escapeICS(notes))\r\n" }
+            ics += "END:VEVENT\r\n"
+        }
+        
+        for holiday in exportHolidays {
+            let cleanDate = holiday.date.replacingOccurrences(of: "-", with: "")
+            guard cleanDate.count == 8 else { continue }
+            ics += "BEGIN:VEVENT\r\n"
+            ics += "UID:holiday-\(holiday.id)@classflow.app\r\n"
+            ics += "DTSTAMP:\(nowUtc)\r\n"
+            ics += "DTSTART;VALUE=DATE:\(cleanDate)\r\n"
+            ics += "SUMMARY:\(Self.escapeICS("Holiday: \(holiday.reason)"))\r\n"
+            ics += "END:VEVENT\r\n"
+        }
+        
+        ics += "END:VCALENDAR\r\n"
+        return ics
+    }
+
+    private static func icsTimeComponent(_ raw: String) -> String {
+        if let mins = ClassSession.parseTimeMinutes(raw) {
+            return String(format: "%02d%02d00", mins / 60, mins % 60)
+        }
+        return raw.replacingOccurrences(of: ":", with: "") + "00"
+    }
+
+    private static func escapeICS(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\r\n", with: "\\n")
+            .replacingOccurrences(of: "\n", with: "\\n")
+            .replacingOccurrences(of: ";", with: "\\;")
+            .replacingOccurrences(of: ",", with: "\\,")
+    }
+}
