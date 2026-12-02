@@ -1,0 +1,233 @@
+import SwiftUI
+
+public struct ClassesView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @ObservedObject public var store = TimetableStore.shared
+    public var onOpenAdd: (() -> Void)? = nil
+    
+    public init(onOpenAdd: (() -> Void)? = nil) {
+        self.onOpenAdd = onOpenAdd
+    }
+    
+    private func ringColor(for percentage: Double, target: Int) -> Color {
+        if percentage >= Double(target) {
+            return Color(red: 0.20, green: 0.82, blue: 0.48)
+        } else if percentage >= Double(max(0, target - 15)) {
+            return Color(red: 1.0, green: 0.62, blue: 0.16)
+        } else {
+            return Color(red: 0.95, green: 0.42, blue: 0.42)
+        }
+    }
+    
+    public var body: some View {
+        NavigationStack {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 16) {
+                    if store.courses.isEmpty {
+                        VStack(spacing: 12) {
+                            Image(systemName: "graduationcap")
+                                .font(.system(size: 42))
+                                .foregroundColor(.secondary)
+                            Text("No Courses Yet")
+                                .font(.system(size: 17, weight: .bold))
+                                .foregroundColor(.primary)
+                            Text("Tap + to add a course or class session to this semester.")
+                                .font(.system(size: 13))
+                                .foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 60)
+                        .padding(.horizontal, 24)
+                    } else {
+                        // Course cards
+                        VStack(spacing: 14) {
+                            ForEach(Array(store.courses.enumerated()), id: \.element.id) { index, course in
+                                let percentage = store.attendancePercentage(for: course.id)
+                                let goal = course.minAttendanceRequirement ?? store.minAttendanceGoal
+                                let statusColor = ringColor(for: percentage, target: goal)
+                                let forecast = store.bunkForecast(for: course.id)
+                                let breakdown = store.attendanceBreakdown(for: course.id)
+
+                                Button(action: {
+                                    ThemeManager.shared.triggerHaptic()
+                                    NavigationCoordinator.shared.selectedCourseForDetail = course
+                                }) {
+                                    CourseAttendanceGlassCard(
+                                        course: course,
+                                        percentage: percentage,
+                                        goal: goal,
+                                        statusColor: statusColor,
+                                        forecast: forecast,
+                                        breakdown: breakdown,
+                                        staggerDelay: Double(min(index, 8)) * 0.035
+                                    )
+                                }
+                                .buttonStyle(CourseCardPressStyle())
+                                .suppressFocusRing()
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                    
+                    Spacer().frame(height: 120)
+                }
+                .padding(.top, 6)
+            }
+            .navigationTitle("My Courses")
+            #if os(iOS)
+            .toolbarTitleDisplayMode(.inlineLarge)
+            #endif
+            .background(CFTheme.screenBackground(colorScheme).ignoresSafeArea())
+        }
+    }
+}
+
+private struct CourseAttendanceGlassCard: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let course: Course
+    let percentage: Double
+    let goal: Int
+    let statusColor: Color
+    let forecast: (canBunk: Bool, count: Int, message: String)
+    let breakdown: (attended: Int, missed: Int, cancelled: Int, totalHeld: Int)
+    let staggerDelay: Double
+
+    @State private var appeared: Bool = false
+
+    private var statusBadge: (text: String, icon: String, color: Color) {
+        if breakdown.totalHeld == 0 {
+            return ("Target \(goal)%", "target", .secondary)
+        } else if !forecast.canBunk {
+            return ("Attend \(forecast.count)", "exclamationmark.triangle.fill", Color(red: 0.95, green: 0.36, blue: 0.36))
+        } else if forecast.count == 0 {
+            return ("On Target", "checkmark.circle.fill", Color(red: 1.0, green: 0.62, blue: 0.16))
+        } else {
+            return ("Safe +\(forecast.count)", "checkmark.shield.fill", Color(red: 0.20, green: 0.82, blue: 0.48))
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            // Left Vertical Course Accent Stripe
+            RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [course.color, course.color.opacity(0.72)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .frame(width: 5)
+                .padding(.vertical, 11)
+                .padding(.leading, 9)
+                .shadow(color: course.color.opacity(0.45), radius: 5, x: 0, y: 0)
+
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 7) {
+                    // Code + Safe/Target Forecast Badges
+                    HStack(spacing: 6) {
+                        if !course.shortName.isEmpty {
+                            Text(course.shortName)
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .foregroundColor(course.color)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(
+                                    Capsule(style: .continuous)
+                                        .fill(course.color.opacity(0.15))
+                                        .overlay(
+                                            Capsule(style: .continuous)
+                                                .strokeBorder(course.color.opacity(0.28), lineWidth: 0.6)
+                                        )
+                                )
+                        }
+
+                        Label(statusBadge.text, systemImage: statusBadge.icon)
+                            .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                            .foregroundColor(statusBadge.color)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(statusBadge.color.opacity(0.14))
+                                    .overlay(
+                                        Capsule(style: .continuous)
+                                            .strokeBorder(statusBadge.color.opacity(0.26), lineWidth: 0.6)
+                                    )
+                            )
+                            .lineLimit(1)
+                    }
+
+                    // Full Course Title (2-line wrap so titles don't cut off early)
+                    Text(course.name)
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundColor(.primary)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(2)
+
+                    // Professor + Held Classes Ratio
+                    HStack(spacing: 10) {
+                        if !course.professor.isEmpty {
+                            Label(course.professor, systemImage: "person.crop.circle.fill")
+                                .font(.system(size: 12, weight: .medium))
+                                .symbolRenderingMode(.hierarchical)
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                        }
+
+                        if breakdown.totalHeld > 0 {
+                            Label("\(breakdown.attended)/\(breakdown.totalHeld) attended", systemImage: "checkmark.circle")
+                                .font(.system(size: 12, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                HStack(spacing: 6) {
+                    AttendanceRing(
+                        percentage: percentage,
+                        size: 58,
+                        strokeWidth: 5.5,
+                        accentColor: statusColor
+                    )
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.secondary.opacity(0.45))
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 14)
+        }
+        .liquidGlass(cornerRadius: 22, specularAlpha: 0.24, shadowRadius: 10)
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .opacity(appeared ? 1 : 0)
+        .offset(y: appeared ? 0 : 8)
+        .onAppear {
+            guard !appeared else { return }
+            if reduceMotion {
+                appeared = true
+            } else {
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.82).delay(staggerDelay)) {
+                    appeared = true
+                }
+            }
+        }
+    }
+}
+
+private struct CourseCardPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
+            .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.72), value: configuration.isPressed)
+    }
+}
