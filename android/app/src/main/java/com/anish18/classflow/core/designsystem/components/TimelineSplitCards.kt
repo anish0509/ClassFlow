@@ -1,0 +1,1240 @@
+package com.anish18.classflow.core.designsystem.components
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.anish18.classflow.core.data.model.AttendanceStatus
+import com.anish18.classflow.core.data.model.ClassSession
+import com.anish18.classflow.core.data.model.Course
+import com.anish18.classflow.core.data.model.Exam
+import com.anish18.classflow.core.data.model.Task
+import com.anish18.classflow.core.designsystem.theme.InterFontFamily
+import com.anish18.classflow.core.designsystem.theme.NeonGreen
+import com.anish18.classflow.core.designsystem.theme.NeonOrange
+import com.anish18.classflow.core.designsystem.theme.NeonRed
+import com.anish18.classflow.core.designsystem.theme.TextPrimary
+import com.anish18.classflow.core.designsystem.theme.TextSecondary
+import com.anish18.classflow.core.designsystem.theme.ThemeState
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.ceil
+import kotlin.math.floor
+
+// MARK: - Shared Pure Formatters & Forecast Math
+
+fun parseHexColorSafe(hex: String?, fallback: Color = Color(0xFF007AFF)): Color {
+    if (hex.isNullOrBlank()) return fallback
+    return try {
+        Color(android.graphics.Color.parseColor(hex))
+    } catch (_: Exception) {
+        fallback
+    }
+}
+
+fun parseMinutesFromTimeString(raw: String?): Int? {
+    if (raw.isNullOrBlank()) return null
+    val trimmed = raw.trim().uppercase()
+    val amPm = Regex("""(\d{1,2}):(\d{2})\s*(AM|PM)""").find(trimmed)
+    if (amPm != null) {
+        var hour = amPm.groupValues[1].toIntOrNull() ?: return null
+        val minute = amPm.groupValues[2].toIntOrNull() ?: return null
+        val suffix = amPm.groupValues[3]
+        if (suffix == "PM" && hour < 12) hour += 12
+        if (suffix == "AM" && hour == 12) hour = 0
+        return hour * 60 + minute
+    }
+    val plain = Regex("""(\d{1,2}):(\d{2})""").find(trimmed) ?: return null
+    val hour = plain.groupValues[1].toIntOrNull() ?: return null
+    val minute = plain.groupValues[2].toIntOrNull() ?: return null
+    return hour * 60 + minute
+}
+
+fun format24HourTime(raw: String?): String {
+    val minutes = parseMinutesFromTimeString(raw) ?: return raw ?: "—"
+    val h = (minutes / 60).coerceIn(0, 23)
+    val m = (minutes % 60).coerceIn(0, 59)
+    return "%02d:%02d".format(h, m)
+}
+
+fun formatDurationBadge(startTime: String, endTime: String): String {
+    val startMin = parseMinutesFromTimeString(startTime) ?: return ""
+    val endMin = parseMinutesFromTimeString(endTime) ?: return ""
+    val diff = (endMin - startMin).coerceAtLeast(0)
+    if (diff == 0) return ""
+    val hrs = diff / 60
+    val mins = diff % 60
+    return when {
+        hrs > 0 && mins > 0 -> "${hrs}h ${mins}m"
+        hrs > 0 -> "${hrs}h"
+        else -> "${mins}m"
+    }
+}
+
+data class BunkForecast(
+    val badgeText: String,
+    val badgeColor: Color,
+    val adviceMessage: String,
+    val safeBunks: Int,
+    val mustAttend: Int
+)
+
+fun calculateBunkForecast(attended: Int, held: Int, targetGoal: Int): BunkForecast {
+    if (held == 0) {
+        return BunkForecast(
+            badgeText = "Target $targetGoal%",
+            badgeColor = Color(0xFF8E8E93),
+            adviceMessage = "No classes held yet. Keep your goal at $targetGoal% once classes begin.",
+            safeBunks = 0,
+            mustAttend = 0
+        )
+    }
+    val p = targetGoal / 100.0
+    val currentRatio = attended.toDouble() / held.toDouble()
+    return if (currentRatio >= p) {
+        val safeBunks = floor((attended.toDouble() / p) - held.toDouble()).toInt().coerceAtLeast(0)
+        val badgeColor = Color(0xFF34C759)
+        if (safeBunks > 0) {
+            BunkForecast(
+                badgeText = "Safe +$safeBunks",
+                badgeColor = badgeColor,
+                adviceMessage = "On track! You can safely skip $safeBunks upcoming class${if (safeBunks == 1) "" else "es"} and still stay ≥$targetGoal%.",
+                safeBunks = safeBunks,
+                mustAttend = 0
+            )
+        } else {
+            BunkForecast(
+                badgeText = "On Target",
+                badgeColor = Color(0xFFFF9F0A),
+                adviceMessage = "Right on your $targetGoal% goal. Attending your next class keeps a healthy buffer.",
+                safeBunks = 0,
+                mustAttend = 0
+            )
+        }
+    } else {
+        val denominator = (1.0 - p).coerceAtLeast(0.01)
+        val mustAttend = ceil(((p * held.toDouble()) - attended.toDouble()) / denominator).toInt().coerceAtLeast(1)
+        BunkForecast(
+            badgeText = "Attend $mustAttend",
+            badgeColor = Color(0xFFFF3B30),
+            adviceMessage = "Attend the next $mustAttend consecutive class${if (mustAttend == 1) "" else "es"} to climb back above $targetGoal%.",
+            safeBunks = 0,
+            mustAttend = mustAttend
+        )
+    }
+}
+
+// MARK: - Option 1 Split-Time Card Primitives (1:1 GlassCard.swift)
+
+private val IosMintColor: Color
+    get() = if (ThemeState.isDark) Color(0xFF66D4CF) else Color(0xFF00C7BE)
+
+private val IosShiftedPurple: Color
+    get() = Color(0xFFBF5AF2)
+
+@Composable
+private fun TimelineSplitTimeColumn(
+    primaryText: String,
+    secondaryText: String? = null,
+    captionText: String? = null,
+    primaryColor: Color = TextPrimary,
+    captionColor: Color = TextSecondary.copy(alpha = 0.70f)
+) {
+    Column(
+        modifier = Modifier
+            .widthIn(min = 66.dp)
+            .padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.Top
+    ) {
+        Text(
+            text = primaryText,
+            style = TextStyle(
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                color = primaryColor,
+                fontFeatureSettings = "tnum"
+            ),
+            textAlign = TextAlign.End,
+            maxLines = 1
+        )
+        if (!secondaryText.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = secondaryText,
+                style = TextStyle(
+                    fontFamily = InterFontFamily,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.5.sp,
+                    color = TextSecondary,
+                    fontFeatureSettings = "tnum"
+                ),
+                textAlign = TextAlign.End,
+                maxLines = 1
+            )
+        }
+        if (!captionText.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = captionText,
+                style = TextStyle(
+                    fontFamily = InterFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.5.sp,
+                    color = captionColor,
+                    fontFeatureSettings = "tnum"
+                ),
+                textAlign = TextAlign.End,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+fun TimelineAccentStripe(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .width(4.dp)
+            .fillMaxHeight()
+            .shadow(
+                elevation = 4.dp,
+                shape = RoundedCornerShape(2.5.dp),
+                ambientColor = color.copy(alpha = 0.35f),
+                spotColor = color.copy(alpha = 0.35f)
+            )
+            .clip(RoundedCornerShape(2.5.dp))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(color, color.copy(alpha = 0.68f))
+                )
+            )
+    )
+}
+
+data class AttendancePillStyle(
+    val label: String,
+    val icon: ImageVector,
+    val tint: Color,
+    val isEmphasized: Boolean
+)
+
+fun resolveAttendancePillStyle(
+    attendanceStatus: String?,
+    isHoliday: Boolean = attendanceStatus.equals("holiday", ignoreCase = true),
+    isShifted: Boolean = false
+): AttendancePillStyle {
+    val parsedStatus = AttendanceStatus.fromValue(attendanceStatus)
+    return when {
+        isHoliday -> AttendancePillStyle("HOLIDAY", Icons.Default.WbSunny, NeonGreen, true)
+        isShifted || parsedStatus == AttendanceStatus.SHIFTED ->
+            AttendancePillStyle("Shifted", Icons.Default.SwapHoriz, IosShiftedPurple, true)
+        parsedStatus == AttendanceStatus.PRESENT ->
+            AttendancePillStyle("Present", Icons.Default.CheckCircle, Color(0xFF30D158), true)
+        parsedStatus == AttendanceStatus.ABSENT ->
+            AttendancePillStyle("Absent", Icons.Default.Cancel, Color(0xFFFF453A), true)
+        parsedStatus == AttendanceStatus.CANCELLED ->
+            AttendancePillStyle("Cancelled", Icons.Default.RemoveCircleOutline, NeonOrange, true)
+        else -> AttendancePillStyle("Mark", Icons.Default.RadioButtonUnchecked, Color(0xFF0A84FF), false)
+    }
+}
+
+@Composable
+fun TimelineActionPillContent(
+    text: String,
+    icon: ImageVector,
+    tint: Color,
+    isEmphasized: Boolean = false,
+    showChevron: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val labelTextColor = if (isEmphasized) tint else TextPrimary
+    Row(
+        modifier = modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.5.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(12.dp)
+        )
+        Text(
+            text = text,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = InterFontFamily,
+            color = labelTextColor,
+            maxLines = 1
+        )
+        if (showChevron) {
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = null,
+                tint = (if (isEmphasized) tint else TextSecondary).copy(alpha = 0.80f),
+                modifier = Modifier.size(12.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun TimelineActionPillLabel(
+    text: String,
+    icon: ImageVector,
+    tint: Color,
+    isEmphasized: Boolean = false,
+    showChevron: Boolean = true,
+    isHidden: Boolean = false,
+    onPillBounds: ((Rect) -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val pillModifier = modifier
+        .then(if (onPillBounds != null) Modifier.onGloballyPositioned { onPillBounds(it.boundsInWindow()) } else Modifier)
+        .then(if (isHidden) Modifier.graphicsLayer { alpha = 0f } else Modifier)
+        .clip(CircleShape)
+        .then(if (onClick != null) Modifier.clickable(enabled = !isHidden, onClick = onClick) else Modifier)
+    Surface(
+        modifier = pillModifier,
+        shape = CircleShape,
+        color = tint.copy(alpha = if (isEmphasized) 0.16f else 0.12f),
+        border = BorderStroke(0.75.dp, tint.copy(alpha = 0.32f))
+    ) {
+        TimelineActionPillContent(
+            text = text,
+            icon = icon,
+            tint = tint,
+            isEmphasized = isEmphasized,
+            showChevron = showChevron
+        )
+    }
+}
+
+@Composable
+private fun Option1CardContainer(
+    isLiveUnmarked: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val isDark = ThemeState.isDark
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.985f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
+        label = "option1_card_press"
+    )
+    // Exact CFTheme.groupedCardFill & LiquidGlassModifier specular stroke
+    val surfaceColor = if (isDark) Color.White.copy(alpha = 0.065f) else Color.White
+    val borderBrush = remember(isDark, isLiveUnmarked) {
+        if (isLiveUnmarked) {
+            Brush.linearGradient(listOf(IosMintColor.copy(alpha = 0.42f), IosMintColor.copy(alpha = 0.35f)))
+        } else if (isDark) {
+            Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.22f),
+                    Color.White.copy(alpha = 0.09f),
+                    Color.White.copy(alpha = 0.04f),
+                    Color.White.copy(alpha = 0.12f)
+                )
+            )
+        } else {
+            Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.95f),
+                    Color.Black.copy(alpha = 0.07f),
+                    Color.Black.copy(alpha = 0.05f),
+                    Color.Black.copy(alpha = 0.08f)
+                )
+            )
+        }
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .shadow(
+                elevation = if (isDark) 6.dp else 4.dp,
+                shape = RoundedCornerShape(20.dp),
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.28f else 0.07f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.28f else 0.07f)
+            )
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
+        shape = RoundedCornerShape(20.dp),
+        color = surfaceColor,
+        border = BorderStroke(if (isLiveUnmarked) 1.dp else 0.75.dp, borderBrush)
+    ) {
+        content()
+    }
+}
+
+// MARK: - 1. Class Session Option 1 Split-Time Card (1:1 GlassCard.swift ClassSessionGlassCard)
+
+@Composable
+fun ClassSessionGlassCard(
+    session: ClassSession,
+    course: Course?,
+    attendanceStatus: String?,
+    shiftedFromLabel: String? = null,
+    isHoliday: Boolean = attendanceStatus.equals("holiday", ignoreCase = true),
+    isShiftedAway: Boolean = false,
+    shiftedNote: String? = null,
+    selectedDate: LocalDate = LocalDate.now(),
+    isActionPillHidden: Boolean = false,
+    onCardClick: () -> Unit,
+    onActionPillClick: () -> Unit,
+    onPillBounds: (Rect) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val isShifted = isShiftedAway || attendanceStatus.equals("shifted", ignoreCase = true) || !shiftedFromLabel.isNullOrBlank() || !shiftedNote.isNullOrBlank()
+    val stripeColor = when {
+        isHoliday -> NeonGreen
+        isShifted -> IosShiftedPurple
+        else -> parseHexColorSafe(course?.color, Color(0xFF007AFF))
+    }
+
+    val courseName = course?.name ?: "Course"
+    val courseCode = course?.shortName?.trim().orEmpty()
+    val professor = course?.professor?.trim()?.takeIf { it.isNotBlank() }
+    val room = (session.room?.takeIf { it.isNotBlank() } ?: course?.room?.takeIf { it.isNotBlank() })?.trim()
+
+    val start24 = format24HourTime(session.startTime)
+    val end24 = format24HourTime(session.endTime)
+    val duration = formatDurationBadge(session.startTime, session.endTime)
+
+    val isToday = selectedDate == LocalDate.now()
+    val isLiveNow = remember(selectedDate, session.startTime, session.endTime) {
+        if (!isToday) false
+        else {
+            val nowMin = LocalTime.now().hour * 60 + LocalTime.now().minute
+            val s = parseMinutesFromTimeString(session.startTime) ?: -1
+            val e = parseMinutesFromTimeString(session.endTime) ?: -1
+            nowMin in s until e
+        }
+    }
+
+    val parsedStatus = AttendanceStatus.fromValue(attendanceStatus)
+    val isLiveUnmarked = isLiveNow && parsedStatus == null && !isHoliday && !isShiftedAway
+
+    val metaLine = remember(courseCode, room) {
+        listOfNotNull(
+            courseCode.takeIf { it.isNotEmpty() },
+            room?.takeIf { it.isNotEmpty() }
+        ).joinToString(" • ")
+    }
+
+    val resolvedShiftNote = shiftedNote ?: shiftedFromLabel?.let { raw ->
+        if (raw.startsWith("To ", ignoreCase = true)) "Shifted ${raw.replaceFirst("To ", "to ")}"
+        else "Shifted from $raw • $start24–$end24"
+    }
+
+    val pillStyle = resolveAttendancePillStyle(
+        attendanceStatus = attendanceStatus,
+        isHoliday = isHoliday,
+        isShifted = isShifted || isShiftedAway
+    )
+    val pillLabel = pillStyle.label
+    val pillIcon = pillStyle.icon
+    val pillTint = pillStyle.tint
+    val isPillMarked = pillStyle.isEmphasized
+
+    Option1CardContainer(
+        isLiveUnmarked = isLiveUnmarked,
+        onClick = onCardClick,
+        modifier = modifier.alpha(if (isShiftedAway || isHoliday) 0.65f else 1f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+        ) {
+            TimelineSplitTimeColumn(
+                primaryText = start24,
+                secondaryText = end24,
+                captionText = if (isLiveUnmarked) "LIVE" else duration.takeIf { it.isNotEmpty() },
+                primaryColor = if (isLiveUnmarked) IosMintColor else TextPrimary,
+                captionColor = if (isLiveUnmarked) IosMintColor else TextSecondary.copy(alpha = 0.65f)
+            )
+
+            TimelineAccentStripe(
+                color = stripeColor,
+                modifier = Modifier.padding(start = 9.dp, top = 10.dp, bottom = 10.dp)
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 11.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (metaLine.isNotEmpty()) {
+                            Text(
+                                text = metaLine,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = InterFontFamily,
+                                color = stripeColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        if (isLiveUnmarked) {
+                            Surface(
+                                shape = CircleShape,
+                                color = IosMintColor.copy(alpha = 0.14f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.5.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.5.dp)
+                                            .clip(CircleShape)
+                                            .background(IosMintColor)
+                                    )
+                                    Text(
+                                        text = "LIVE",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontFamily = InterFontFamily,
+                                        color = IosMintColor
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (isHoliday) {
+                        Surface(
+                            shape = CircleShape,
+                            color = NeonGreen.copy(alpha = 0.16f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.WbSunny,
+                                    contentDescription = null,
+                                    tint = NeonGreen,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = "HOLIDAY",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = InterFontFamily,
+                                    color = NeonGreen
+                                )
+                            }
+                        }
+                    } else {
+                        TimelineActionPillLabel(
+                            text = pillLabel,
+                            icon = pillIcon,
+                            tint = pillTint,
+                            isEmphasized = isPillMarked,
+                            showChevron = true,
+                            modifier = Modifier
+                                .onGloballyPositioned { coords -> onPillBounds(coords.boundsInWindow()) }
+                                .graphicsLayer { alpha = if (isActionPillHidden) 0f else 1f }
+                                .clip(CircleShape)
+                                .clickable(enabled = !isActionPillHidden, onClick = onActionPillClick)
+                        )
+                    }
+                }
+
+                Text(
+                    text = courseName,
+                    fontSize = 16.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = InterFontFamily,
+                    color = TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                if (professor != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccountCircle,
+                            contentDescription = null,
+                            tint = TextSecondary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = professor,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = InterFontFamily,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                if (!resolvedShiftNote.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = IosShiftedPurple.copy(alpha = 0.14f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SwapHoriz,
+                                contentDescription = null,
+                                tint = Color(0xFFC773FA),
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = resolvedShiftNote,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = InterFontFamily,
+                                color = Color(0xFFC773FA),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+// MARK: - 2. Task / Assignment Option 1 Split-Time Card (1:1 GlassCard.swift TaskTimelineGlassCard)
+
+@Composable
+fun TaskTimelineGlassCard(
+    task: Task,
+    course: Course?,
+    isOverdue: Boolean = false,
+    isActionPillHidden: Boolean = false,
+    onToggleComplete: () -> Unit,
+    onMoreClick: () -> Unit,
+    onPillBounds: (Rect) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val isCompleted = task.status.equals("completed", ignoreCase = true)
+    val accentColor = when {
+        isCompleted -> NeonGreen
+        isOverdue -> NeonRed
+        else -> parseHexColorSafe(course?.color, NeonOrange)
+    }
+
+    val timeColumnPrimary = task.dueTime?.takeIf { it.isNotBlank() }?.let { format24HourTime(it) } ?: "ANY"
+    val timeColumnSecondary = remember(task.dueDate, task.dueTime) {
+        val todayStr = LocalDate.now().toString()
+        val due = task.dueDate?.trim()
+        if (!due.isNullOrBlank() && due != todayStr) {
+            try {
+                LocalDate.parse(due).format(DateTimeFormatter.ofPattern("d MMM", Locale.US))
+            } catch (_: Exception) { due }
+        } else if (!task.dueTime.isNullOrBlank()) {
+            "Due"
+        } else {
+            "Today"
+        }
+    }
+    val timeColumnCaption = when {
+        isCompleted -> "DONE"
+        isOverdue -> "LATE"
+        task.priority.equals("high", ignoreCase = true) -> "HIGH"
+        else -> null
+    }
+
+    val metaLine = remember(course?.shortName, isCompleted, isOverdue, task.priority) {
+        buildList {
+            add("TASK")
+            course?.shortName?.takeIf { it.isNotBlank() }?.let { add(it) }
+            if (!isCompleted && isOverdue) add("OVERDUE")
+            else if (!isCompleted) add(task.priority.uppercase())
+        }.joinToString(" • ")
+    }
+
+    val pillTint = if (isCompleted) NeonGreen else accentColor
+
+    Option1CardContainer(
+        onClick = onMoreClick,
+        modifier = modifier.alpha(if (isCompleted) 0.68f else 1.0f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+        ) {
+            TimelineSplitTimeColumn(
+                primaryText = timeColumnPrimary,
+                secondaryText = timeColumnSecondary,
+                captionText = timeColumnCaption,
+                primaryColor = if (!isCompleted && isOverdue) NeonRed else TextPrimary,
+                captionColor = if (isCompleted) NeonGreen else if (isOverdue) NeonRed else NeonOrange
+            )
+
+            TimelineAccentStripe(
+                color = accentColor,
+                modifier = Modifier.padding(start = 9.dp, top = 10.dp, bottom = 10.dp)
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 11.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = metaLine,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = InterFontFamily,
+                        color = accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                    )
+
+                    TimelineActionPillLabel(
+                        text = if (isCompleted) "Done" else "Mark",
+                        icon = if (isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                        tint = pillTint,
+                        isEmphasized = isCompleted,
+                        showChevron = true,
+                        isHidden = isActionPillHidden,
+                        onPillBounds = onPillBounds,
+                        onClick = onMoreClick
+                    )
+                }
+
+                // Title row with inline 17.dp circular checkbox (GlassCard.swift:419-439)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                        contentDescription = if (isCompleted) "Mark task pending" else "Mark task completed",
+                        tint = if (isCompleted) NeonGreen else accentColor,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onToggleComplete)
+                    )
+
+                    Text(
+                        text = task.title,
+                        fontSize = 16.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = InterFontFamily,
+                        color = if (isCompleted) TextSecondary else TextPrimary,
+                        textDecoration = if (isCompleted) TextDecoration.LineThrough else TextDecoration.None,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (!task.description.isNullOrBlank()) {
+                    Text(
+                        text = task.description,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = InterFontFamily,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else if (!course?.name.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Book,
+                            contentDescription = null,
+                            tint = TextSecondary,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = course!!.name,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = InterFontFamily,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 3. Exam / Test Option 1 Split-Time Card (1:1 GlassCard.swift ExamTimelineGlassCard)
+
+@Composable
+fun ExamTimelineGlassCard(
+    exam: Exam,
+    course: Course?,
+    isActionPillHidden: Boolean = false,
+    onToggleComplete: () -> Unit,
+    onMoreClick: () -> Unit,
+    onPillBounds: (Rect) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val pinkAccent = Color(0xFFFF2D55)
+    val accentColor = if (exam.isCompleted) NeonGreen else pinkAccent
+
+    val (startTimeText, endTimeText) = remember(exam.examTime) {
+        val trimmed = exam.examTime.trim()
+        val parts = trimmed.split("-", "–").map { it.trim() }.filter { it.isNotEmpty() }
+        when {
+            parts.size >= 2 -> format24HourTime(parts[0]) to format24HourTime(parts[1])
+            parts.size == 1 -> format24HourTime(parts[0]) to null
+            else -> "EXAM" to null
+        }
+    }
+
+    val metaLine = remember(exam.examType, course?.shortName, exam.location) {
+        buildList {
+            add(exam.examType.uppercase())
+            course?.shortName?.takeIf { it.isNotBlank() }?.let { add(it) }
+            exam.location?.takeIf { it.isNotBlank() }?.let { add(it) }
+        }.joinToString(" • ")
+    }
+
+    val titleText = remember(course?.name, exam.title) {
+        if (course != null && course.name.isNotBlank()) "${course.name}: ${exam.title}" else exam.title
+    }
+
+    Option1CardContainer(
+        onClick = onMoreClick,
+        modifier = modifier.alpha(if (exam.isCompleted) 0.68f else 1.0f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+        ) {
+            TimelineSplitTimeColumn(
+                primaryText = startTimeText,
+                secondaryText = endTimeText,
+                captionText = if (exam.isCompleted) "DONE" else "EXAM",
+                primaryColor = TextPrimary,
+                captionColor = accentColor
+            )
+
+            TimelineAccentStripe(
+                color = accentColor,
+                modifier = Modifier.padding(start = 9.dp, top = 10.dp, bottom = 10.dp)
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 11.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = metaLine,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = InterFontFamily,
+                        color = accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                    )
+
+                    TimelineActionPillLabel(
+                        text = if (exam.isCompleted) "Done" else "Mark",
+                        icon = if (exam.isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                        tint = accentColor,
+                        isEmphasized = exam.isCompleted,
+                        showChevron = true,
+                        isHidden = isActionPillHidden,
+                        onPillBounds = onPillBounds,
+                        onClick = onMoreClick
+                    )
+                }
+
+                Text(
+                    text = titleText,
+                    fontSize = 16.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = InterFontFamily,
+                    color = if (exam.isCompleted) TextSecondary else TextPrimary,
+                    textDecoration = if (exam.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                if (!exam.notes.isNullOrBlank()) {
+                    Text(
+                        text = exam.notes,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = InterFontFamily,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 4. Course Card (1:1 ClassesView.swift CourseAttendanceGlassCard)
+
+@Composable
+fun CourseAttendanceGlassCard(
+    course: Course,
+    attended: Int,
+    held: Int,
+    percentage: Int,
+    targetGoal: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = ThemeState.isDark
+    val courseColor = parseHexColorSafe(course.color, Color(0xFF007AFF))
+    val forecast = remember(attended, held, targetGoal) {
+        calculateBunkForecast(attended, held, targetGoal)
+    }
+
+    val badgeIcon = when {
+        held == 0 -> Icons.Default.RadioButtonUnchecked
+        forecast.mustAttend > 0 -> Icons.Default.Warning
+        forecast.safeBunks == 0 -> Icons.Default.CheckCircle
+        else -> Icons.Default.VerifiedUser
+    }
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.98f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
+        label = "course_card_press"
+    )
+
+    val borderBrush = remember(isDark) {
+        if (isDark) {
+            Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.22f),
+                    Color.White.copy(alpha = 0.09f),
+                    Color.White.copy(alpha = 0.04f),
+                    Color.White.copy(alpha = 0.12f)
+                )
+            )
+        } else {
+            Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.95f),
+                    Color.Black.copy(alpha = 0.07f),
+                    Color.Black.copy(alpha = 0.05f),
+                    Color.Black.copy(alpha = 0.08f)
+                )
+            )
+        }
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .shadow(
+                elevation = if (isDark) 6.dp else 4.dp,
+                shape = RoundedCornerShape(22.dp),
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.28f else 0.07f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.28f else 0.07f)
+            )
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
+        shape = RoundedCornerShape(22.dp),
+        color = if (isDark) Color.White.copy(alpha = 0.065f) else Color.White,
+        border = BorderStroke(0.75.dp, borderBrush)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .padding(start = 9.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // 5.dp Left Vertical Gradient Accent Stripe
+            Box(
+                modifier = Modifier
+                    .width(5.dp)
+                    .fillMaxHeight()
+                    .shadow(
+                        elevation = 5.dp,
+                        shape = RoundedCornerShape(3.5.dp),
+                        ambientColor = courseColor.copy(alpha = 0.45f),
+                        spotColor = courseColor.copy(alpha = 0.45f)
+                    )
+                    .clip(RoundedCornerShape(3.5.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(courseColor, courseColor.copy(alpha = 0.72f))
+                        )
+                    )
+            )
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (course.shortName.isNotBlank()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = courseColor.copy(alpha = 0.15f),
+                            border = BorderStroke(0.6.dp, courseColor.copy(alpha = 0.28f))
+                        ) {
+                            Text(
+                                text = course.shortName,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = InterFontFamily,
+                                color = courseColor,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = forecast.badgeColor.copy(alpha = 0.14f),
+                        border = BorderStroke(0.6.dp, forecast.badgeColor.copy(alpha = 0.26f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = badgeIcon,
+                                contentDescription = null,
+                                tint = forecast.badgeColor,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Text(
+                                text = forecast.badgeText,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = InterFontFamily,
+                                color = forecast.badgeColor,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = course.name,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = InterFontFamily,
+                    color = TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (course.professor.isNotBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AccountCircle,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = course.professor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = InterFontFamily,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    if (held > 0) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = "$attended/$held attended",
+                                style = TextStyle(
+                                    fontFamily = InterFontFamily,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.sp,
+                                    color = TextSecondary,
+                                    fontFeatureSettings = "tnum"
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            IosAttendanceRing(
+                percentage = percentage,
+                totalClasses = held,
+                targetGoal = targetGoal,
+                size = 58.dp,
+                strokeWidth = 5.5.dp
+            )
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = "Open course details",
+                tint = TextSecondary.copy(alpha = 0.45f),
+                modifier = Modifier.size(14.dp)
+            )
+        }
+    }
+}
