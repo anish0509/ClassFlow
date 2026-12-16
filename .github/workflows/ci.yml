@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android Unit Tests & Debug Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run unit tests & build Debug APK
+        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
+
+      - name: Upload JUnit test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-unit-test-results
+          path: android/app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+
+  ios:
+    name: iOS Simulator Build (when Xcode iOS 26+ SDK available)
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check available iOS SDK and build if supported
+        run: |
+          SDK_VER=$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null || echo "0")
+          echo "Detected iphonesimulator SDK: $SDK_VER"
+          MAJOR=${SDK_VER%%.*}
+          if [ "${MAJOR:-0}" -ge 26 ]; then
+            xcodebuild -project ios/ClassFlow.xcodeproj \
+              -scheme ClassFlow \
+              -destination 'generic/platform=iOS Simulator' \
+              CODE_SIGNING_ALLOWED=NO \
+              build
+          else
+            echo "::notice::Skipping iOS build on hosted runner (iOS SDK $SDK_VER < deployment target 26.0)."
+          fi

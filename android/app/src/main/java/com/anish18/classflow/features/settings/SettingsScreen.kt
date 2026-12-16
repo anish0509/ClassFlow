@@ -76,6 +76,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.IntOffset
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.anish18.classflow.core.data.model.Semester
@@ -172,9 +173,6 @@ import com.anish18.classflow.core.designsystem.components.WheelDatePickerContent
 import com.anish18.classflow.core.designsystem.components.WheelDatePickerInline
 import com.anish18.classflow.core.designsystem.components.iosClickable
 import com.anish18.classflow.core.designsystem.theme.*
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.haze
-import dev.chrisbanes.haze.hazeChild
 import java.io.File
 import com.anish18.classflow.core.alarm.NotificationHelper
 import com.anish18.classflow.core.alarm.AlarmScheduler
@@ -218,10 +216,11 @@ fun SettingsScreen(
     val holidays by viewModel.holidays.collectAsState()
     val geminiApiKey by viewModel.geminiApiKey.collectAsState()
     val geminiModel by viewModel.geminiModel.collectAsState()
-    val localHazeState = remember { HazeState() }
     val screenBackdrop = LocalBackdrop.current
-    val settingsContentBackdrop = rememberLayerBackdrop()
-    val combinedSettingsBackdrop = rememberCombinedBackdrop(screenBackdrop, settingsContentBackdrop)
+    val mainContentBackdrop = rememberLayerBackdrop()
+    val combinedMainBackdrop = rememberCombinedBackdrop(screenBackdrop, mainContentBackdrop)
+    val liquidMainBackdrop = remember(combinedMainBackdrop) { combinedMainBackdrop.toLiquidGlassBackdrop() }
+    val mainScrollState = rememberLazyListState()
 
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -230,21 +229,44 @@ fun SettingsScreen(
     var showSemesterSelectDialog by remember { mutableStateOf(false) }
     var showSemesterMenu by remember { mutableStateOf(false) }
     var isSemesterMenuOriginHidden by remember { mutableStateOf(false) }
-    var semesterMenuAnchor by remember { mutableStateOf<Rect?>(null) }
+    var isSemesterMenuMounted by remember { mutableStateOf(false) }
+    var activeSemesterAnchor by remember { mutableStateOf<Rect?>(null) }
+    val semesterMenuAnchorHolder = remember { AnchorBoundsHolder() }
     var showShareMenu by remember { mutableStateOf(false) }
     var isShareMenuOriginHidden by remember { mutableStateOf(false) }
-    var shareMenuAnchor by remember { mutableStateOf<Rect?>(null) }
+    var isShareMenuMounted by remember { mutableStateOf(false) }
+    var activeShareAnchor by remember { mutableStateOf<Rect?>(null) }
+    val shareMenuAnchorHolder = remember { AnchorBoundsHolder() }
     var showImportMenu by remember { mutableStateOf(false) }
     var isImportMenuOriginHidden by remember { mutableStateOf(false) }
-    var importMenuAnchor by remember { mutableStateOf<Rect?>(null) }
-    var showPasteBackupDialog by remember { mutableStateOf(false) }
+    var isImportMenuMounted by remember { mutableStateOf(false) }
+    var activeImportAnchor by remember { mutableStateOf<Rect?>(null) }
+    val importMenuAnchorHolder = remember { AnchorBoundsHolder() }
     var showClearDataDialog by remember { mutableStateOf(false) }
     var showClassPickerSheet by remember { mutableStateOf(false) }
     var isClassPickerActive by remember { mutableStateOf(false) }
     var showTaskPickerSheet by remember { mutableStateOf(false) }
     var isTaskPickerActive by remember { mutableStateOf(false) }
-    var classPillBounds by remember { mutableStateOf<Rect?>(null) }
-    var taskPillBounds by remember { mutableStateOf<Rect?>(null) }
+
+    LaunchedEffect(currentPage) {
+        if (currentPage != SettingsPage.MAIN) {
+            showSemesterMenu = false
+            isSemesterMenuOriginHidden = false
+            isSemesterMenuMounted = false
+            showShareMenu = false
+            isShareMenuOriginHidden = false
+            isShareMenuMounted = false
+            showImportMenu = false
+            isImportMenuOriginHidden = false
+            isImportMenuMounted = false
+        }
+        if (currentPage != SettingsPage.NOTIFICATIONS) {
+            showClassPickerSheet = false
+            isClassPickerActive = false
+            showTaskPickerSheet = false
+            isTaskPickerActive = false
+        }
+    }
     
     // Semester Edit/Delete Dialog states
     var selectedSemesterToEdit by remember { mutableStateOf<Semester?>(null) }
@@ -275,13 +297,15 @@ fun SettingsScreen(
     val coroutineScope = rememberCoroutineScope()
     val liveScanner = remember { GmsBarcodeScanning.getClient(context) }
 
-    val classBufferOptions = listOf(
-        5 to "5 mins before",
-        10 to "10 mins before",
-        15 to "15 mins before",
-        30 to "30 mins before",
-        60 to "1 hour before"
-    )
+    val classBufferOptions = remember {
+        listOf(
+            5 to "5 mins before",
+            10 to "10 mins before",
+            15 to "15 mins before",
+            30 to "30 mins before",
+            60 to "1 hour before"
+        )
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -299,13 +323,15 @@ fun SettingsScreen(
         }
     }
 
-    val taskBufferOptions = listOf(
-        10 to "10 mins before",
-        30 to "30 mins before",
-        60 to "1 hour before",
-        120 to "2 hours before",
-        240 to "4 hours before"
-    )
+    val taskBufferOptions = remember {
+        listOf(
+            10 to "10 mins before",
+            30 to "30 mins before",
+            60 to "1 hour before",
+            120 to "2 hours before",
+            240 to "4 hours before"
+        )
+    }
 
     // File Picker for restoring JSON or .cf1 backups (Drive / Files compatible)
     val jsonFilePickerLauncher = rememberLauncherForActivityResult(
@@ -390,30 +416,38 @@ fun SettingsScreen(
     val IosIndigo = Color(0xFF5856D6)
     val IosGray = Color(0xFF8E8E93)
 
+    val isAnyMainDialogOpen = showAddDialog || showGeminiDialog || showSemesterSelectDialog ||
+        showClearDataDialog || showEditSemesterDialog ||
+        showDeleteSemesterWarning || showShareDialog || showImportDialog ||
+        showQrCodeDisplay || showHolidayManagerDialog || showDndPermissionDialog ||
+        showAutoBackupDialog
+
     AnimatedContent(
         targetState = currentPage,
         transitionSpec = {
-            if (targetState != SettingsPage.MAIN) {
-                (slideInHorizontally(
+            val slideSpec = tween<IntOffset>(durationMillis = 280, easing = FastOutSlowInEasing)
+            val transform = if (targetState != SettingsPage.MAIN) {
+                slideInHorizontally(
                     initialOffsetX = { fullWidth -> fullWidth },
-                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
-                ) + fadeIn(animationSpec = tween(250))).togetherWith(
+                    animationSpec = slideSpec
+                ).togetherWith(
                     slideOutHorizontally(
-                        targetOffsetX = { fullWidth -> -fullWidth / 3 },
-                        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
-                    ) + fadeOut(animationSpec = tween(150))
+                        targetOffsetX = { fullWidth -> -fullWidth },
+                        animationSpec = slideSpec
+                    )
                 )
             } else {
-                (slideInHorizontally(
-                    initialOffsetX = { fullWidth -> -fullWidth / 3 },
-                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
-                ) + fadeIn(animationSpec = tween(250))).togetherWith(
+                slideInHorizontally(
+                    initialOffsetX = { fullWidth -> -fullWidth },
+                    animationSpec = slideSpec
+                ).togetherWith(
                     slideOutHorizontally(
                         targetOffsetX = { fullWidth -> fullWidth },
-                        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
-                    ) + fadeOut(animationSpec = tween(150))
+                        animationSpec = slideSpec
+                    )
                 )
             }
+            transform.using(null)
         },
         label = "SettingsPageTransition",
         modifier = Modifier.fillMaxSize()
@@ -423,10 +457,14 @@ fun SettingsScreen(
                 Box(modifier = Modifier.fillMaxSize()) {
                     val q = searchQuery.trim().lowercase()
                     val showAll = q.isEmpty()
-                    val mainScrollState = rememberLazyListState()
                     val headerState = rememberInlineLargeTitleState(mainScrollState)
                     val scrollEdgeProgress = headerState.scrollEdgeProgress
                     val navTitleVisible = headerState.navTitleVisible
+                    val mainNeedsCapture = (currentPage == SettingsPage.MAIN) && (
+                        scrollEdgeProgress > 0.001f ||
+                            isSemesterMenuMounted || isShareMenuMounted || isImportMenuMounted ||
+                            isAnyMainDialogOpen
+                        )
 
                     @OptIn(ExperimentalFoundationApi::class)
                     CompositionLocalProvider(
@@ -437,8 +475,7 @@ fun SettingsScreen(
                             state = mainScrollState,
                             modifier = modifier
                                 .fillMaxSize()
-                                .layerBackdrop(settingsContentBackdrop)
-                                .haze(localHazeState),
+                                .layerBackdrop(mainContentBackdrop, captureEnabled = mainNeedsCapture),
                             contentPadding = PaddingValues(
                                 top = statusBarHeight + 10.dp,
                                 bottom = if (imeBottom > 0.dp) imeBottom + 70.dp else 130.dp,
@@ -468,31 +505,45 @@ fun SettingsScreen(
                                     SettingSectionHeader("Academic")
                                     LiquidSettingSectionCard {
                                         Box {
+                                            val openSemesterMenu = {
+                                                val bounds = semesterMenuAnchorHolder.value
+                                                if (bounds != null && bounds != Rect.Zero) {
+                                                    activeSemesterAnchor = bounds
+                                                    isSemesterMenuMounted = true
+                                                    showSemesterMenu = true
+                                                }
+                                            }
                                             SettingItem(
                                                 iconRes = R.drawable.ic_course,
                                                 iconBgColor = IosBlue,
                                                 title = "Current Semester",
                                                 showChevron = false,
-                                                onClick = { showSemesterMenu = true },
+                                                onClick = openSemesterMenu,
                                                 trailingContent = {
                                                     SettingsMenuPillButton(
                                                         text = activeSemester?.name ?: "All Semesters",
                                                         tint = IosBlue,
                                                         originHidden = isSemesterMenuOriginHidden,
-                                                        onAnchorBounds = { semesterMenuAnchor = it },
-                                                        onClick = { showSemesterMenu = true }
+                                                        onAnchorBounds = { bounds ->
+                                                            semesterMenuAnchorHolder.value = bounds
+                                                            if (isSemesterMenuMounted) {
+                                                                activeSemesterAnchor = bounds
+                                                            }
+                                                        },
+                                                        onClick = openSemesterMenu
                                                     )
                                                 }
                                             )
-                                            semesterMenuAnchor?.let { anchor ->
+                                            val semesterAnchor = activeSemesterAnchor
+                                            if (isSemesterMenuMounted && semesterAnchor != null) {
                                                 val semesterLabel = activeSemester?.name ?: "All Semesters"
                                                 val menuBlue = if (ThemeState.isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
-                                                val menuItemStyle = TextStyle(fontSize = 15.5.sp, fontFamily = InterFontFamily)
+                                                val menuItemStyle = remember { TextStyle(fontSize = 15.5.sp, fontFamily = InterFontFamily) }
                                                 LiquidGlassMenu(
                                                     expanded = showSemesterMenu,
                                                     onDismissRequest = { showSemesterMenu = false },
-                                                    anchorBounds = anchor,
-                                                    backdrop = combinedSettingsBackdrop.toLiquidGlassBackdrop(),
+                                                    anchorBounds = semesterAnchor,
+                                                    backdrop = liquidMainBackdrop,
                                                     width = 240.dp,
                                                     cornerRadius = 32.dp,
                                                     anchorSurfaceColor = IosBlue.copy(alpha = 0.14f),
@@ -508,6 +559,7 @@ fun SettingsScreen(
                                                     },
                                                     onCollapseFinished = {
                                                         isSemesterMenuOriginHidden = false
+                                                        isSemesterMenuMounted = false
                                                     }
                                                 ) {
                                                     var semRowIdx = 0
@@ -649,6 +701,14 @@ fun SettingsScreen(
                                     SettingSectionHeader("Data & Backup")
                                     LiquidSettingSectionCard {
                                         Box {
+                                            val openShareMenu = {
+                                                val bounds = shareMenuAnchorHolder.value
+                                                if (bounds != null && bounds != Rect.Zero) {
+                                                    activeShareAnchor = bounds
+                                                    isShareMenuMounted = true
+                                                    showShareMenu = true
+                                                }
+                                            }
                                             SettingItem(
                                                 iconRes = R.drawable.ic_settings_share,
                                                 iconBgColor = IosBlue,
@@ -659,20 +719,26 @@ fun SettingsScreen(
                                                         text = "Share",
                                                         tint = IosBlue,
                                                         originHidden = isShareMenuOriginHidden,
-                                                        onAnchorBounds = { shareMenuAnchor = it },
-                                                        onClick = { showShareMenu = true }
+                                                        onAnchorBounds = { bounds ->
+                                                            shareMenuAnchorHolder.value = bounds
+                                                            if (isShareMenuMounted) {
+                                                                activeShareAnchor = bounds
+                                                            }
+                                                        },
+                                                        onClick = openShareMenu
                                                     )
                                                 },
-                                                onClick = { showShareMenu = true }
+                                                onClick = openShareMenu
                                             )
-                                            shareMenuAnchor?.let { anchor ->
+                                            val shareAnchor = activeShareAnchor
+                                            if (isShareMenuMounted && shareAnchor != null) {
                                                 val menuBlue = if (ThemeState.isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
-                                                val menuItemStyle = TextStyle(fontSize = 15.5.sp, fontFamily = InterFontFamily)
+                                                val menuItemStyle = remember { TextStyle(fontSize = 15.5.sp, fontFamily = InterFontFamily) }
                                                 LiquidGlassMenu(
                                                     expanded = showShareMenu,
                                                     onDismissRequest = { showShareMenu = false },
-                                                    anchorBounds = anchor,
-                                                    backdrop = combinedSettingsBackdrop.toLiquidGlassBackdrop(),
+                                                    anchorBounds = shareAnchor,
+                                                    backdrop = liquidMainBackdrop,
                                                     width = 230.dp,
                                                     cornerRadius = 28.dp,
                                                     anchorSurfaceColor = IosBlue.copy(alpha = 0.14f),
@@ -688,6 +754,7 @@ fun SettingsScreen(
                                                     },
                                                     onCollapseFinished = {
                                                         isShareMenuOriginHidden = false
+                                                        isShareMenuMounted = false
                                                     }
                                                 ) {
                                                     var shareIdx = 0
@@ -766,6 +833,14 @@ fun SettingsScreen(
                                         }
                                         IosSettingDivider()
                                         Box {
+                                            val openImportMenu = {
+                                                val bounds = importMenuAnchorHolder.value
+                                                if (bounds != null && bounds != Rect.Zero) {
+                                                    activeImportAnchor = bounds
+                                                    isImportMenuMounted = true
+                                                    showImportMenu = true
+                                                }
+                                            }
                                             SettingItem(
                                                 iconRes = R.drawable.ic_settings_import,
                                                 iconBgColor = IosGreen,
@@ -776,20 +851,26 @@ fun SettingsScreen(
                                                         text = "Import",
                                                         tint = IosGreen,
                                                         originHidden = isImportMenuOriginHidden,
-                                                        onAnchorBounds = { importMenuAnchor = it },
-                                                        onClick = { showImportMenu = true }
+                                                        onAnchorBounds = { bounds ->
+                                                            importMenuAnchorHolder.value = bounds
+                                                            if (isImportMenuMounted) {
+                                                                activeImportAnchor = bounds
+                                                            }
+                                                        },
+                                                        onClick = openImportMenu
                                                     )
                                                 },
-                                                onClick = { showImportMenu = true }
+                                                onClick = openImportMenu
                                             )
-                                            importMenuAnchor?.let { anchor ->
+                                            val importAnchor = activeImportAnchor
+                                            if (isImportMenuMounted && importAnchor != null) {
                                                 val menuGreen = Color(0xFF34C759)
-                                                val menuItemStyle = TextStyle(fontSize = 15.5.sp, fontFamily = InterFontFamily)
+                                                val menuItemStyle = remember { TextStyle(fontSize = 15.5.sp, fontFamily = InterFontFamily) }
                                                 LiquidGlassMenu(
                                                     expanded = showImportMenu,
                                                     onDismissRequest = { showImportMenu = false },
-                                                    anchorBounds = anchor,
-                                                    backdrop = combinedSettingsBackdrop.toLiquidGlassBackdrop(),
+                                                    anchorBounds = importAnchor,
+                                                    backdrop = liquidMainBackdrop,
                                                     width = 244.dp,
                                                     cornerRadius = 32.dp,
                                                     anchorSurfaceColor = IosGreen.copy(alpha = 0.14f),
@@ -805,6 +886,7 @@ fun SettingsScreen(
                                                     },
                                                     onCollapseFinished = {
                                                         isImportMenuOriginHidden = false
+                                                        isImportMenuMounted = false
                                                     }
                                                 ) {
                                                     var importIdx = 0
@@ -863,7 +945,7 @@ fun SettingsScreen(
                                                         text = "Import Backup (.json / .cf1)",
                                                         textStyle = menuItemStyle,
                                                         selectedColor = menuGreen,
-                                                        modifier = Modifier.liquidMenuItemReveal(importIdx++),
+                                                        modifier = Modifier.liquidMenuItemReveal(importIdx),
                                                         leadingIcon = {
                                                             Icon(
                                                                 imageVector = Icons.Default.FolderOpen,
@@ -875,24 +957,6 @@ fun SettingsScreen(
                                                         onClick = {
                                                             showImportMenu = false
                                                             jsonFilePickerLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
-                                                        }
-                                                    )
-                                                    LiquidGlassMenuItem(
-                                                        text = "Paste Backup",
-                                                        textStyle = menuItemStyle,
-                                                        selectedColor = menuGreen,
-                                                        modifier = Modifier.liquidMenuItemReveal(importIdx),
-                                                        leadingIcon = {
-                                                            Icon(
-                                                                imageVector = Icons.Default.ContentPaste,
-                                                                contentDescription = null,
-                                                                tint = menuGreen,
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
-                                                        },
-                                                        onClick = {
-                                                            showImportMenu = false
-                                                            showPasteBackupDialog = true
                                                         }
                                                     )
                                                 }
@@ -981,7 +1045,7 @@ fun SettingsScreen(
                                             iconRes = R.drawable.ic_settings_about,
                                             iconBgColor = IosIndigo,
                                             title = "About ClassFlow",
-                                            statusValue = "v2.5.9",
+                                            statusValue = "v1.0.0",
                                             onClick = { onNavigateToAbout() }
                                         )
                                     }
@@ -1002,7 +1066,7 @@ fun SettingsScreen(
                                             listOf("appearance", "dark mode", "light mode", "theme", "color") to "appearance",
                                             listOf("widgets", "home screen", "classes widget", "tasks widget") to "widgets",
                                             listOf("share timetable", "qr code", "json", "backup") to "share",
-                                            listOf("import timetable", "restore", "cf1", "scan", "paste") to "import",
+                                            listOf("import timetable", "restore", "cf1", "scan") to "import",
                                             listOf("export calendar", "ics", "calendar") to "ics",
                                             listOf("clear all data", "delete", "wipe") to "clear",
                                             listOf("help", "user guide", "faq", "guide") to "help",
@@ -1216,7 +1280,7 @@ fun SettingsScreen(
                                                         iconRes = R.drawable.ic_settings_about,
                                                         iconBgColor = IosIndigo,
                                                         title = "About ClassFlow",
-                                                        statusValue = "v2.5.9",
+                                                        statusValue = "v1.0.0",
                                                         onClick = {
                                                             onSearchResultSelected()
                                                             onNavigateToAbout()
@@ -1235,27 +1299,37 @@ fun SettingsScreen(
                     SettingsCupertinoTopAppBar(
                         scrollEdgeProgress = scrollEdgeProgress,
                         navTitleVisible = navTitleVisible,
-                        backdrop = combinedSettingsBackdrop,
+                        backdrop = if (scrollEdgeProgress > 0.001f) combinedMainBackdrop else screenBackdrop,
                         modifier = Modifier.align(Alignment.TopCenter)
                     )
                 }
             }
 
             SettingsPage.NOTIFICATIONS -> {
-                val currentClassLabel = classBufferOptions.find { it.first == classReminderBuffer }?.second ?: "${classReminderBuffer}m before"
-                val currentTaskLabel = taskBufferOptions.find { it.first == taskReminderBuffer }?.second ?: "${taskReminderBuffer}m before"
+                val currentClassLabel = remember(classReminderBuffer) {
+                    classBufferOptions.find { it.first == classReminderBuffer }?.second ?: "${classReminderBuffer}m before"
+                }
+                val currentTaskLabel = remember(taskReminderBuffer) {
+                    taskBufferOptions.find { it.first == taskReminderBuffer }?.second ?: "${taskReminderBuffer}m before"
+                }
                 val activeToggleColor = if (ThemeState.isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
                 val menuOrange = if (ThemeState.isDark) Color(0xFFFF9F0A) else IosOrange
                 val notificationsListState = rememberLazyListState()
                 val notificationsEdgeProgress = rememberScrollEdgeProgress(notificationsListState)
+                val notificationsContentBackdrop = rememberLayerBackdrop()
+                val combinedNotificationsBackdrop = rememberCombinedBackdrop(screenBackdrop, notificationsContentBackdrop)
+                val notificationsNeedsCapture = (currentPage == SettingsPage.NOTIFICATIONS) && (
+                    notificationsEdgeProgress > 0.001f ||
+                        showClassPickerSheet || isClassPickerActive ||
+                        showTaskPickerSheet || isTaskPickerActive
+                    )
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = notificationsListState,
                         modifier = modifier
                             .fillMaxSize()
-                            .layerBackdrop(settingsContentBackdrop)
-                            .haze(localHazeState),
+                            .layerBackdrop(notificationsContentBackdrop, captureEnabled = notificationsNeedsCapture),
                         contentPadding = PaddingValues(
                             top = statusBarHeight + 58.dp,
                             bottom = 130.dp,
@@ -1298,11 +1372,9 @@ fun SettingsScreen(
                                         pillTint = IosBlue,
                                         expanded = showClassPickerSheet,
                                         originHidden = isClassPickerActive,
-                                        anchorBounds = classPillBounds,
-                                        backdrop = combinedSettingsBackdrop,
+                                        backdrop = combinedNotificationsBackdrop,
                                         onExpandedChange = { showClassPickerSheet = it },
                                         onOriginHiddenChange = { isClassPickerActive = it },
-                                        onAnchorBounds = { classPillBounds = it },
                                         onSelect = { viewModel.setClassReminderBuffer(it) }
                                     )
                                 }
@@ -1361,11 +1433,9 @@ fun SettingsScreen(
                                         pillTint = IosOrange,
                                         expanded = showTaskPickerSheet,
                                         originHidden = isTaskPickerActive,
-                                        anchorBounds = taskPillBounds,
-                                        backdrop = combinedSettingsBackdrop,
+                                        backdrop = combinedNotificationsBackdrop,
                                         onExpandedChange = { showTaskPickerSheet = it },
                                         onOriginHiddenChange = { isTaskPickerActive = it },
-                                        onAnchorBounds = { taskPillBounds = it },
                                         onSelect = { viewModel.setTaskReminderBuffer(it) }
                                     )
                                 }
@@ -1396,7 +1466,7 @@ fun SettingsScreen(
                         title = "Notifications",
                         onBack = { currentPage = SettingsPage.MAIN },
                         scrollEdgeProgress = notificationsEdgeProgress,
-                        backdrop = combinedSettingsBackdrop
+                        backdrop = if (notificationsEdgeProgress > 0.001f) combinedNotificationsBackdrop else screenBackdrop
                     )
                 }
             }
@@ -1404,13 +1474,15 @@ fun SettingsScreen(
             SettingsPage.APPEARANCE -> {
                 val appearanceListState = rememberLazyListState()
                 val appearanceEdgeProgress = rememberScrollEdgeProgress(appearanceListState)
+                val appearanceContentBackdrop = rememberLayerBackdrop()
+                val combinedAppearanceBackdrop = rememberCombinedBackdrop(screenBackdrop, appearanceContentBackdrop)
+                val appearanceNeedsCapture = (currentPage == SettingsPage.APPEARANCE) && appearanceEdgeProgress > 0.001f
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = appearanceListState,
                         modifier = modifier
                             .fillMaxSize()
-                            .layerBackdrop(settingsContentBackdrop)
-                            .haze(localHazeState),
+                            .layerBackdrop(appearanceContentBackdrop, captureEnabled = appearanceNeedsCapture),
                         contentPadding = PaddingValues(
                             top = statusBarHeight + 58.dp,
                             bottom = 130.dp,
@@ -1449,41 +1521,13 @@ fun SettingsScreen(
                                 )
                             }
                         }
-
-                        item {
-                            LiquidSettingSectionCard {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(IosBlue),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(Icons.Default.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                    }
-                                    Text(
-                                        text = "Liquid Glass surfaces automatically adapt blur vibrancy, specular highlights, and text contrast between Light and Dark themes.",
-                                        color = TextSecondary,
-                                        fontSize = 13.sp,
-                                        lineHeight = 18.sp
-                                    )
-                                }
-                            }
-                        }
                     }
 
                     IosSubPageHeader(
                         title = "Appearance",
                         onBack = { currentPage = SettingsPage.MAIN },
                         scrollEdgeProgress = appearanceEdgeProgress,
-                        backdrop = combinedSettingsBackdrop
+                        backdrop = if (appearanceEdgeProgress > 0.001f) combinedAppearanceBackdrop else screenBackdrop
                     )
                 }
             }
@@ -1508,13 +1552,15 @@ fun SettingsScreen(
 
                 val widgetsListState = rememberLazyListState()
                 val widgetsEdgeProgress = rememberScrollEdgeProgress(widgetsListState)
+                val widgetsContentBackdrop = rememberLayerBackdrop()
+                val combinedWidgetsBackdrop = rememberCombinedBackdrop(screenBackdrop, widgetsContentBackdrop)
+                val widgetsNeedsCapture = (currentPage == SettingsPage.WIDGETS) && widgetsEdgeProgress > 0.001f
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = widgetsListState,
                         modifier = modifier
                             .fillMaxSize()
-                            .layerBackdrop(settingsContentBackdrop)
-                            .haze(localHazeState),
+                            .layerBackdrop(widgetsContentBackdrop, captureEnabled = widgetsNeedsCapture),
                         contentPadding = PaddingValues(
                             top = statusBarHeight + 58.dp,
                             bottom = 130.dp,
@@ -1704,7 +1750,7 @@ fun SettingsScreen(
                         title = "Widgets",
                         onBack = { currentPage = SettingsPage.MAIN },
                         scrollEdgeProgress = widgetsEdgeProgress,
-                        backdrop = combinedSettingsBackdrop
+                        backdrop = if (widgetsEdgeProgress > 0.001f) combinedWidgetsBackdrop else screenBackdrop
                     )
                 }
             }
@@ -1712,13 +1758,15 @@ fun SettingsScreen(
             SettingsPage.LICENSES -> {
                 val licensesListState = rememberLazyListState()
                 val licensesEdgeProgress = rememberScrollEdgeProgress(licensesListState)
+                val licensesContentBackdrop = rememberLayerBackdrop()
+                val combinedLicensesBackdrop = rememberCombinedBackdrop(screenBackdrop, licensesContentBackdrop)
+                val licensesNeedsCapture = (currentPage == SettingsPage.LICENSES) && licensesEdgeProgress > 0.001f
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = licensesListState,
                         modifier = modifier
                             .fillMaxSize()
-                            .layerBackdrop(settingsContentBackdrop)
-                            .haze(localHazeState),
+                            .layerBackdrop(licensesContentBackdrop, captureEnabled = licensesNeedsCapture),
                         contentPadding = PaddingValues(
                             top = statusBarHeight + 58.dp,
                             bottom = 130.dp,
@@ -1753,7 +1801,7 @@ fun SettingsScreen(
                         title = "Open Source Licenses",
                         onBack = { currentPage = SettingsPage.MAIN },
                         scrollEdgeProgress = licensesEdgeProgress,
-                        backdrop = combinedSettingsBackdrop
+                        backdrop = if (licensesEdgeProgress > 0.001f) combinedLicensesBackdrop else screenBackdrop
                     )
                 }
             }
@@ -1761,13 +1809,15 @@ fun SettingsScreen(
             SettingsPage.PRIVACY -> {
                 val privacyListState = rememberLazyListState()
                 val privacyEdgeProgress = rememberScrollEdgeProgress(privacyListState)
+                val privacyContentBackdrop = rememberLayerBackdrop()
+                val combinedPrivacyBackdrop = rememberCombinedBackdrop(screenBackdrop, privacyContentBackdrop)
+                val privacyNeedsCapture = (currentPage == SettingsPage.PRIVACY) && privacyEdgeProgress > 0.001f
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = privacyListState,
                         modifier = modifier
                             .fillMaxSize()
-                            .layerBackdrop(settingsContentBackdrop)
-                            .haze(localHazeState),
+                            .layerBackdrop(privacyContentBackdrop, captureEnabled = privacyNeedsCapture),
                         contentPadding = PaddingValues(
                             top = statusBarHeight + 58.dp,
                             bottom = 130.dp,
@@ -1802,17 +1852,16 @@ fun SettingsScreen(
                         title = "Privacy Policy",
                         onBack = { currentPage = SettingsPage.MAIN },
                         scrollEdgeProgress = privacyEdgeProgress,
-                        backdrop = combinedSettingsBackdrop
+                        backdrop = if (privacyEdgeProgress > 0.001f) combinedPrivacyBackdrop else screenBackdrop
                     )
                 }
             }
         }
     }
 
-    val liquidSettingsBackdrop = remember(combinedSettingsBackdrop) { combinedSettingsBackdrop.toLiquidGlassBackdrop() }
     CompositionLocalProvider(
-        LocalBackdrop provides combinedSettingsBackdrop,
-        LocalLiquidGlassBackdrop provides liquidSettingsBackdrop
+        LocalBackdrop provides combinedMainBackdrop,
+        LocalLiquidGlassBackdrop provides liquidMainBackdrop
     ) {
         // Gemini Settings Dialog
         GeminiSettingsDialog(
@@ -1841,7 +1890,7 @@ fun SettingsScreen(
             onRemoveHoliday = { holiday ->
                 viewModel.removeHoliday(holiday)
             },
-            backdrop = combinedSettingsBackdrop
+            backdrop = combinedMainBackdrop
         )
     }
 
@@ -1859,7 +1908,7 @@ fun SettingsScreen(
         solidContainer = true
     ) {
         val dismissManageSheet = LocalLiquidDialogDismiss.current
-        val manageBackdrop = LocalLiquidGlassBackdrop.current ?: liquidSettingsBackdrop
+        val manageBackdrop = LocalLiquidGlassBackdrop.current ?: liquidMainBackdrop
         val haptic = LocalHapticFeedback.current
 
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -2202,60 +2251,7 @@ fun SettingsScreen(
             }
         }
 
-    // Unified Import Timetable Dialog (used by search shortcut) + Paste Backup Dialog
-    LiquidDialog(
-        visible = showPasteBackupDialog,
-        onDismissRequest = { showPasteBackupDialog = false },
-        title = "Import Timetable Backup"
-    ) {
-        var pastedPayload by remember(showPasteBackupDialog) { mutableStateOf("") }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = "Paste a ClassFlow exported JSON or CF1 backup string to restore your schedule.",
-                color = TextSecondary,
-                fontSize = 13.sp
-            )
-            AppTextField(
-                value = pastedPayload,
-                onValueChange = { pastedPayload = it },
-                placeholder = { Text("Paste JSON or CF1 payload here", fontSize = 13.sp) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                LiquidDialogButton(
-                    text = "Cancel",
-                    onClick = { showPasteBackupDialog = false },
-                    modifier = Modifier.weight(1f)
-                )
-                LiquidDialogButton(
-                    text = "Import",
-                    onClick = {
-                        viewModel.restoreBackup(pastedPayload) { success ->
-                            Toast.makeText(
-                                context,
-                                if (success) "Backup imported successfully." else "Invalid JSON or CF1 payload.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                        showPasteBackupDialog = false
-                    },
-                    isPrimary = true,
-                    accentColor = IosGreen,
-                    enabled = pastedPayload.isNotBlank(),
-                    modifier = Modifier.weight(1.2f)
-                )
-            }
-        }
-    }
-
+    // Unified Import Timetable Dialog (used by search shortcut)
     LiquidDialog(
         visible = showImportDialog,
         onDismissRequest = { showImportDialog = false },
@@ -2518,37 +2514,55 @@ private fun NotificationTimePickerRow(
     pillTint: Color,
     expanded: Boolean,
     originHidden: Boolean,
-    anchorBounds: Rect?,
     backdrop: Backdrop,
     onExpandedChange: (Boolean) -> Unit,
     onOriginHiddenChange: (Boolean) -> Unit,
-    onAnchorBounds: (Rect) -> Unit,
     onSelect: (Int) -> Unit,
 ) {
     val menuItemStyle = remember { TextStyle(fontSize = 15.5.sp, fontFamily = InterFontFamily) }
+    val liquidBackdrop = remember(backdrop) { backdrop.toLiquidGlassBackdrop() }
+    val anchorHolder = remember { AnchorBoundsHolder() }
+    var isMenuMounted by remember { mutableStateOf(false) }
+    var activeAnchor by remember { mutableStateOf<Rect?>(null) }
+
+    val openMenu = {
+        val bounds = anchorHolder.value
+        if (bounds != null && bounds != Rect.Zero) {
+            activeAnchor = bounds
+            isMenuMounted = true
+            onExpandedChange(true)
+        }
+    }
+
     Box {
         SettingItem(
             icon = icon,
             iconBgColor = iconBgColor,
             title = title,
             showChevron = false,
-            onClick = { onExpandedChange(true) },
+            onClick = openMenu,
             trailingContent = {
                 SettingsMenuPillButton(
                     text = currentLabel,
                     tint = pillTint,
                     originHidden = originHidden,
-                    onAnchorBounds = onAnchorBounds,
-                    onClick = { onExpandedChange(true) }
+                    onAnchorBounds = { bounds ->
+                        anchorHolder.value = bounds
+                        if (isMenuMounted) {
+                            activeAnchor = bounds
+                        }
+                    },
+                    onClick = openMenu
                 )
             }
         )
-        anchorBounds?.let { anchor ->
+        val anchor = activeAnchor
+        if (isMenuMounted && anchor != null) {
             LiquidGlassMenu(
                 expanded = expanded,
                 onDismissRequest = { onExpandedChange(false) },
                 anchorBounds = anchor,
-                backdrop = backdrop.toLiquidGlassBackdrop(),
+                backdrop = liquidBackdrop,
                 width = 236.dp,
                 cornerRadius = 32.dp,
                 anchorSurfaceColor = pillTint.copy(alpha = 0.14f),
@@ -2560,7 +2574,10 @@ private fun NotificationTimePickerRow(
                     )
                 },
                 onOriginVisibilityChanged = onOriginHiddenChange,
-                onCollapseFinished = { onOriginHiddenChange(false) }
+                onCollapseFinished = {
+                    onOriginHiddenChange(false)
+                    isMenuMounted = false
+                }
             ) {
                 options.forEachIndexed { idx, (minutes, label) ->
                     LiquidGlassMenuItem(
@@ -3739,6 +3756,8 @@ fun GeminiSettingsDialog(
         )
     }
 }
+
+private class AnchorBoundsHolder(var value: Rect? = null)
 
 @Composable
 private fun SettingsMenuPillButton(

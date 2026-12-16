@@ -1,0 +1,47 @@
+name: Bug Report
+description: Report a crash, visual glitch, or unexpected behavior on Android or iOS
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting a bug! Please share clear reproduction details so we can fix it quickly.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Android
+        - iOS
+        - Both (Android & iOS)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App Version & OS / Device
+      placeholder: "e.g. v1.0.0 — Android 16 (Pixel 9) / iOS 26 (iPhone 16)"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      placeholder: Describe the issue clearly and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots / Crash Logs (optional)
+      placeholder: Paste screenshots, video, or stack traces here (remove any personal API keys first).

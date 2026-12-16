@@ -1,0 +1,29 @@
+name: Feature Request
+description: Suggest a new capability or UI/UX improvement for ClassFlow
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Target Platform
+      options:
+        - Both (Android & iOS)
+        - Android
+        - iOS
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Student Workflow
+      description: What academic workflow or pain point would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How should the feature look and behave?
+    validations:
+      required: true

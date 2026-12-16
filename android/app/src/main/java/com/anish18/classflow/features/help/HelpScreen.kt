@@ -233,53 +233,6 @@ fun HelpScreen(
                 end = 16.dp
             )
         ) {
-            // ClassFlow Handbook Banner matching iOS HelpSheetView
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(if (isDark) Color.White.copy(alpha = 0.065f) else Color.White)
-                        .border(
-                            0.75.dp,
-                            if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.07f),
-                            RoundedCornerShape(22.dp)
-                        )
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(WaterBlue.copy(alpha = if (isDark) 0.18f else 0.12f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                            contentDescription = null,
-                            tint = WaterBlue,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "ClassFlow Handbook",
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Every feature, gesture & shortcut explained",
-                            color = TextSecondary,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-            }
-
             // Surface Liquid Glass Search Bar
             item {
                 Box(
@@ -359,32 +312,6 @@ fun HelpScreen(
                 }
             }
 
-            // Quick Topic Counter
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (searchQuery.isBlank()) "${filteredSections.size} GUIDE SECTIONS" else "${filteredSections.sumOf { it.items.size }} RESULTS FOUND",
-                        color = TextSecondary.copy(alpha = 0.8f),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.6.sp
-                    )
-                    Text(
-                        text = "100% Offline & Private",
-                        color = NeonGreen.copy(alpha = 0.9f),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
             // Sections - Accordion (Only one open at a time unless searching)
             itemsIndexed(filteredSections) { sectionIndex, section ->
                 val isExpanded = searchQuery.isNotBlank() || sectionIndex == expandedIndex
@@ -398,29 +325,6 @@ fun HelpScreen(
                     backdrop = screenBackdrop
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-            }
-
-            // Footer
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        "ClassFlow • Liquid Glass 2.0",
-                        color = TextSecondary.copy(alpha = 0.8f),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        "Made with ❤️ for students worldwide",
-                        color = TextMuted,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(top = 3.dp)
-                    )
-                }
             }
         }
 

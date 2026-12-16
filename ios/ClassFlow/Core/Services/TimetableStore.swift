@@ -1609,7 +1609,7 @@ public final class TimetableStore: ObservableObject {
 
         var ics = "BEGIN:VCALENDAR\r\n"
         ics += "VERSION:2.0\r\n"
-        ics += "PRODID:-//ClassFlow//Timetable Calendar 2.5.9//EN\r\n"
+        ics += "PRODID:-//ClassFlow//Timetable Calendar 1.0.0//EN\r\n"
         ics += "CALSCALE:GREGORIAN\r\n"
         ics += "METHOD:PUBLISH\r\n"
         ics += "X-WR-TIMEZONE:\(Self.escapeICS(tzID))\r\n"

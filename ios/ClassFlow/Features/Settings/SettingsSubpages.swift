@@ -514,16 +514,6 @@ struct AppearanceSettingsView: View {
                         .accessibilityIdentifier("settingsDarkModeToggle")
                     }
                 }
-
-                SettingsGroupCard {
-                    HStack(spacing: 12) {
-                        SettingsIconBadge(systemImage: "sparkles", color: .blue)
-                        Text("Liquid Glass surfaces automatically adapt blur vibrancy, specular highlights, and text contrast between Light and Dark themes.")
-                            .font(.system(size: 13))
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(14)
-                }
             }
             .padding(.horizontal, 16)
             .padding(.top, 6)
@@ -1037,7 +1027,7 @@ struct AboutSettingsView: View {
                             ThemeManager.shared.triggerHaptic()
                             logoTapCount += 1
                             if logoTapCount >= 5 {
-                                showToast("ClassFlow Build v2.5.9 • SQLite Engine")
+                                showToast("ClassFlow Build v1.0.0 • SQLite Engine")
                                 logoTapCount = 0
                             }
                         }
@@ -1048,13 +1038,13 @@ struct AboutSettingsView: View {
 
                         Button {
                             ThemeManager.shared.triggerHaptic()
-                            showToast("ClassFlow v2.5.9 • Local SQLite Build")
+                            showToast("ClassFlow v1.0.0 • Local SQLite Build")
                         } label: {
                             HStack(spacing: 6) {
                                 Circle()
                                     .fill(Color.green)
                                     .frame(width: 7, height: 7)
-                                Text("v2.5.9 • Release Build")
+                                Text("v1.0.0 • Release Build")
                                     .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                                     .foregroundColor(.primary.opacity(0.88))
                             }
@@ -1073,34 +1063,9 @@ struct AboutSettingsView: View {
                     }
                     .padding(.top, 8)
 
-                    // 2. Live Local Stats Strip
-                    HStack(spacing: 0) {
-                        let semCount = store.semesters.count
-                        let courseCount = store.courses.count
-                        let classCount = store.classes.count
-                        let deadlineCount = store.tasks.count + store.exams.count
-                        statTile(semCount == 1 ? "Semester" : "Semesters", value: "\(semCount)", color: .blue)
-                        Divider().frame(height: 28)
-                        statTile(courseCount == 1 ? "Course" : "Courses", value: "\(courseCount)", color: .purple)
-                        Divider().frame(height: 28)
-                        statTile(classCount == 1 ? "Class" : "Classes", value: "\(classCount)", color: .teal)
-                        Divider().frame(height: 28)
-                        statTile(deadlineCount == 1 ? "Deadline" : "Deadlines", value: "\(deadlineCount)", color: .orange)
-                    }
-                    .padding(.vertical, 12)
-                    .liquidGlass(cornerRadius: 20, specularAlpha: 0.22, shadowRadius: 8)
-
-                    // 3. Resources Section
+                    // 2. Resources Section
                     VStack(alignment: .leading, spacing: 8) {
                         sectionHeader("Resources")
-
-                        aboutLinkRow(
-                            icon: "globe",
-                            iconColor: .blue,
-                            title: "Official Website",
-                            subtitle: "anish0509.github.io/ClassFlow",
-                            urlString: "https://anish0509.github.io/ClassFlow"
-                        )
 
                         aboutLinkRow(
                             icon: "chevron.left.forwardslash.chevron.right",
@@ -1164,16 +1129,6 @@ struct AboutSettingsView: View {
                         .buttonStyle(.plain)
                         .suppressFocusRing()
                     }
-
-                    // 5. Storage Privacy Footer
-                    VStack(spacing: 4) {
-                        Text("ClassFlow stores your timetable, attendance logs, tasks, exams, and semester data 100% locally in SQLite.")
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.top, 4)
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 110)

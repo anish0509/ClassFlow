@@ -31,7 +31,11 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -89,6 +93,7 @@ import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.layerBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberLayerBackdrop
+import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidCanvasSource
 import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidGlassLayer
 import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidMergedSource
 import com.anish18.classflow.core.designsystem.glass.agsl.sources.liquidGlassLayer
@@ -442,13 +447,27 @@ fun MainScreen(
 
     val backgroundHazeState = remember { HazeState() }
     val hazeState = remember { HazeState() }
-    val rootBackdrop = rememberLayerBackdrop()
-    val wallpaperLiquidGlassBackdrop = rememberLiquidGlassLayer()
+    val backgroundGraphicsLayer = rememberGraphicsLayer()
+    val rootBackdrop = rememberLayerBackdrop(graphicsLayer = backgroundGraphicsLayer)
+    val wallpaperLiquidGlassBackdrop = rememberLiquidGlassLayer(graphicsLayer = backgroundGraphicsLayer)
+    val baseWallpaperColor = if (ThemeState.isDark) Color(0xFF000000) else Color(0xFFF2F2F7)
+    val baseWallpaperFallback = rememberLiquidCanvasSource(
+        remember(baseWallpaperColor) { { drawRect(color = baseWallpaperColor) } }
+    )
+    val safeWallpaperLiquidGlassBackdrop = rememberLiquidMergedSource(
+        baseWallpaperFallback,
+        wallpaperLiquidGlassBackdrop
+    )
     val screenLiquidGlassBackdrop = rememberLiquidGlassLayer()
-    val combinedLiquidGlassBackdrop = rememberLiquidMergedSource(wallpaperLiquidGlassBackdrop, screenLiquidGlassBackdrop)
+    val combinedLiquidGlassBackdrop = rememberLiquidMergedSource(
+        baseWallpaperFallback,
+        wallpaperLiquidGlassBackdrop,
+        screenLiquidGlassBackdrop
+    )
     val scrimColorMutableState = remember { mutableStateOf(Color.Transparent) }
     val addMenuScrimBackdrop = remember(scrimColorMutableState) { DimScrimLiquidBackdrop(scrimColorMutableState) }
     val addMenuLiquidGlassBackdrop = rememberLiquidMergedSource(
+        baseWallpaperFallback,
         wallpaperLiquidGlassBackdrop,
         screenLiquidGlassBackdrop,
         addMenuScrimBackdrop
@@ -467,18 +486,42 @@ fun MainScreen(
         LocalTutorialController provides tutorialController,
         LocalUndoManager provides undoManager,
         LocalBackdrop provides rootBackdrop,
-        LocalLiquidGlassBackdrop provides wallpaperLiquidGlassBackdrop,
+        LocalLiquidGlassBackdrop provides safeWallpaperLiquidGlassBackdrop,
         com.anish18.classflow.core.designsystem.glass.agsl.components.LocalLiquidMenuHost provides liquidMenuHostState,
         com.anish18.classflow.core.designsystem.components.LocalLiquidSheetPortal provides sheetPortalState
     ) {
         Box(modifier = modifier.fillMaxSize()) {
-            // Background mesh layer — captured as the wallpaper glass backdrop
+            // Background mesh layer — recorded once without nested GraphicsLayer.record() calls
+            // so wallpaperLiquidGlassBackdrop and rootBackdrop never drop pixels across transitions.
+            val bgDensity = LocalDensity.current
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .liquidGlassLayer(wallpaperLiquidGlassBackdrop)
-                    .layerBackdrop(rootBackdrop)
                     .haze(backgroundHazeState)
+                    .onGloballyPositioned { coords ->
+                        if (coords.isAttached) {
+                            wallpaperLiquidGlassBackdrop.layerCoordinates = coords
+                            rootBackdrop.layerCoordinates = coords
+                        }
+                    }
+                    .drawWithContent {
+                        val targetSize = IntSize(size.width.toInt(), size.height.toInt())
+                        if (targetSize.width > 0 && targetSize.height > 0) {
+                            backgroundGraphicsLayer.record(targetSize) {
+                                val prevDensity = drawContext.density
+                                drawContext.density = bgDensity
+                                try {
+                                    this@drawWithContent.drawContent()
+                                } finally {
+                                    drawContext.density = prevDensity
+                                }
+                            }
+                            drawLayer(backgroundGraphicsLayer)
+                            wallpaperLiquidGlassBackdrop.notifyContentRecorded()
+                        } else {
+                            drawContent()
+                        }
+                    }
             ) {
                 BackgroundMesh()
             }

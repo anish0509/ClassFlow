@@ -46,9 +46,7 @@ float3 ios27TintTone(float3 tintRgb, float lum) {
 
 half4 main(float2 coord) {
     half4 sampled = content.eval(coord);
-    float3 bg = sampled.a > 0.001
-        ? clamp(float3(sampled.rgb) / float(sampled.a), 0.0, 1.0)
-        : float3(0.0);
+    float3 bg = clamp(float3(sampled.rgb), 0.0, 1.0);
 
     float2 halfSize = size * 0.5;
     float2 centeredCoord = (coord + offset) - halfSize;

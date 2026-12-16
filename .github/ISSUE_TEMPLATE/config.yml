@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Flow AI & Usage Guide
+    url: https://github.com/anish0509/ClassFlow#readme
+    about: Check the README for build instructions, features, and Gemini setup.

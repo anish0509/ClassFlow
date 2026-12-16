@@ -17,8 +17,6 @@ public struct SettingsView: View {
     @State private var showingManageSemesters = false
     @State private var showingHolidaysSheet = false
     @State private var showingClearAlert = false
-    @State private var showingImportAlert = false
-    @State private var importJsonText = ""
     @State private var resultAlertTitle = "Import Backup"
     @State private var importAlertMessage = ""
     @State private var showingImportResultAlert = false
@@ -147,23 +145,6 @@ public struct SettingsView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("All semesters, courses, classes, attendance logs, tasks, exams, and holidays will be permanently deleted.")
-            }
-            .alert("Import Timetable Backup", isPresented: $showingImportAlert) {
-                TextField("Paste JSON or CF1 payload here", text: $importJsonText)
-                Button("Import") {
-                    let ok = store.importJSON(importJsonText)
-                    resultAlertTitle = "Import Backup"
-                    importAlertMessage = ok
-                        ? "Backup imported successfully."
-                        : (store.lastErrorMessage ?? "Invalid JSON or CF1 payload.")
-                    importJsonText = ""
-                    showingImportResultAlert = true
-                }
-                Button("Cancel", role: .cancel) {
-                    importJsonText = ""
-                }
-            } message: {
-                Text("Paste a ClassFlow exported JSON or CF1 backup string to restore your schedule.")
             }
             .alert(resultAlertTitle, isPresented: $showingImportResultAlert) {
                 Button("OK", role: .cancel) {}
@@ -365,7 +346,6 @@ public struct SettingsView: View {
                 } else {
                     Button("Scan QR Code", systemImage: "qrcode.viewfinder") { scanQR = true }
                     Button("Import File (.json / .cf1)", systemImage: "folder") { showingBackupFileImporter = true }
-                    Button("Paste Backup", systemImage: "document.on.clipboard") { showingImportAlert = true }
                 }
             } label: {
                 SettingsMenuPillLabel(
@@ -503,7 +483,7 @@ public struct SettingsView: View {
                     icon: "info.circle.fill",
                     iconColor: .indigo,
                     title: "About ClassFlow",
-                    statusValue: "v2.5.9",
+                    statusValue: "v1.0.0",
                     accessibilityId: "settingsRowAbout"
                 ) {
                     ThemeManager.shared.triggerHaptic()
@@ -1225,73 +1205,29 @@ private struct HelpSheetView: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
-                    // 1. Handbook Banner + Live Search
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 12) {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color.blue.opacity(colorScheme == .dark ? 0.18 : 0.12))
-                                .frame(width: 44, height: 44)
-                                .overlay {
-                                    Image(systemName: "book.pages.fill")
-                                        .font(.system(size: 20, weight: .semibold))
-                                        .foregroundColor(.blue)
-                                }
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("ClassFlow Handbook")
-                                    .font(.system(size: 16, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Text("Every feature, gesture & shortcut explained")
-                                    .font(.system(size: 12))
+                    // 1. Live Search
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.secondary)
+                        TextField("Search guide topics...", text: $searchQuery)
+                            .font(.system(size: 14))
+                            .autocorrectionDisabled()
+                        if !searchQuery.isEmpty {
+                            Button {
+                                searchQuery = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
                                     .foregroundColor(.secondary)
                             }
-                            Spacer()
+                            .buttonStyle(.plain)
                         }
-
-                        HStack(spacing: 8) {
-                            Image(systemName: "magnifyingglass")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundColor(.secondary)
-                            TextField("Search guide topics...", text: $searchQuery)
-                                .font(.system(size: 14))
-                                .autocorrectionDisabled()
-                            if !searchQuery.isEmpty {
-                                Button {
-                                    searchQuery = ""
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .foregroundColor(.secondary)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(CFTheme.elevatedPill(colorScheme))
-                        )
                     }
-                    .padding(14)
-                    .liquidGlass(cornerRadius: 22, specularAlpha: 0.22, shadowRadius: 10)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .liquidGlass(cornerRadius: 999, specularAlpha: 0.22, shadowRadius: 10)
 
-                    // 2. Topic Counter + Privacy Indicator
-                    HStack {
-                        let totalQuestions = filteredSections.reduce(0) { $0 + $1.items.count }
-                        Text(searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                             ? "\(filteredSections.count) GUIDE SECTIONS"
-                             : "\(totalQuestions) RESULTS FOUND")
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
-                            .tracking(0.5)
-                            .foregroundColor(.secondary)
-                        Spacer()
-                        Text("100% Offline & Private")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(.green)
-                    }
-                    .padding(.horizontal, 4)
-
-                    // 3. Accordion Guide Sections
+                    // 2. Accordion Guide Sections
                     ForEach(Array(filteredSections.enumerated()), id: \.element.id) { idx, section in
                         let isSearching = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         let isExpanded = isSearching || expandedSectionIndex == idx
@@ -1307,18 +1243,6 @@ private struct HelpSheetView: View {
                             }
                         }
                     }
-
-                    // 4. Footer
-                    VStack(spacing: 3) {
-                        Text("ClassFlow • Liquid Glass")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.secondary)
-                        Text("Made with ❤️ for students")
-                            .font(.system(size: 11))
-                            .foregroundColor(.secondary.opacity(0.75))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
                 }
                 .padding(16)
             }
