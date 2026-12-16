@@ -33,6 +33,10 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan a ClassFlow QR code to import a shared timetable.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>ClassFlow transfers encrypted timetable backups directly between your Android and iOS devices over Wi-Fi.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

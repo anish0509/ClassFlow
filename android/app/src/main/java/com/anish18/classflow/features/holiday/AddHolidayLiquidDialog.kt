@@ -20,14 +20,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -58,6 +57,7 @@ import com.anish18.classflow.core.designsystem.components.LiquidFormScheduleValu
 import com.anish18.classflow.core.designsystem.components.LiquidFormSection
 import com.anish18.classflow.core.designsystem.components.LiquidFormTextRow
 import com.anish18.classflow.core.designsystem.components.LiquidFormToggleRow
+import com.anish18.classflow.core.designsystem.components.liquidIosSheetBackground
 import com.anish18.classflow.core.designsystem.components.LiquidSheetTopBar
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
 import com.anish18.classflow.core.designsystem.components.LocalLiquidDialogDismiss
@@ -198,8 +198,13 @@ fun AddHolidayLiquidDialog(
         title = null,
         onDismissRequest = onDismissRequest,
         anchorBounds = anchorBounds,
-        dialogHeight = null,
+        dialogHeight = 9999.dp,
+        topGap = 10.dp,
+        cornerRadius = 32.dp,
         avoidNavBar = true,
+        showDragHandle = true,
+        containerColor = liquidIosSheetBackground(),
+        solidContainer = true,
         backdrop = backdrop
     ) {
         val dismissDialog = LocalLiquidDialogDismiss.current
@@ -228,7 +233,6 @@ fun AddHolidayLiquidDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .wrapContentHeight()
                 .navigationBarsPadding()
         ) {
             LiquidSheetTopBar(
@@ -241,10 +245,10 @@ fun AddHolidayLiquidDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .weight(1f)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 LiquidFormSection(header = "Holiday Details") {
                     LiquidFormTextRow(
@@ -316,13 +320,13 @@ fun AddHolidayLiquidDialog(
                                 }
                                 IconButton(
                                     onClick = { pendingDeleteHoliday = holiday },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(30.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Delete,
+                                        imageVector = Icons.Outlined.Delete,
                                         contentDescription = "Delete Holiday",
-                                        tint = NeonRed,
-                                        modifier = Modifier.size(17.dp)
+                                        tint = NeonRed.copy(alpha = 0.80f),
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }

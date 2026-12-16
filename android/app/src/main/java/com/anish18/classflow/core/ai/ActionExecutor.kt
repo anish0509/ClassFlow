@@ -6,10 +6,15 @@ import com.anish18.classflow.core.data.model.ClassSession
 import com.anish18.classflow.core.data.model.Course
 import com.anish18.classflow.core.data.model.Exam
 import com.anish18.classflow.core.data.model.Semester
+import com.anish18.classflow.core.data.model.SyllabusTopic
 import com.anish18.classflow.core.data.model.Task
 import com.anish18.classflow.core.data.model.isActiveOnDate
 import com.anish18.classflow.core.data.repository.ExamRepository
 import com.anish18.classflow.core.data.repository.TimetableRepository
+import com.anish18.classflow.core.data.util.RevisionPlanScheduler
+import kotlinx.coroutines.flow.first
+import org.json.JSONArray
+import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -1712,5 +1717,156 @@ class ActionExecutor @Inject constructor(
         val h = minutes / 60
         val m = minutes % 60
         return "%02d:%02d".format(h, m)
+    }
+
+    // ── SYLLABUS CHECKLIST & AI REVISION PLAN ─────────────────────────────────
+
+    suspend fun saveSyllabusTopics(
+        courseName: String,
+        topicsJson: String,
+        examTitle: String? = null
+    ): ActionCard.ConfirmationCard {
+        val activeSemester = getOrCreateActiveSemester()
+        val courses = if (activeSemester != null) repo.getCoursesBySemester(activeSemester.id) else emptyList()
+        val course = findCourseFuzzy(courses, courseName)
+            ?: courses.firstOrNull()
+            ?: return ActionCard.ConfirmationCard("No Course Found", "Please create a course first before saving syllabus topics.", "⚠️")
+
+        val exams = if (activeSemester != null) examRepo.getExamsForSemester(activeSemester.id).first() else emptyList()
+        val matchedExam = examTitle?.takeIf { it.isNotBlank() }?.let { hint ->
+            exams.firstOrNull {
+                it.courseId == course.id &&
+                    (it.title.contains(hint, ignoreCase = true) || hint.contains(it.title, ignoreCase = true))
+            }
+        }
+
+        val existing = repo.getSyllabusTopicsForCourse(course.id)
+        val existingKeys = existing.map { "${it.unitTitle.lowercase()}|${it.topicTitle.lowercase()}" }.toMutableSet()
+        var nextOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
+
+        val parsed = mutableListOf<SyllabusTopic>()
+        val trimmed = topicsJson.trim()
+        if (trimmed.startsWith("[")) {
+            runCatching {
+                val arr = JSONArray(trimmed)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val unit = obj.optString("unitTitle").ifBlank { obj.optString("unit", "Unit 1") }.trim()
+                    val topic = obj.optString("topicTitle").ifBlank { obj.optString("topic", obj.optString("title")) }.trim()
+                    val mins = obj.optInt("estimatedMinutes", 45).coerceIn(15, 180)
+                    if (topic.isNotEmpty() && existingKeys.add("${unit.lowercase()}|${topic.lowercase()}")) {
+                        parsed += SyllabusTopic(
+                            courseId = course.id,
+                            unitTitle = unit,
+                            topicTitle = topic,
+                            linkedExamId = matchedExam?.id?.toString(),
+                            estimatedMinutes = mins,
+                            sortOrder = nextOrder++
+                        )
+                    }
+                }
+            }
+        }
+
+        if (parsed.isEmpty()) {
+            trimmed.split("\n", ";").map { it.trim().trimStart('-', '*', '•', ' ') }
+                .filter { it.length >= 2 }
+                .forEach { rawLine ->
+                    val parts = rawLine.split(":", limit = 2)
+                    val unit = if (parts.size == 2 && parts[0].length <= 32) parts[0].trim() else "Unit 1"
+                    val topic = if (parts.size == 2 && parts[0].length <= 32) parts[1].trim() else rawLine
+                    if (topic.isNotEmpty() && existingKeys.add("${unit.lowercase()}|${topic.lowercase()}")) {
+                        parsed += SyllabusTopic(
+                            courseId = course.id,
+                            unitTitle = unit,
+                            topicTitle = topic,
+                            linkedExamId = matchedExam?.id?.toString(),
+                            estimatedMinutes = 45,
+                            sortOrder = nextOrder++
+                        )
+                    }
+                }
+        }
+
+        if (parsed.isEmpty()) {
+            return ActionCard.ConfirmationCard("Nothing New Added", "Those syllabus topics are already in ${course.shortName}.", "ℹ️")
+        }
+
+        repo.insertSyllabusTopics(parsed)
+        val examNote = matchedExam?.let { " linked to ${it.title}" } ?: ""
+        return ActionCard.ConfirmationCard(
+            action = "Saved ${parsed.size} Syllabus Topics",
+            detail = "Added ${parsed.size} topics to ${course.shortName} (${course.name})$examNote."
+        )
+    }
+
+    suspend fun generateRevisionPlan(
+        courseName: String,
+        examTitle: String? = null
+    ): ActionCard.ConfirmationCard {
+        val activeSemester = getOrCreateActiveSemester()
+        val courses = if (activeSemester != null) repo.getCoursesBySemester(activeSemester.id) else emptyList()
+        val course = findCourseFuzzy(courses, courseName)
+            ?: return ActionCard.ConfirmationCard("Course Not Found", "Could not find a matching course for \"$courseName\".", "⚠️")
+
+        val card = generateRevisionPlanForCourse(course, examTitle)
+        return card ?: ActionCard.ConfirmationCard(
+            action = "No Pending Topics",
+            detail = "Add uncompleted syllabus topics to ${course.shortName} first so I can schedule study blocks into free gaps.",
+            icon = "📚"
+        )
+    }
+
+    suspend fun generateRevisionPlanIfTopicsExist(course: Course): ActionCard.ConfirmationCard? {
+        val topics = repo.getSyllabusTopicsForCourse(course.id)
+        if (topics.none { !it.isCompleted }) return null
+        return generateRevisionPlanForCourse(course, null)
+    }
+
+    private suspend fun generateRevisionPlanForCourse(
+        course: Course,
+        examTitle: String?
+    ): ActionCard.ConfirmationCard? {
+        val topics = repo.getSyllabusTopicsForCourse(course.id)
+        if (topics.none { !it.isCompleted }) return null
+
+        val activeSemester = getOrCreateActiveSemester()
+        val allClasses = if (activeSemester != null) repo.getClassesBySemester(activeSemester.id) else emptyList()
+        val allExams = if (activeSemester != null) examRepo.getExamsForSemester(activeSemester.id).first() else emptyList()
+        val courseExams = allExams.filter { it.courseId == course.id }
+        val targetExamId = examTitle?.takeIf { it.isNotBlank() }?.let { hint ->
+            courseExams.firstOrNull {
+                it.title.contains(hint, ignoreCase = true) || hint.contains(it.title, ignoreCase = true)
+            }?.id?.toString()
+        }
+
+        val scheduledTasks = RevisionPlanScheduler.planRevisionTasks(
+            today = LocalDate.now(),
+            nowTime = LocalTime.now(),
+            course = course,
+            topics = topics,
+            courseExams = courseExams,
+            allClasses = allClasses,
+            allAttendance = repo.allAttendanceFlow.first(),
+            existingTasks = repo.allTasksFlow.first(),
+            holidays = repo.allHolidaysFlow.first(),
+            targetExamId = targetExamId
+        )
+
+        if (scheduledTasks.isEmpty()) {
+            return ActionCard.ConfirmationCard(
+                action = "Revision Plan Up to Date",
+                detail = "All remaining ${course.shortName} topics are already scheduled or no free slots are available.",
+                icon = "✅"
+            )
+        }
+
+        scheduledTasks.forEach { repo.insertTask(it) }
+        val previewSlots = scheduledTasks.take(3).joinToString(", ") { "${it.dueDate} ${it.dueTime ?: ""}".trim() }
+        val suffix = if (scheduledTasks.size > 3) " +${scheduledTasks.size - 3} more" else ""
+        return ActionCard.ConfirmationCard(
+            action = "Scheduled ${scheduledTasks.size} Study Blocks",
+            detail = "${course.shortName}: $previewSlots$suffix"
+        )
     }
 }

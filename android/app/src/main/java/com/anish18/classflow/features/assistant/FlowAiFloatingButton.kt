@@ -206,7 +206,8 @@ fun FlowAiFloatingButton(
                     backgroundColor = if (isDark) Color(0xFF14171F).copy(alpha = 0.65f) else Color.White.copy(alpha = 0.70f),
                     size = BUTTON_SIZE,
                     iconSize = 24.dp,
-                    shape = CircleShape
+                    shape = CircleShape,
+                    consumesDrag = false
                 )
             }
         }

@@ -1,7 +1,6 @@
 package com.anish18.classflow.core.data.di
 
 import android.content.Context
-import androidx.room.Room
 import com.anish18.classflow.core.data.database.TimetableDatabase
 import com.anish18.classflow.core.data.database.dao.*
 import dagger.Module
@@ -20,14 +19,7 @@ object DatabaseModule {
     fun provideDatabase(
         @ApplicationContext context: Context
     ): TimetableDatabase {
-        return Room.databaseBuilder(
-            context,
-            TimetableDatabase::class.java,
-            "timetable.db"
-        )
-        .addMigrations(*TimetableDatabase.ALL_MIGRATIONS)
-        .fallbackToDestructiveMigrationOnDowngrade()
-        .build()
+        return TimetableDatabase.getInstance(context)
     }
 
     @Provides
@@ -50,4 +42,7 @@ object DatabaseModule {
 
     @Provides
     fun provideExamDao(db: TimetableDatabase): ExamDao = db.examDao()
+
+    @Provides
+    fun provideSyllabusTopicDao(db: TimetableDatabase): SyllabusTopicDao = db.syllabusTopicDao()
 }

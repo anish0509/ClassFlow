@@ -2,15 +2,13 @@ package com.anish18.classflow.core.designsystem.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -18,27 +16,30 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.anish18.classflow.core.designsystem.theme.TextPrimary
 import com.anish18.classflow.core.designsystem.theme.TextSecondary
 import com.anish18.classflow.core.designsystem.theme.ThemeState
@@ -51,21 +52,25 @@ import com.anish18.classflow.core.designsystem.glass.engine.glassSurface
 import com.anish18.classflow.core.designsystem.glass.engine.shadow.Shadow
 import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
 import com.anish18.classflow.core.designsystem.glass.shapes.Capsule
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 private val CapsuleShape = Capsule()
 
 /**
- * Authentic Liquid Glass Week / Day Selector with Gooey Metaball Physics.
+ * Authentic Liquid Glass Week / Day Selector with Interactive Fluid Jelly Glide.
  *
- * Implements a unified [LiquidGlassGroup] with merge = 0.7f across the 7 day pills:
- * - When selecting or switching days, the active pill stretches like an organic fluid droplet
- *   into the destination day, pulling a viscous liquid neck that thins and snaps cleanly.
- * - When touching and sliding across days, the mercury hotspot trails under the fingertip
- *   with dynamic rim illumination, chromatic aberration, and live refraction along the
- *   connecting neck.
+ * - Follows horizontal day swipe gestures 1:1 live when [swipeDayPositionProvider] supplies
+ *   an active fractional slot index within the current week.
+ * - Uses a bouncy horizontal spring (`dampingRatio = 0.62f, stiffness = 340f`) when tapping a
+ *   day pill directly, applying volume-preserving horizontal jelly stretch (`scaleX` / `scaleY`)
+ *   and smooth text/dot contrast crossfading across slots.
  */
 @Composable
 fun LiquidWeekSelector(
@@ -73,7 +78,8 @@ fun LiquidWeekSelector(
     selectedDate: LocalDate,
     onDateSelected: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
-    backdrop: Backdrop = LocalBackdrop.current
+    backdrop: Backdrop = LocalBackdrop.current,
+    swipeDayPositionProvider: (() -> Float?)? = null
 ) {
     val isDark = ThemeState.isDark
     val density = LocalDensity.current
@@ -88,59 +94,78 @@ fun LiquidWeekSelector(
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth()
     ) {
-        val pillWidth = 44.dp
-        val pillHeight = 58.dp
-        val slotWidth = maxWidth / 7
+        val pillGap = 8.dp
+        val pillWidth = ((maxWidth - pillGap * 6) / 7f).coerceAtLeast(36.dp)
+        val pillHeight = 68.dp
 
+        val maxWidthPx = with(density) { maxWidth.toPx() }
         val pillWidthPx = with(density) { pillWidth.toPx() }
         val pillHeightPx = with(density) { pillHeight.toPx() }
-        val slotWidthPx = with(density) { slotWidth.toPx() }
+        val pillGapPx = with(density) { pillGap.toPx() }
+        val slotStepPx = pillWidthPx + pillGapPx
 
-        fun slotLeftPx(index: Int): Float =
-            index * slotWidthPx + (slotWidthPx - pillWidthPx) / 2f
+        val currentPosAnim = remember { Animatable(targetDayIndex.toFloat()) }
+        val liveDragVelocityAnim = remember { Animatable(0f) }
+        val currentSwipeProvider by rememberUpdatedState(swipeDayPositionProvider)
 
-        // Transition animation state between day selections
-        var sourceIndex by remember { mutableIntStateOf(targetDayIndex) }
-        var destIndex by remember { mutableIntStateOf(targetDayIndex) }
-        val transitionProgress = remember { Animatable(1f) }
+        val activeSwipePos by remember {
+            derivedStateOf { currentSwipeProvider?.invoke() }
+        }
+        val isLiveSwiping = activeSwipePos != null
 
-        LaunchedEffect(targetDayIndex) {
-            if (targetDayIndex != destIndex) {
-                sourceIndex = destIndex
-                destIndex = targetDayIndex
-                transitionProgress.snapTo(0f)
-                transitionProgress.animateTo(
-                    targetValue = 1f,
+        LaunchedEffect(weekDays.firstOrNull()) {
+            var prevPos: Float? = null
+            var prevTimeNs = System.nanoTime()
+            var decayJob: Job? = null
+            snapshotFlow { currentSwipeProvider?.invoke() }
+                .collect { rawPos ->
+                    val nowNs = System.nanoTime()
+                    val dt = ((nowNs - prevTimeNs) / 1_000_000_000f).coerceIn(0.004f, 0.05f)
+                    prevTimeNs = nowNs
+                    if (rawPos != null) {
+                        val clamped = rawPos.coerceIn(0f, (weekDays.size - 1).coerceAtLeast(0).toFloat())
+                        val instantVel = if (prevPos != null) (clamped - prevPos!!) / dt else 0f
+                        prevPos = clamped
+                        currentPosAnim.snapTo(clamped)
+                        decayJob?.cancel()
+                        decayJob = launch {
+                            liveDragVelocityAnim.snapTo(instantVel.coerceIn(-28f, 28f))
+                            liveDragVelocityAnim.animateTo(0f, animationSpec = tween(durationMillis = 140))
+                        }
+                    } else {
+                        prevPos = null
+                    }
+                }
+        }
+
+        LaunchedEffect(targetDayIndex, isLiveSwiping) {
+            val target = targetDayIndex.toFloat()
+            if (!isLiveSwiping && abs(currentPosAnim.value - target) > 0.001f) {
+                currentPosAnim.animateTo(
+                    targetValue = target,
                     animationSpec = spring(
-                        dampingRatio = 0.72f, // Viscous organic liquid bounce
-                        stiffness = 240f      // Crisp tactile responsiveness
+                        dampingRatio = 0.62f,
+                        stiffness = 340f
                     )
                 )
             }
         }
 
-        // Calculate active droplet geometry
-        val t = transitionProgress.value
-        val isTransitioning = t < 1f && sourceIndex != destIndex
+        val currentPos = currentPosAnim.value
+        val activeSpeedSlots = max(abs(currentPosAnim.velocity), abs(liveDragVelocityAnim.value))
+        val normSpeed = (activeSpeedSlots / 18f).coerceIn(0f, 1f)
+        val stretchX = 1f + 0.20f * normSpeed
+        val squishY = 1f / sqrt(stretchX)
 
-        val leadFactor = (t * 1.35f).coerceIn(0f, 1f)
-        val trailFactor = ((t - 0.15f) * 1.25f).coerceIn(0f, 1f)
-
-        val srcLeft = slotLeftPx(sourceIndex)
-        val dstLeft = slotLeftPx(destIndex)
-        val deltaX = dstLeft - srcLeft
-
-        val leadDropletX = srcLeft + deltaX * leadFactor
-        val trailDropletX = srcLeft + deltaX * trailFactor
-
-        // Droplet sizes during stretch
-        val leadScale = if (isTransitioning) (0.65f + 0.35f * t).coerceIn(0.65f, 1f) else 1f
-        val trailScale = if (isTransitioning) (1f - t * 1.35f).coerceAtLeast(0f) else 0f
-
-        val currentLeadWidth = pillWidth * leadScale
-        val currentLeadHeight = pillHeight * leadScale
-        val currentTrailWidth = pillWidth * trailScale
-        val currentTrailHeight = pillHeight * trailScale
+        val drawnWidthPx = pillWidthPx * stretchX
+        val drawnHeightPx = pillHeightPx * squishY
+        val centerX = currentPos * slotStepPx + pillWidthPx * 0.5f
+        val leftX = (centerX - drawnWidthPx * 0.5f).coerceIn(
+            -pillGapPx * 0.35f,
+            (maxWidthPx - drawnWidthPx + pillGapPx * 0.35f).coerceAtLeast(0f)
+        )
+        val topY = (pillHeightPx - drawnHeightPx) * 0.5f
+        val isMoving = activeSpeedSlots > 0.15f
 
         // Selected capsule fill matching iOS CFTheme.selectedDayCapsuleFill (white dark / blue light)
         val dropletWashColor = if (isDark) {
@@ -149,8 +174,7 @@ fun LiquidWeekSelector(
             Color(0xFF007AFF)
         }
 
-        // Liquid Glass Group fusing droplets via SDF smooth minimum (merge = 0.7f)
-        // Re-keyed on isDark so the initial startup frame transition never caches a light-mode wash.
+        // Single cohesive Liquid Glass Jelly Capsule sliding smoothly between slots
         key(isDark) {
             LiquidGlassGroup(
                 backdrop = engineBackdrop,
@@ -183,33 +207,17 @@ fun LiquidWeekSelector(
                 },
                 contentAlignment = Alignment.CenterStart
             ) {
-                // 1. Trailing Droplet (Origin Droplet during transition or drag)
-                if (isTransitioning && trailScale > 0.05f) {
-                    val trailYOffset = with(density) { ((pillHeightPx - currentTrailHeight.toPx()) / 2f).roundToInt() }
-                    Box(
-                        modifier = Modifier
-                            .offset { IntOffset(trailDropletX.roundToInt(), trailYOffset) }
-                            .size(currentTrailWidth, currentTrailHeight)
-                            .glassSurface(
-                                shape = CapsuleShape,
-                                dragging = true,
-                                stretching = true,
-                                interactiveHighlight = false,
-                                onDrawSurface = { drawRect(dropletWashColor) }
-                            )
-                    )
-                }
-
-                // 2. Primary / Leading Droplet (Destination Droplet or active drag thumb)
-                val leadYOffset = with(density) { ((pillHeightPx - currentLeadHeight.toPx()) / 2f).roundToInt() }
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(leadDropletX.roundToInt(), leadYOffset) }
-                        .size(currentLeadWidth, currentLeadHeight)
+                        .offset { IntOffset(leftX.roundToInt(), topY.roundToInt()) }
+                        .size(
+                            width = with(density) { drawnWidthPx.toDp() },
+                            height = with(density) { drawnHeightPx.toDp() }
+                        )
                         .glassSurface(
                             shape = CapsuleShape,
-                            dragging = true,
-                            stretching = true,
+                            dragging = isMoving,
+                            stretching = isMoving,
                             interactiveHighlight = true,
                             onDrawSurface = { drawRect(dropletWashColor) }
                         )
@@ -217,85 +225,86 @@ fun LiquidWeekSelector(
             }
         }
 
-        // 7 Day Labels & Touch Targets overlay
+        val selectedDayLabelColor = if (isDark) Color.Black.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.90f)
+        val selectedDateNumberColor = if (isDark) Color.Black else Color.White
+        val baseUnselectedTint = if (isDark) Color.White else Color.Black
+        val baseUnselectedAlpha = if (isDark) 0.055f else 0.045f
+
+        // 7 Day Labels & Touch Targets overlay with continuous contrast crossfade under the gliding pill
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(pillGap),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            weekDays.forEach { date ->
-                val isSelected = date.isEqual(selectedDate)
+            weekDays.forEachIndexed { index, date ->
                 val isToday = date.isEqual(LocalDate.now())
+                val overlap = (1f - abs(currentPos - index.toFloat())).coerceIn(0f, 1f)
+                val blend = overlap * overlap * (3f - 2f * overlap)
+
                 val dayName = date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, Locale.US).uppercase()
                 val dateText = date.dayOfMonth.toString()
 
-                // CFTheme.unselectedDayCapsuleFill
-                val unselectedPillFill = if (!isSelected) {
-                    if (isDark) Color.White.copy(alpha = 0.04f) else Color.Black.copy(alpha = 0.035f)
-                } else Color.Transparent
+                val unselectedPillFill = baseUnselectedTint.copy(alpha = baseUnselectedAlpha * (1f - blend))
+                val dayNameColor = lerp(TextSecondary, selectedDayLabelColor, blend)
+                val dateNumberColor = lerp(TextPrimary, selectedDateNumberColor, blend)
 
                 Box(
                     modifier = Modifier
-                        .weight(1f)
+                        .width(pillWidth)
+                        .height(pillHeight)
+                        .background(unselectedPillFill, CircleShape)
                         .iosClickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onDateSelected(date)
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .width(pillWidth)
-                            .height(pillHeight)
-                            .background(unselectedPillFill, CircleShape),
-                        contentAlignment = Alignment.Center
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                        modifier = Modifier.padding(vertical = 8.dp)
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = dayName,
-                                color = when {
-                                    isSelected -> if (isDark) Color.Black.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.90f)
-                                    else -> TextSecondary
-                                },
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
+                        Text(
+                            text = dayName,
+                            color = dayNameColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            style = TextStyle(
+                                lineHeight = 13.sp,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false)
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = dateText,
-                                color = when {
-                                    isSelected -> if (isDark) Color.Black else Color.White
-                                    else -> TextPrimary
-                                },
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = dateText,
+                            color = dateNumberColor,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            style = TextStyle(
+                                lineHeight = 20.sp,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false)
                             )
+                        )
 
-                            Spacer(modifier = Modifier.height(3.dp))
-                            if (isSelected) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(4.dp)
-                                        .background(
-                                            color = if (isDark) Color(0xFF0099FF) else Color.White,
-                                            shape = CircleShape
-                                        )
-                                )
-                            } else if (isToday) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(4.dp)
-                                        .background(
-                                            color = Color(0xFF007AFF).copy(alpha = 0.75f),
-                                            shape = CircleShape
-                                        )
+                        if (isToday || blend > 0.04f) {
+                            val dotColor = if (isToday) {
+                                lerp(
+                                    Color(0xFF007AFF).copy(alpha = 0.80f),
+                                    if (isDark) Color(0xFF0A84FF) else Color.White,
+                                    blend
                                 )
                             } else {
-                                Spacer(modifier = Modifier.height(4.dp))
+                                (if (isDark) Color(0xFF0A84FF) else Color.White).copy(alpha = blend)
                             }
+                            val dotScale = if (isToday) 1f else lerp(0.55f, 1f, blend)
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = 1.dp)
+                                    .size(4.dp * dotScale)
+                                    .background(
+                                        color = dotColor,
+                                        shape = CircleShape
+                                    )
+                            )
                         }
                     }
                 }

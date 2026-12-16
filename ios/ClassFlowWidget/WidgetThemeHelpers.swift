@@ -33,8 +33,9 @@ enum WidgetGlassKind {
     }
 }
 
-/// Treat the whole widget as one lens; WidgetKit owns the backdrop in accented modes.
+/// Simple transparent widget backdrop (zero glass tint/refraction overlay).
 struct WidgetLiquidGlassContainerBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.widgetRenderingMode) private var renderingMode
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let kind: WidgetGlassKind
@@ -45,13 +46,13 @@ struct WidgetLiquidGlassContainerBackground: View {
         } else if reduceTransparency {
             Color(uiColor: .systemBackground)
         } else {
-            Color.clear
-                .glassEffect(.regular.tint(kind.primaryTint.opacity(0.045)), in: ContainerRelativeShape())
+            colorScheme == .dark ? Color.black.opacity(0.15) : Color.white.opacity(0.24)
         }
     }
 }
 
 struct WidgetGlassRowModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.widgetRenderingMode) private var renderingMode
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let cornerRadius: CGFloat
@@ -64,7 +65,10 @@ struct WidgetGlassRowModifier: ViewModifier {
         } else if reduceTransparency {
             content.background(Color(uiColor: .secondarySystemBackground), in: shape)
         } else {
-            content.background(accent.opacity(0.08), in: shape)
+            content.background(
+                colorScheme == .dark ? Color.black.opacity(0.14) : Color.white.opacity(0.18),
+                in: shape
+            )
         }
     }
 }
@@ -105,11 +109,7 @@ struct WidgetGlassHeaderIcon: View {
             .frame(width: 21, height: 21)
             .background {
                 Circle()
-                    .fill(isFullColor ? tint.opacity(colorScheme == .dark ? 0.20 : 0.15) : Color.white.opacity(0.16))
-                    .overlay {
-                        Circle()
-                            .strokeBorder(Color.white.opacity(isFullColor ? 0.28 : 0.34), lineWidth: 0.6)
-                    }
+                    .fill(isFullColor ? tint.opacity(colorScheme == .dark ? 0.18 : 0.14) : Color.white.opacity(0.16))
             }
     }
 }

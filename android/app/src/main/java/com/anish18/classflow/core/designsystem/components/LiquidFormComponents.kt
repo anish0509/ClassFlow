@@ -2,17 +2,19 @@ package com.anish18.classflow.core.designsystem.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,32 +35,55 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.glass.agsl.depth.LiquidDepthShadow
+import com.anish18.classflow.core.designsystem.glass.agsl.drawLiquidGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.applyIos27FloatingChromeGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.applyIos27RegularGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackSpecular
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackSurfaceColor
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FloatingChromeDepthShadow
+import com.anish18.classflow.core.designsystem.glass.agsl.shapes.LiquidCapsule
 import com.anish18.classflow.core.designsystem.theme.InterFontFamily
 import com.anish18.classflow.core.designsystem.theme.NeonOrange
 import com.anish18.classflow.core.designsystem.theme.NeonRed
@@ -96,8 +121,122 @@ fun parseCourseColorSafe(hex: String?, fallback: Color = Color(0xFF8FD8EC)): Col
 }
 
 /**
- * 1:1 iOS Modal Form Sheet Header:
- * Left circular glass `✕` button, centered bold title, right circular `✓` or text action button.
+ * Shared iOS 26/27 grouped sheet canvas color matching `UIColor.systemGroupedBackground` in a modal sheet.
+ */
+@Composable
+fun liquidIosSheetBackground(): Color {
+    return if (ThemeState.isDark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
+}
+
+/**
+ * Shared iOS 26/27 grouped card color matching `UIColor.secondarySystemGroupedBackground`.
+ */
+@Composable
+fun liquidIosGroupedCardColor(): Color {
+    return if (ThemeState.isDark) Color(0xFF2C2C2E) else Color.White
+}
+
+/**
+ * Subtle hairline stroke matching iOS inset grouped cards in Light and Dark modes.
+ */
+@Composable
+fun liquidIosGroupedCardBorderColor(): Color {
+    return if (ThemeState.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+}
+
+/**
+ * Shared iOS 27 frosted Liquid Glass toolbar action circle/capsule used in [LiquidSheetTopBar] and modal sheets.
+ */
+@Composable
+fun LiquidSheetActionPill(
+    backdrop: LiquidGlassBackdrop,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    accentTint: Color = Color.Unspecified,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val density = LocalDensity.current
+    val isDark = ThemeState.isDark
+    val isLightTheme = !isDark
+    val supportsShader = LiquidGlass.supportsRefraction
+    val buttonMotion = rememberLiquidGlassButtonMotion(
+        pressLift = 4.dp,
+        maxTravel = 12.dp,
+        dragResponse = 0.28f,
+        stretchAmount = 0.085f,
+        glowIntensity = 0.22f,
+    )
+    val useTinted = accentTint.isSpecified && enabled
+
+    Box(
+        modifier = modifier
+            .drawLiquidGlass(
+                backdrop = backdrop,
+                shape = { LiquidCapsule() },
+                specular = if (supportsShader) null else {
+                    { ios27FallbackSpecular(isLightTheme) }
+                },
+                layerBlock = {
+                    with(buttonMotion) { applyTransform() }
+                },
+                effects = {
+                    if (useTinted) {
+                        applyIos27RegularGlass(
+                            density = density,
+                            isLightTheme = isLightTheme,
+                            tint = accentTint,
+                            tintAmount = 0.86f,
+                            frostDp = 3.dp,
+                            refractionHeightDp = 12.dp,
+                            refractionAmountDp = 22.dp,
+                            lightIntensity = 0.72f
+                        )
+                    } else {
+                        applyIos27FloatingChromeGlass(
+                            density = density,
+                            isLightTheme = isLightTheme,
+                            lightIntensity = 0.68f
+                        )
+                    }
+                },
+                depthShadow = {
+                    if (useTinted) {
+                        LiquidDepthShadow(
+                            radius = 12.dp,
+                            offset = DpOffset(0.dp, 4.dp),
+                            color = accentTint.copy(alpha = if (isDark) 0.35f else 0.25f)
+                        )
+                    } else {
+                        ios27FloatingChromeDepthShadow(isLightTheme)
+                    }
+                },
+                onDrawSurface = if (supportsShader) null else {
+                    {
+                        drawRect(
+                            if (useTinted) accentTint
+                            else ios27FallbackSurfaceColor(isLightTheme)
+                        )
+                    }
+                }
+            )
+            .clip(CircleShape)
+            .then(buttonMotion.highlightModifier { CircleShape })
+            .liquidGlassButtonInput(
+                motion = buttonMotion,
+                enabled = enabled,
+                consumesDrag = true,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
+    }
+}
+
+/**
+ * 1:1 iOS 27 Modal Form Sheet Header:
+ * Left circular Liquid Glass `✕` button, centered bold title, right circular/pill `✓` button.
  */
 @Composable
 fun LiquidSheetTopBar(
@@ -108,10 +247,9 @@ fun LiquidSheetTopBar(
     confirmText: String? = null,
     modifier: Modifier = Modifier
 ) {
-    val isDark = ThemeState.isDark
-    val haptic = LocalHapticFeedback.current
-    val glassFill = if (isDark) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.88f)
-    val glassBorder = if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.08f)
+    val fallbackBackdrop = LocalBackdrop.current
+    val glassBackdrop = LocalLiquidGlassBackdrop.current
+        ?: remember(fallbackBackdrop) { fallbackBackdrop.toLiquidGlassBackdrop() }
 
     Box(
         modifier = modifier
@@ -119,28 +257,20 @@ fun LiquidSheetTopBar(
             .padding(horizontal = 16.dp)
             .padding(top = 2.dp, bottom = 10.dp)
     ) {
-        // Left: Circular glass Dismiss (`✕`)
-        Surface(
+        // Left: Circular Liquid Glass Dismiss (`✕`)
+        LiquidSheetActionPill(
+            backdrop = glassBackdrop,
+            onClick = onCancel,
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .size(36.dp)
-                .clip(CircleShape)
-                .clickable {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onCancel()
-                },
-            shape = CircleShape,
-            color = glassFill,
-            border = BorderStroke(0.75.dp, glassBorder)
+                .size(38.dp)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Cancel",
-                    tint = TextPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Cancel",
+                tint = TextPrimary,
+                modifier = Modifier.size(18.dp)
+            )
         }
 
         // Center: Sheet Title
@@ -158,56 +288,41 @@ fun LiquidSheetTopBar(
                 .padding(horizontal = 56.dp)
         )
 
-        // Right: Circular glass Checkmark (`✓`) or pill confirm label
+        // Right: Circular Liquid Glass Checkmark (`✓`) or pill confirm label
         if (confirmText == null) {
-            Surface(
+            LiquidSheetActionPill(
+                backdrop = glassBackdrop,
+                onClick = onConfirm,
+                enabled = canConfirm,
+                accentTint = WaterBlue,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .clickable(enabled = canConfirm) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onConfirm()
-                    },
-                shape = CircleShape,
-                color = if (canConfirm) WaterBlue else glassFill,
-                border = BorderStroke(
-                    width = 0.75.dp,
-                    color = if (canConfirm) WaterBlue else glassBorder
-                )
+                    .size(38.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = "Save",
-                        tint = if (canConfirm) Color.White else TextSecondary.copy(alpha = 0.40f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = "Save",
+                    tint = if (canConfirm) Color.White else TextSecondary.copy(alpha = 0.35f),
+                    modifier = Modifier.size(18.dp)
+                )
             }
         } else {
-            Surface(
+            LiquidSheetActionPill(
+                backdrop = glassBackdrop,
+                onClick = onConfirm,
+                enabled = canConfirm,
+                accentTint = WaterBlue,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .clip(CircleShape)
-                    .clickable(enabled = canConfirm) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onConfirm()
-                    },
-                shape = CircleShape,
-                color = if (canConfirm) WaterBlue else glassFill,
-                border = BorderStroke(
-                    width = 0.75.dp,
-                    color = if (canConfirm) WaterBlue else glassBorder
-                )
+                    .height(36.dp)
             ) {
                 Text(
                     text = confirmText,
-                    color = if (canConfirm) Color.White else TextSecondary.copy(alpha = 0.45f),
-                    fontSize = 13.5.sp,
+                    color = if (canConfirm) Color.White else TextSecondary.copy(alpha = 0.42f),
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = InterFontFamily,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                    modifier = Modifier.padding(horizontal = 14.dp)
                 )
             }
         }
@@ -221,33 +336,36 @@ fun LiquidSheetTopBar(
 fun LiquidFormSection(
     header: String? = null,
     modifier: Modifier = Modifier,
+    uppercase: Boolean = false,
+    containerColor: Color? = null,
+    cornerRadius: Dp = 22.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val isDark = ThemeState.isDark
-    val cardFill = if (isDark) Color.White.copy(alpha = 0.085f) else Color.White.copy(alpha = 0.96f)
-    val cardBorder = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.07f)
+    val cardFill = containerColor ?: liquidIosGroupedCardColor()
+    val cardBorder = liquidIosGroupedCardBorderColor()
+    val cardShape = RoundedCornerShape(cornerRadius)
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         if (!header.isNullOrBlank()) {
             Text(
-                text = header.uppercase(),
-                color = TextSecondary.copy(alpha = 0.78f),
-                fontSize = 11.5.sp,
+                text = if (uppercase) header.uppercase() else header,
+                color = TextSecondary.copy(alpha = 0.85f),
+                fontSize = if (uppercase) 11.5.sp else 14.sp,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.6.sp,
+                letterSpacing = if (uppercase) 0.55.sp else (-0.1).sp,
                 fontFamily = InterFontFamily,
-                modifier = Modifier.padding(start = 14.dp)
+                modifier = Modifier.padding(start = 16.dp)
             )
         }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
+                .clip(cardShape)
                 .background(cardFill)
-                .border(0.75.dp, cardBorder, RoundedCornerShape(20.dp)),
+                .border(0.55.dp, cardBorder, cardShape),
             content = content
         )
     }
@@ -353,7 +471,87 @@ fun LiquidFormTextRow(
 }
 
 /**
- * Interactive iOS Picker Row (`Title` left, selected pill / menu value + chevron right).
+ * Soft iOS 26 pill container fill color matching Settings / Form right choose buttons.
+ */
+@Composable
+fun liquidFormPickerSurfaceColor(accentColor: Color): Color {
+    val isDark = ThemeState.isDark
+    val isNeutral = accentColor == TextSecondary || !accentColor.isSpecified
+    return if (isNeutral) {
+        if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f)
+    } else {
+        accentColor.copy(alpha = 0.14f)
+    }
+}
+
+/**
+ * Hairline border color paired with [liquidFormPickerSurfaceColor] for pill choose buttons.
+ */
+@Composable
+fun liquidFormPickerBorderColor(accentColor: Color): Color {
+    val isDark = ThemeState.isDark
+    val isNeutral = accentColor == TextSecondary || !accentColor.isSpecified
+    return if (isNeutral) {
+        if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)
+    } else {
+        accentColor.copy(alpha = 0.28f)
+    }
+}
+
+/**
+ * Inner content of a right-side iOS form picker choose pill, reused directly as
+ * [LiquidGlassMenu]'s `anchorContent` so the pill morphs seamlessly into the menu surface.
+ */
+@Composable
+fun LiquidFormPickerPillContent(
+    valueText: String,
+    accentColor: Color = TextSecondary,
+    leadingDotColor: Color? = null,
+    inlineStyle: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val contentTint = when {
+        inlineStyle -> TextSecondary
+        accentColor == TextSecondary || !accentColor.isSpecified -> TextPrimary
+        else -> accentColor
+    }
+    Row(
+        modifier = modifier.padding(
+            horizontal = if (inlineStyle) 2.dp else 11.dp,
+            vertical = if (inlineStyle) 4.dp else 5.dp
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (inlineStyle) 4.dp else 5.dp)
+    ) {
+        if (leadingDotColor != null && !inlineStyle) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(leadingDotColor)
+            )
+        }
+        Text(
+            text = valueText,
+            color = contentTint,
+            fontSize = if (inlineStyle) 15.sp else 14.sp,
+            fontWeight = if (inlineStyle) FontWeight.Normal else FontWeight.SemiBold,
+            fontFamily = InterFontFamily,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        Icon(
+            imageVector = Icons.Default.UnfoldMore,
+            contentDescription = null,
+            tint = contentTint.copy(alpha = 0.85f),
+            modifier = Modifier.size(14.dp)
+        )
+    }
+}
+
+/**
+ * Interactive iOS Picker Row (`Title` left, right-side Liquid Glass or inline choose button).
  */
 @Composable
 fun LiquidFormPickerRow(
@@ -363,70 +561,134 @@ fun LiquidFormPickerRow(
     modifier: Modifier = Modifier,
     leadingDotColor: Color? = null,
     accentColor: Color = TextSecondary,
+    inlineStyle: Boolean = false,
+    stackWhenLong: Boolean = false,
+    pickerHidden: Boolean = false,
+    onPickerBoundsChanged: ((Rect) -> Unit)? = null,
     dropdownExpanded: Boolean = false,
     onDismissDropdown: () -> Unit = {},
     dropdownContent: @Composable ColumnScope.() -> Unit = {}
 ) {
     val isDark = ThemeState.isDark
     val menuContainerColor = if (isDark) Color(0xFF242428) else Color(0xFFFDFDFF)
+    var pillCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val pillBg = if (inlineStyle) Color.Transparent else liquidFormPickerSurfaceColor(accentColor)
+    val pillBorder = if (inlineStyle) Color.Transparent else liquidFormPickerBorderColor(accentColor)
+    val triggerClick: () -> Unit = {
+        pillCoords?.takeIf { it.isAttached }?.let { coords ->
+            onPickerBoundsChanged?.invoke(coords.boundsInWindow())
+        }
+        onClick()
+    }
+    val stacked = stackWhenLong && valueText.length > 20
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 46.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = title,
-            color = TextPrimary,
-            fontSize = 15.5.sp,
-            fontWeight = FontWeight.Normal,
-            fontFamily = InterFontFamily
-        )
-
-        Box {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (leadingDotColor != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(leadingDotColor)
-                    )
+    val pillMotion = rememberLiquidGlassButtonMotion(
+        pressLift = 3.dp,
+        maxTravel = 9.dp,
+        dragResponse = 0.24f,
+        stretchAmount = 0.065f,
+        glowIntensity = 0.18f,
+    )
+    val pickerAnchor = @Composable { anchorMod: Modifier ->
+        Box(
+            modifier = anchorMod
+                .onGloballyPositioned { coords ->
+                    pillCoords = coords
+                    if (coords.isAttached) {
+                        onPickerBoundsChanged?.invoke(coords.boundsInWindow())
+                    }
                 }
-                Text(
-                    text = valueText,
-                    color = accentColor,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = InterFontFamily,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                .graphicsLayer {
+                    with(pillMotion) { applyTransform() }
+                    alpha = if (pickerHidden) 0f else 1f
+                }
+                .clip(CircleShape)
+                .then(
+                    if (inlineStyle) Modifier
+                    else Modifier
+                        .background(pillBg)
+                        .border(0.75.dp, pillBorder, CircleShape)
                 )
-                Icon(
-                    imageVector = Icons.Default.UnfoldMore,
-                    contentDescription = null,
-                    tint = TextSecondary.copy(alpha = 0.72f),
-                    modifier = Modifier.size(15.dp)
+                .then(pillMotion.highlightModifier { CircleShape })
+                .liquidGlassButtonInput(
+                    motion = pillMotion,
+                    enabled = !pickerHidden,
+                    consumesDrag = false,
+                    contentDescription = valueText,
+                    onClick = triggerClick
                 )
-            }
+        ) {
+            LiquidFormPickerPillContent(
+                valueText = valueText,
+                accentColor = accentColor,
+                leadingDotColor = leadingDotColor,
+                inlineStyle = inlineStyle
+            )
+        }
+    }
 
-            MaterialTheme(
-                colorScheme = MaterialTheme.colorScheme.copy(surface = menuContainerColor),
-                shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(18.dp))
+    if (stacked) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .clickable(onClick = triggerClick)
+                .padding(horizontal = 16.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = title,
+                color = TextPrimary,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Normal,
+                fontFamily = InterFontFamily,
+                maxLines = 1
+            )
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp),
+                contentAlignment = Alignment.CenterEnd
             ) {
-                DropdownMenu(
-                    expanded = dropdownExpanded,
-                    onDismissRequest = onDismissDropdown,
-                    modifier = Modifier.background(menuContainerColor)
-                ) {
-                    dropdownContent()
+                pickerAnchor(Modifier)
+            }
+        }
+    } else {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(onClick = triggerClick)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = title,
+                color = TextPrimary,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Normal,
+                fontFamily = InterFontFamily,
+                maxLines = 1,
+                modifier = Modifier.padding(end = 12.dp)
+            )
+
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                pickerAnchor(Modifier)
+
+                if (dropdownExpanded) {
+                    MaterialTheme(
+                        colorScheme = MaterialTheme.colorScheme.copy(surface = menuContainerColor),
+                        shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(18.dp))
+                    ) {
+                        DropdownMenu(
+                            expanded = dropdownExpanded,
+                            onDismissRequest = onDismissDropdown,
+                            modifier = Modifier.background(menuContainerColor)
+                        ) {
+                            dropdownContent()
+                        }
+                    }
                 }
             }
         }
@@ -474,9 +736,9 @@ fun LiquidFormScheduleValueRow(
 
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(CircleShape)
                     .background(pillBg)
-                    .padding(horizontal = 11.dp, vertical = 6.dp)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 Text(
                     text = formattedValue,
@@ -531,7 +793,8 @@ fun LiquidFormToggleRow(
         )
         LiquidToggle(
             checked = checked,
-            onCheckedChange = onCheckedChange
+            onCheckedChange = onCheckedChange,
+            backdrop = LocalBackdrop.current
         )
     }
 }
@@ -569,7 +832,7 @@ fun LiquidFormAlertRow(
 @Composable
 fun LiquidFormDestructiveRow(
     text: String,
-    icon: ImageVector = Icons.Default.Delete,
+    icon: ImageVector = Icons.Outlined.Delete,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -612,7 +875,7 @@ fun LiquidCourseColorSelectorRow(
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IosCourseColors.forEach { swatch ->
@@ -620,24 +883,33 @@ fun LiquidCourseColorSelectorRow(
             val isSelected = selectedHex.equals(swatch.hex, ignoreCase = true)
             Box(
                 modifier = Modifier
-                    .size(swatchSize)
-                    .shadow(
-                        elevation = if (isSelected) 6.dp else 2.dp,
-                        shape = CircleShape,
-                        spotColor = color.copy(alpha = 0.5f)
+                    .size(swatchSize + 6.dp)
+                    .then(
+                        if (isSelected) {
+                            Modifier.border(width = 2.dp, color = TextPrimary, shape = CircleShape)
+                        } else {
+                            Modifier
+                        }
                     )
                     .clip(CircleShape)
-                    .background(color)
-                    .border(
-                        width = if (isSelected) 2.5.dp else 0.dp,
-                        color = if (isSelected) TextPrimary else Color.Transparent,
-                        shape = CircleShape
-                    )
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSelectHex(swatch.hex)
-                    }
-            )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(swatchSize)
+                        .shadow(
+                            elevation = if (isSelected) 4.dp else 1.5.dp,
+                            shape = CircleShape,
+                            spotColor = color.copy(alpha = 0.45f)
+                        )
+                        .clip(CircleShape)
+                        .background(color)
+                )
+            }
         }
     }
 }

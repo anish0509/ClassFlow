@@ -77,7 +77,7 @@ public struct ContentView: View {
             if #available(iOS 27.0, *) {
                 Tab(
                     selectedTab == .settings ? "Search" : "Add",
-                    systemImage: selectedTab == .settings ? "magnifyingglass" : "plus",
+                    systemImage: selectedTab == .settings ? "magnifyingglass" : (nav.showingActionMenu ? "xmark" : "plus"),
                     value: AppTab.action,
                     role: .prominent
                 ) {
@@ -86,7 +86,7 @@ public struct ContentView: View {
             } else {
                 Tab(
                     selectedTab == .settings ? "Search" : "Add",
-                    systemImage: selectedTab == .settings ? "magnifyingglass" : "plus",
+                    systemImage: selectedTab == .settings ? "magnifyingglass" : (nav.showingActionMenu ? "xmark" : "plus"),
                     value: AppTab.action,
                     role: .search
                 ) {
@@ -220,167 +220,111 @@ struct AddDropletMenuOverlay: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .body) private var menuWidth: CGFloat = 236
 
-    @State private var rowFrames: [Int: CGRect] = [:]
-    @State private var highlightedIndex: Int? = nil
-    @State private var dragStretchY: CGFloat = 0
-    @State private var dragStretchX: CGFloat = 0
+    @State private var keepMounted: Bool = false
+    @State private var scrimProgress: Double = 0
+    @State private var unmountTask: Task<Void, Never>? = nil
 
-    private var stretchScaleY: CGFloat {
-        1.0 + min(0.14, abs(dragStretchY) / 180.0)
-    }
-
-    private var stretchScaleX: CGFloat {
-        1.0 - min(0.045, abs(dragStretchY) / 520.0)
-    }
-
-    private var stretchAnchor: UnitPoint {
-        dragStretchY < 0 ? .bottom : .top
+    private var scrimOpacity: Double {
+        (colorScheme == .dark ? 0.60 : 0.24) * scrimProgress
     }
 
     var body: some View {
         GeometryReader { geometry in
+            let globalFrame = geometry.frame(in: .global)
+            let hasValidSource = !source.isEmpty && source.maxX <= globalFrame.maxX + 4 && source.minY > globalFrame.minY
+            let trailingPad: CGFloat = hasValidSource
+                ? max(16, min(28, globalFrame.maxX - source.maxX))
+                : 20
+            let bottomPad: CGFloat = hasValidSource
+                ? max(66, min(110, (globalFrame.maxY - geometry.safeAreaInsets.bottom) - source.minY + 14))
+                : 78
+
             ZStack(alignment: .bottomTrailing) {
-                if isOpen {
-                    Color.black.opacity(0.18)
+                if keepMounted || scrimProgress > 0.002 {
+                    Color.black
+                        .opacity(scrimOpacity)
                         .ignoresSafeArea()
                         .onTapGesture { isOpen = false }
+                        .allowsHitTesting(isOpen)
                         .accessibilityHidden(true)
-                        .transition(.opacity)
+                }
 
-                    ViewThatFits(in: .vertical) {
-                        menuContent.fixedSize(horizontal: false, vertical: true)
-                        ScrollView { menuContent }
-                    }
-                    .frame(width: min(menuWidth, max(0, geometry.size.width - 24)))
-                    .coordinateSpace(name: "addMenuSpace")
-                    .onPreferenceChange(AddMenuRowFrameKey.self) { frames in
-                        if rowFrames != frames {
-                            rowFrames = frames
-                        }
-                    }
-                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 26))
-                    .scaleEffect(x: stretchScaleX, y: stretchScaleY, anchor: stretchAnchor)
-                    .offset(x: dragStretchX * 0.25, y: dragStretchY * 0.35)
-                    .simultaneousGesture(dragMenuGesture)
-                    .accessibilityAction(.escape) { isOpen = false }
-                    .transition(reduceMotion ? .opacity : .actionFission(from: source))
-                    .padding(.trailing, 12)
-                    .padding(.bottom, 68)
+                if keepMounted {
+                    pillStack
+                        .padding(.trailing, trailingPad)
+                        .padding(.bottom, bottomPad)
+                        .allowsHitTesting(isOpen)
+                        .accessibilityAction(.escape) { isOpen = false }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-            .animation(reduceMotion ? nil : ActionFission.animation(open: isOpen), value: isOpen)
-            .onChange(of: isOpen) { _, open in
-                if !open {
-                    highlightedIndex = nil
-                    dragStretchY = 0
-                    dragStretchX = 0
+            .animation(nil, value: keepMounted)
+            .animation(nil, value: trailingPad)
+            .animation(nil, value: bottomPad)
+        }
+        .allowsHitTesting(isOpen || scrimProgress > 0.002)
+        .onChange(of: isOpen, initial: true) { _, open in
+            unmountTask?.cancel()
+            unmountTask = nil
+            if open {
+                keepMounted = true
+                if reduceMotion {
+                    scrimProgress = 1
+                } else {
+                    withAnimation(.easeOut(duration: 0.26)) {
+                        scrimProgress = 1
+                    }
+                }
+            } else {
+                if reduceMotion {
+                    scrimProgress = 0
+                    keepMounted = false
+                } else {
+                    withAnimation(.easeIn(duration: 0.20)) {
+                        scrimProgress = 0
+                    }
+                    unmountTask = Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 290_000_000)
+                        guard !Task.isCancelled, !isOpen else { return }
+                        keepMounted = false
+                    }
                 }
             }
         }
-        .allowsHitTesting(isOpen)
+        .onDisappear {
+            unmountTask?.cancel()
+            unmountTask = nil
+        }
     }
 
-    private var menuContent: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Quick Add")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 48)
-                .padding(.trailing, 16)
-                .padding(.top, 12)
-                .padding(.bottom, 4)
-
+    @ViewBuilder
+    private var pillStack: some View {
+        let stack = VStack(alignment: .trailing, spacing: 9) {
             ForEach(Array(actions.enumerated()), id: \.offset) { index, item in
-                if index == 4 {
-                    Divider()
-                        .opacity(0.45)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 4)
-                }
-
-                Button {
+                let indexFromBottom = (actions.count - 1) - index
+                LiquidAddPillButton(
+                    title: item.title,
+                    icon: item.icon,
+                    badgeColor: item.badgeColor,
+                    indexFromBottom: indexFromBottom,
+                    indexFromTop: index,
+                    isOpen: isOpen,
+                    isDark: colorScheme == .dark,
+                    reduceMotion: reduceMotion
+                ) {
                     triggerSelection(item.title)
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: item.icon)
-                            .font(.system(size: 16.5, weight: .semibold))
-                            .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(item.badgeColor)
-                            .frame(width: 24)
-                        Text(item.title)
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundStyle(.primary)
-                            .multilineTextAlignment(.leading)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.9)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .buttonStyle(LiquidMenuRowButtonStyle(
-                    isHighlighted: highlightedIndex == index,
-                    isDark: colorScheme == .dark
-                ))
-                .background(
-                    GeometryReader { proxy in
-                        Color.clear.preference(
-                            key: AddMenuRowFrameKey.self,
-                            value: [index: proxy.frame(in: .named("addMenuSpace"))]
-                        )
-                    }
-                )
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.bottom, 8)
-    }
 
-    private var dragMenuGesture: some Gesture {
-        DragGesture(minimumDistance: 4, coordinateSpace: .named("addMenuSpace"))
-            .onChanged { value in
-                guard isOpen, !reduceMotion else { return }
-                let y = value.location.y
-                let nextIndex = rowFrames.first(where: { y >= $0.value.minY && y <= $0.value.maxY })?.key
-                if nextIndex != highlightedIndex {
-                    withAnimation(.easeOut(duration: 0.12)) {
-                        highlightedIndex = nextIndex
-                    }
-                    if nextIndex != nil {
-                        #if canImport(UIKit)
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.65)
-                        #endif
-                    }
-                }
-
-                let dy = value.translation.height
-                let dx = value.translation.width
-                let dampedY = copysign(1, dy) * 26.0 * (1.0 - exp(-abs(dy) / 90.0))
-                let dampedX = copysign(1, dx) * 14.0 * (1.0 - exp(-abs(dx) / 110.0))
-                withAnimation(.interactiveSpring(response: 0.18, dampingFraction: 0.72)) {
-                    dragStretchY = dampedY
-                    dragStretchX = dampedX
-                }
+        if #available(iOS 26, macOS 26, *) {
+            GlassEffectContainer(spacing: 4) {
+                stack
             }
-            .onEnded { value in
-                let draggedDist = hypot(value.translation.width, value.translation.height)
-                let targetIdx = highlightedIndex
-                withAnimation(.spring(response: 0.36, dampingFraction: 0.62)) {
-                    highlightedIndex = nil
-                    dragStretchY = 0
-                    dragStretchX = 0
-                }
-                if draggedDist >= 6, let idx = targetIdx, actions.indices.contains(idx), isOpen {
-                    triggerSelection(actions[idx].title)
-                } else if draggedDist > 72, value.translation.height > 72, targetIdx == nil, isOpen {
-                    isOpen = false
-                }
-            }
+        } else {
+            stack
+        }
     }
 
     private func triggerSelection(_ title: String) {
@@ -390,26 +334,151 @@ struct AddDropletMenuOverlay: View {
     }
 }
 
-private struct AddMenuRowFrameKey: PreferenceKey {
-    static var defaultValue: [Int: CGRect] = [:]
-    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+private struct LiquidAddPillButton: View {
+    let title: String
+    let icon: String
+    let badgeColor: Color
+    let indexFromBottom: Int
+    let indexFromTop: Int
+    let isOpen: Bool
+    let isDark: Bool
+    let reduceMotion: Bool
+    let onTap: () -> Void
+
+    @State private var moveProgress: CGFloat = 0
+    @State private var scaleXProgress: CGFloat = 0
+    @State private var scaleYProgress: CGFloat = 0
+    @State private var opacityProgress: Double = 0
+    @State private var animTask: Task<Void, Never>? = nil
+
+    private var currentScaleX: CGFloat {
+        max(0.4, 0.66 + (1.0 - 0.66) * scaleXProgress)
+    }
+
+    private var currentScaleY: CGFloat {
+        max(0.4, 0.68 + (1.0 - 0.68) * scaleYProgress)
+    }
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 11) {
+                Image(systemName: icon)
+                    .font(.system(size: 16.5, weight: .semibold))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(badgeColor)
+                    .frame(width: 20)
+                Text(title)
+                    .font(.system(size: 15.5, weight: .medium))
+                    .foregroundStyle(isDark ? Color.white : Color(red: 0.04, green: 0.06, blue: 0.09))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .padding(.leading, 18)
+            .padding(.trailing, 22)
+            .frame(minHeight: 50)
+            .contentShape(Capsule(style: .continuous))
+        }
+        .buttonStyle(LiquidAddPillButtonStyle())
+        .liquidCapsuleGlass(isInteractive: true)
+        .shadow(
+            color: Color.black.opacity(isDark ? 0.36 : 0.10),
+            radius: 14,
+            x: 0,
+            y: 6
+        )
+        .scaleEffect(x: currentScaleX, y: currentScaleY, anchor: .trailing)
+        .offset(
+            x: 32 * (1 - moveProgress),
+            y: 12 * (1 - moveProgress)
+        )
+        .opacity(min(1, max(0, opacityProgress)))
+        .onAppear {
+            if isOpen {
+                runOpenAnimation()
+            }
+        }
+        .onChange(of: isOpen) { _, open in
+            if open {
+                runOpenAnimation()
+            } else {
+                runCloseAnimation()
+            }
+        }
+        .onDisappear {
+            animTask?.cancel()
+            animTask = nil
+        }
+    }
+
+    private func runOpenAnimation() {
+        animTask?.cancel()
+        if opacityProgress < 0.01 {
+            moveProgress = 0
+            scaleXProgress = 0
+            scaleYProgress = 0
+        }
+        if reduceMotion {
+            moveProgress = 1
+            scaleXProgress = 1
+            scaleYProgress = 1
+            opacityProgress = 1
+            return
+        }
+        let openDelayNs = UInt64(max(0, indexFromBottom)) * 34_000_000
+        animTask = Task { @MainActor in
+            if openDelayNs > 0 {
+                try? await Task.sleep(nanoseconds: openDelayNs)
+                guard !Task.isCancelled, isOpen else { return }
+            }
+            // Coupled second-order springs matching Android's Option 3 elastic overshoot (stiffness 270/245/310)
+            withAnimation(.interpolatingSpring(mass: 1.0, stiffness: 270, damping: 18.4, initialVelocity: 0)) {
+                moveProgress = 1
+            }
+            withAnimation(.interpolatingSpring(mass: 1.0, stiffness: 245, damping: 16.3, initialVelocity: 0)) {
+                scaleXProgress = 1
+            }
+            withAnimation(.interpolatingSpring(mass: 1.0, stiffness: 310, damping: 21.1, initialVelocity: 0)) {
+                scaleYProgress = 1
+            }
+            withAnimation(.easeOut(duration: 0.17)) {
+                opacityProgress = 1
+            }
+        }
+    }
+
+    private func runCloseAnimation() {
+        animTask?.cancel()
+        if reduceMotion {
+            moveProgress = 0
+            scaleXProgress = 0
+            scaleYProgress = 0
+            opacityProgress = 0
+            return
+        }
+        let closeDelayNs = UInt64(max(0, indexFromTop)) * 16_000_000
+        animTask = Task { @MainActor in
+            if closeDelayNs > 0 {
+                try? await Task.sleep(nanoseconds: closeDelayNs)
+                guard !Task.isCancelled, !isOpen else { return }
+            }
+            // 0.125 lands seamlessly at ~0.72 scale and +28pt * 0.875 = +24.5pt right drift without interruption snap
+            withAnimation(.interpolatingSpring(mass: 1.0, stiffness: 680, damping: 43.8, initialVelocity: 0)) {
+                moveProgress = 0.125
+                scaleXProgress = 0.125
+                scaleYProgress = 0.125
+            }
+            withAnimation(.easeIn(duration: 0.14)) {
+                opacityProgress = 0
+            }
+        }
     }
 }
 
-private struct LiquidMenuRowButtonStyle: ButtonStyle {
-    let isHighlighted: Bool
-    let isDark: Bool
-
+private struct LiquidAddPillButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        let active = isHighlighted || configuration.isPressed
         configuration.label
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill((isDark ? Color.white : Color.black).opacity(active ? (isDark ? 0.15 : 0.08) : 0.0))
-            )
-            .scaleEffect(active ? 1.015 : 1.0)
-            .animation(.spring(response: 0.22, dampingFraction: 0.75), value: active)
+            .scaleEffect(configuration.isPressed ? 0.965 : 1.0)
+            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: configuration.isPressed)
     }
 }
 

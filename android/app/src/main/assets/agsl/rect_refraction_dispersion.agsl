@@ -7,63 +7,71 @@ uniform float refractionHeight;
 uniform float refractionAmount;
 uniform float depthEffect;
 uniform float chromaticAberration;
+uniform float fitToShape;
+uniform float backdropScale;
 
 float glassArcLift(float x) {
-    return 1.0 - sqrt(1.0 - x * x);
+    return 1.0 - sqrt(max(0.0, 1.0 - x * x));
+}
+
+float2 sampleBoundedCoord(float2 coord, bool outward) {
+    float2 lo = float2(0.5);
+    float2 hi = max(size - 2.0 * offset - float2(0.5), lo);
+    if (outward) {
+        return clamp(coord, lo, hi);
+    }
+    float2 span = max(hi - lo, float2(0.001));
+    float2 mirrored = lo + span - abs(span - abs(coord - lo));
+    return clamp(mirrored, lo, hi);
 }
 
 half4 main(float2 coord) {
     float2 halfSize = size * 0.5;
     float2 centeredCoord = (coord + offset) - halfSize;
-    float radius = glassCornerRadiusAt(coord, cornerRadii);
-    
+    float radius = glassCornerRadiusAt(centeredCoord, cornerRadii);
+
+    float halfMinor = max(min(halfSize.x, halfSize.y), 0.001);
+    float bevel;
+    float amount;
+    if (fitToShape > 0.5) {
+        bevel = min(refractionHeight, 0.5 * halfMinor);
+        amount = min(abs(refractionAmount), halfMinor);
+    } else {
+        float scale = min(1.0, halfMinor / max(refractionHeight, 0.001));
+        bevel = refractionHeight * scale;
+        amount = abs(refractionAmount) * scale;
+    }
+    float signedAmount = refractionAmount < 0.0 ? -amount : amount;
+
+    float2 scaleOffset = float2(0.0);
+    if (abs(backdropScale - 1.0) > 0.0001) {
+        float mag = clamp(backdropScale, 0.25, 1.0);
+        scaleOffset = centeredCoord * (1.0 / mag - 1.0);
+    }
+
+    bool outward = refractionAmount > 0.0;
     float sd = glassSdRoundRect(centeredCoord, halfSize, radius);
-    if (-sd >= refractionHeight) {
-        return content.eval(coord);
+    if (-sd >= bevel || bevel <= 0.001 || amount <= 0.001) {
+        return content.eval(sampleBoundedCoord(coord + scaleOffset, outward));
     }
     sd = min(sd, 0.0);
-    
-    float d = glassArcLift(1.0 - -sd / refractionHeight) * refractionAmount;
-    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
-    float2 grad = normalize(glassGradSdRoundRect(centeredCoord, halfSize, gradRadius) + depthEffect * normalize(centeredCoord));
-    
-    float2 refractedCoord = coord + d * grad;
-    float dispersionIntensity = chromaticAberration * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
-    float2 dispersedCoord = d * grad * dispersionIntensity;
-    
-    half4 color = half4(0.0);
-    
-    half4 red = content.eval(refractedCoord + dispersedCoord);
-    color.r += red.r / 3.5;
-    color.a += red.a / 7.0;
-    
-    half4 orange = content.eval(refractedCoord + dispersedCoord * (2.0 / 3.0));
-    color.r += orange.r / 3.5;
-    color.g += orange.g / 7.0;
-    color.a += orange.a / 7.0;
-    
-    half4 yellow = content.eval(refractedCoord + dispersedCoord * (1.0 / 3.0));
-    color.r += yellow.r / 3.5;
-    color.g += yellow.g / 3.5;
-    color.a += yellow.a / 7.0;
-    
-    half4 green = content.eval(refractedCoord);
-    color.g += green.g / 3.5;
-    color.a += green.a / 7.0;
-    
-    half4 cyan = content.eval(refractedCoord - dispersedCoord * (1.0 / 3.0));
-    color.g += cyan.g / 3.5;
-    color.b += cyan.b / 3.0;
-    color.a += cyan.a / 7.0;
-    
-    half4 blue = content.eval(refractedCoord - dispersedCoord * (2.0 / 3.0));
-    color.b += blue.b / 3.0;
-    color.a += blue.a / 7.0;
-    
-    half4 purple = content.eval(refractedCoord - dispersedCoord);
-    color.r += purple.r / 7.0;
-    color.b += purple.b / 3.0;
-    color.a += purple.a / 7.0;
-    
-    return color;
+
+    float d = glassArcLift(1.0 - (-sd / bevel)) * signedAmount;
+    float gradRadius = min(radius * 1.5, halfMinor);
+    float2 grad = normalize(
+        glassGradSdRoundRect(centeredCoord, halfSize, gradRadius) +
+        depthEffect * (centeredCoord / max(length(centeredCoord), 0.0001))
+    );
+
+    float bevelT = clamp(1.0 - (-sd / bevel), 0.0, 1.0);
+    float2 dispVec = d * grad;
+    float dispersionStrength = chromaticAberration * 0.5 * bevelT;
+    float2 redOffset = dispVec * (1.0 + dispersionStrength);
+    float2 blueOffset = dispVec * (1.0 - dispersionStrength);
+
+    half4 redSample = content.eval(sampleBoundedCoord(coord + scaleOffset + redOffset, outward));
+    half4 greenSample = content.eval(sampleBoundedCoord(coord + scaleOffset + dispVec, outward));
+    half4 blueSample = content.eval(sampleBoundedCoord(coord + scaleOffset + blueOffset, outward));
+
+    return half4(redSample.r, greenSample.g, blueSample.b, greenSample.a);
 }

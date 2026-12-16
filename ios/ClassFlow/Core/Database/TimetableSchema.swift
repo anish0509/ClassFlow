@@ -1,7 +1,7 @@
 import Foundation
 
 public enum TimetableSchema {
-    public static let currentVersion: Int = 2
+    public static let currentVersion: Int = 3
     
     public static func migrate(engine: SQLiteEngine) throws {
         let version = try engine.schemaVersion
@@ -17,6 +17,30 @@ public enum TimetableSchema {
                 try engine.setSchemaVersion(2)
             }
         }
+        if version < 3 {
+            try engine.transaction {
+                try applyV3(engine: engine)
+                try engine.setSchemaVersion(3)
+            }
+        }
+    }
+
+    private static func applyV3(engine: SQLiteEngine) throws {
+        try engine.execute("""
+        CREATE TABLE IF NOT EXISTS syllabus_topics (
+            id TEXT PRIMARY KEY NOT NULL,
+            courseId TEXT NOT NULL,
+            unitTitle TEXT NOT NULL DEFAULT 'Unit 1',
+            topicTitle TEXT NOT NULL,
+            isCompleted INTEGER NOT NULL DEFAULT 0,
+            linkedExamId TEXT,
+            estimatedMinutes INTEGER NOT NULL DEFAULT 45,
+            sortOrder INTEGER NOT NULL DEFAULT 0,
+            FOREIGN KEY(courseId) REFERENCES courses(id) ON UPDATE NO ACTION ON DELETE CASCADE
+        );
+        """)
+        try engine.execute("CREATE INDEX IF NOT EXISTS idx_syllabus_courseId ON syllabus_topics(courseId);")
+        try engine.execute("CREATE INDEX IF NOT EXISTS idx_syllabus_examId ON syllabus_topics(linkedExamId);")
     }
 
     private static func applyV2(engine: SQLiteEngine) throws {

@@ -1,16 +1,13 @@
 package com.anish18.classflow.features.navigation
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -30,9 +27,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import kotlinx.coroutines.launch
@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.TransformOrigin
 import kotlin.math.roundToInt
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -84,6 +85,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
 import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.layerBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberLayerBackdrop
@@ -104,6 +106,8 @@ import com.anish18.classflow.core.data.model.Task
 import com.anish18.classflow.core.data.repository.ExamRepository
 import com.anish18.classflow.core.data.repository.TimetableRepository
 import com.anish18.classflow.core.designsystem.components.AddSemesterLiquidDialog
+import com.anish18.classflow.core.designsystem.components.LiquidFloatingActionOrb
+import com.anish18.classflow.core.designsystem.components.MorphingActionOrbIcon
 import com.anish18.classflow.core.designsystem.components.MorphingAddActionMenu
 import com.anish18.classflow.core.designsystem.components.LiquidSearchMenu
 import com.anish18.classflow.core.data.model.Attendance
@@ -367,6 +371,7 @@ fun MainScreen(
     var showAddHolidayDialog by remember { mutableStateOf(false) }
     var showAddSemesterDialog by remember { mutableStateOf(false) }
     var showFlowAiSheet by remember { mutableStateOf(false) }
+    var activeCourseDetailId by remember { mutableStateOf<String?>(null) }
     var addActionAnchorBounds by remember { mutableStateOf<Rect?>(null) }
     var settingsSearchQuery by remember { mutableStateOf("") }
     var isSettingsSearchOpen by remember { mutableStateOf(false) }
@@ -375,7 +380,7 @@ fun MainScreen(
     // doesn't bleed through the dialog glass at the bottom of the screen.
     val isAnyDialogOpen = showAddClassDialog || showAddCourseDialog ||
             showAddExamDialog || showAddTaskDialog || showAddHolidayDialog ||
-            showAddSemesterDialog || showFlowAiSheet || ThemeState.isDialogOpen
+            showAddSemesterDialog || showFlowAiSheet || activeCourseDetailId != null || ThemeState.isDialogOpen
 
     LaunchedEffect(currentRoute) {
         ThemeState.resetDialogs()
@@ -441,9 +446,19 @@ fun MainScreen(
     val wallpaperLiquidGlassBackdrop = rememberLiquidGlassLayer()
     val screenLiquidGlassBackdrop = rememberLiquidGlassLayer()
     val combinedLiquidGlassBackdrop = rememberLiquidMergedSource(wallpaperLiquidGlassBackdrop, screenLiquidGlassBackdrop)
+    val scrimColorMutableState = remember { mutableStateOf(Color.Transparent) }
+    val addMenuScrimBackdrop = remember(scrimColorMutableState) { DimScrimLiquidBackdrop(scrimColorMutableState) }
+    val addMenuLiquidGlassBackdrop = rememberLiquidMergedSource(
+        wallpaperLiquidGlassBackdrop,
+        screenLiquidGlassBackdrop,
+        addMenuScrimBackdrop
+    )
     val ownerView = androidx.compose.ui.platform.LocalView.current
     val liquidMenuHostState = remember(ownerView) {
         com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidMenuHostState(ownerView)
+    }
+    val sheetPortalState = remember {
+        com.anish18.classflow.core.designsystem.components.LiquidSheetPortalState()
     }
 
     CompositionLocalProvider(
@@ -452,8 +467,9 @@ fun MainScreen(
         LocalTutorialController provides tutorialController,
         LocalUndoManager provides undoManager,
         LocalBackdrop provides rootBackdrop,
-        LocalLiquidGlassBackdrop provides combinedLiquidGlassBackdrop,
-        com.anish18.classflow.core.designsystem.glass.agsl.components.LocalLiquidMenuHost provides liquidMenuHostState
+        LocalLiquidGlassBackdrop provides wallpaperLiquidGlassBackdrop,
+        com.anish18.classflow.core.designsystem.glass.agsl.components.LocalLiquidMenuHost provides liquidMenuHostState,
+        com.anish18.classflow.core.designsystem.components.LocalLiquidSheetPortal provides sheetPortalState
     ) {
         Box(modifier = modifier.fillMaxSize()) {
             // Background mesh layer — captured as the wallpaper glass backdrop
@@ -481,9 +497,28 @@ fun MainScreen(
                     containerColor = Color.Transparent,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0)
                 ) { _ ->
-                    val showBottomBar = (currentRoute in tabRoutes) && !isAnyDialogOpen
+                    val showBottomBar = currentRoute in tabRoutes
+                    val rootRecess = ThemeState.recessProgressAbove(-1)
+                    val rootDensity = LocalDensity.current
+                    val rootStatusBarPx = with(rootDensity) { WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() }
+                    val rootScale = androidx.compose.ui.util.lerp(1f, 0.925f, rootRecess)
+                    val rootCorner = (28f * rootRecess).dp
+                    val rootTopShiftPx = (rootStatusBarPx + with(rootDensity) { 2.dp.toPx() }) * rootRecess
 
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                if (rootRecess > 0.002f) {
+                                    scaleX = rootScale
+                                    scaleY = rootScale
+                                    translationY = rootTopShiftPx
+                                    transformOrigin = TransformOrigin(0.5f, 0f)
+                                    shape = RoundedCornerShape(rootCorner)
+                                    clip = true
+                                }
+                            }
+                    ) {
                         // Main screen content container with haze for blur effects
                         val screenContentModifier = Modifier
                             .fillMaxSize()
@@ -564,21 +599,24 @@ fun MainScreen(
                                     HomeScreen(
                                         onOpenFlowAi = { showFlowAiSheet = true },
                                         onCourseClick = { courseId ->
-                                            navController.navigate("coursedetails/$courseId")
+                                            isAddMenuOpen = false
+                                            activeCourseDetailId = courseId
                                         }
                                     )
                                 }
                                 composable(Screen.WeekView.route) {
                                     WeekViewScreen(
                                         onCourseClick = { courseId ->
-                                            navController.navigate("coursedetails/$courseId")
+                                            isAddMenuOpen = false
+                                            activeCourseDetailId = courseId
                                         }
                                     )
                                 }
                                 composable(Screen.Classes.route) {
                                     MyClassesScreen(
                                         onCourseClick = { courseId ->
-                                            navController.navigate("coursedetails/$courseId")
+                                            isAddMenuOpen = false
+                                            activeCourseDetailId = courseId
                                         }
                                     )
                                 }
@@ -728,28 +766,96 @@ fun MainScreen(
                             LocalBackdrop provides rootBackdrop,
                             LocalLiquidGlassBackdrop provides combinedLiquidGlassBackdrop
                         ) {
-                            // Outside-tap dismiss barrier with smooth dimmed scrim ONLY when Quick Add menu is open (matches iOS)
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = isAddMenuOpen,
-                                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
-                                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
+                            val selectedIndex = lastSelectedTabIndex
+                            val isSettingsTab = currentRoute == Screen.Settings.route
+                            val isAddMenuShowing = showBottomBar && !isSettingsTab && isAddMenuOpen && !isAnyDialogOpen
+                            val addMenuScrimProgress by animateFloatAsState(
+                                targetValue = if (isAddMenuShowing) 1f else 0f,
+                                animationSpec = if (isAddMenuShowing) {
+                                    tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                                } else {
+                                    tween(durationMillis = 200, easing = FastOutLinearInEasing)
+                                },
+                                label = "quick_add_scrim_alpha"
+                            )
+                            val scrimColor = if (addMenuScrimProgress > 0.002f) {
+                                Color.Black.copy(
+                                    alpha = (if (ThemeState.isDark) 0.60f else 0.24f) * addMenuScrimProgress
+                                )
+                            } else {
+                                Color.Transparent
+                            }
+                            SideEffect { scrimColorMutableState.value = scrimColor }
+
+                            // iOS-style Liquid Glass bottom navigation bar (dimmed beneath Quick Add scrim when open)
+                            AnimatedVisibility(
+                                visible = showBottomBar,
+                                enter = fadeIn(animationSpec = tween(180)) + slideInVertically(
+                                    initialOffsetY = { it },
+                                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 380f)
+                                ),
+                                exit = fadeOut(animationSpec = tween(120)) + slideOutVertically(
+                                    targetOffsetY = { it },
+                                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 380f)
+                                ),
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .zIndex(106f)
+                                    .align(Alignment.BottomCenter)
+                                    .zIndex(110f)
+                                    .fillMaxWidth()
                             ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .navigationBarsPadding()
+                                        .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    AppBottomBar(
+                                        selectedIndex = selectedIndex,
+                                        onItemSelected = { index ->
+                                            isAddMenuOpen = false
+                                            isSettingsSearchOpen = false
+                                            settingsSearchQuery = ""
+                                            val screen = navigationItems[index]
+                                            navController.navigate(screen.route) {
+                                                popUpTo(navController.graph.findStartDestination().id) {
+                                                    saveState = true
+                                                }
+                                                launchSingleTop = true
+                                                restoreState = true
+                                            }
+                                        },
+                                        backdrop = rootBackdrop,
+                                        liquidBackdrop = combinedLiquidGlassBackdrop,
+                                        modifier = Modifier.weight(1f)
+                                    )
+
+                                    // Slot reserved for the persistent Liquid Glass Add/Search Action Orb
+                                    Spacer(modifier = Modifier.size(62.dp))
+                                }
+                            }
+
+                            // Full-screen dimming & outside-tap dismiss scrim over screen + bottom bar
+                            if (addMenuScrimProgress > 0.002f) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .background(Color.Black.copy(alpha = 0.04f))
-                                        .pointerInput(Unit) {
-                                            detectTapGestures(onTap = {
-                                                isAddMenuOpen = false
-                                            })
-                                        }
+                                        .zIndex(115f)
+                                        .background(scrimColor)
+                                        .then(
+                                            if (isAddMenuShowing) {
+                                                Modifier.pointerInput(Unit) {
+                                                    detectTapGestures(onTap = { isAddMenuOpen = false })
+                                                }
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                 )
                             }
 
-                            // iOS-style Liquid Glass bottom navigation bar + Morphing Add Action Menu
+                            // Persistent Liquid Glass Add/Search Action Orb & Google-Calendar-style stacked glass pill menu
                             AnimatedVisibility(
                                 visible = showBottomBar,
                                 enter = fadeIn(animationSpec = tween(180)) + slideInVertically(
@@ -765,134 +871,144 @@ fun MainScreen(
                                     .zIndex(120f)
                                     .fillMaxWidth()
                             ) {
-                                val selectedIndex = lastSelectedTabIndex
-                                val isSettingsTab = currentRoute == Screen.Settings.route
-
-                                Box(modifier = Modifier.fillMaxWidth()) {
-                                    Row(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .fillMaxWidth()
-                                            .navigationBarsPadding()
-                                            .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        AppBottomBar(
-                                            selectedIndex = selectedIndex,
-                                            onItemSelected = { index ->
-                                                isAddMenuOpen = false
-                                                isSettingsSearchOpen = false
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .navigationBarsPadding(),
+                                    contentAlignment = Alignment.BottomEnd
+                                ) {
+                                    LiquidSearchMenu(
+                                        isOpen = isSettingsTab && isSettingsSearchOpen,
+                                        onToggleOpen = {
+                                            isSettingsSearchOpen = !isSettingsSearchOpen
+                                            if (!isSettingsSearchOpen) {
                                                 settingsSearchQuery = ""
-                                                val screen = navigationItems[index]
-                                                navController.navigate(screen.route) {
-                                                    popUpTo(navController.graph.findStartDestination().id) {
-                                                        saveState = true
-                                                    }
-                                                    launchSingleTop = true
-                                                    restoreState = true
-                                                }
-                                            },
-                                            backdrop = rootBackdrop,
-                                            liquidBackdrop = combinedLiquidGlassBackdrop,
-                                            modifier = Modifier.weight(1f)
-                                        )
-
-                                        // Slot reserved for the Morphing Add/Search Action Button
-                                        Spacer(modifier = Modifier.size(60.dp))
-                                    }
-
-                                    AnimatedContent(
-                                        targetState = isSettingsTab,
-                                        transitionSpec = {
-                                            (scaleIn(
-                                                initialScale = 0.78f,
-                                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f)
-                                            ) + fadeIn(animationSpec = tween(160))).togetherWith(
-                                                scaleOut(
-                                                    targetScale = 0.78f,
-                                                    animationSpec = tween(120)
-                                                ) + fadeOut(animationSpec = tween(110))
-                                            )
-                                        },
-                                        label = "BottomActionOrbMorph",
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .align(Alignment.BottomCenter)
-                                            .zIndex(108f)
-                                            .navigationBarsPadding()
-                                    ) { onSettings ->
-                                        Box(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            contentAlignment = Alignment.BottomEnd
-                                        ) {
-                                            if (onSettings) {
-                                                // Liquid Glass Search Floating Action Button & Emergent Liquid Search Typebox
-                                                LiquidSearchMenu(
-                                                    isOpen = isSettingsSearchOpen,
-                                                    onToggleOpen = {
-                                                        isSettingsSearchOpen = !isSettingsSearchOpen
-                                                        if (!isSettingsSearchOpen) {
-                                                            settingsSearchQuery = ""
-                                                        }
-                                                    },
-                                                    onDismiss = {
-                                                        isSettingsSearchOpen = false
-                                                        settingsSearchQuery = ""
-                                                    },
-                                                    query = settingsSearchQuery,
-                                                    onQueryChange = { settingsSearchQuery = it },
-                                                    backdrop = rootBackdrop,
-                                                    liquidBackdrop = combinedLiquidGlassBackdrop,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
-                                            } else {
-                                                // Custom Morphing Liquid Glass Action Menu & Button (Other Tabs):
-                                                MorphingAddActionMenu(
-                                                    isOpen = isAddMenuOpen && !isAnyDialogOpen,
-                                                    onToggleOpen = {
-                                                        if (!isAnyDialogOpen) {
-                                                            isAddMenuOpen = !isAddMenuOpen
-                                                        }
-                                                    },
-                                                    onDismiss = { isAddMenuOpen = false },
-                                                    onAddClass = {
-                                                        isAddMenuOpen = false
-                                                        showAddClassDialog = true
-                                                    },
-                                                    onAddCourse = {
-                                                        isAddMenuOpen = false
-                                                        showAddCourseDialog = true
-                                                    },
-                                                    onAddExam = {
-                                                        isAddMenuOpen = false
-                                                        showAddExamDialog = true
-                                                    },
-                                                    onAddTask = {
-                                                        isAddMenuOpen = false
-                                                        showAddTaskDialog = true
-                                                    },
-                                                    onAddHoliday = {
-                                                        isAddMenuOpen = false
-                                                        showAddHolidayDialog = true
-                                                    },
-                                                    onAddSemester = {
-                                                        isAddMenuOpen = false
-                                                        showAddSemesterDialog = true
-                                                    },
-                                                    onButtonPositioned = { bounds ->
-                                                        addActionAnchorBounds = bounds
-                                                    },
-                                                    backdrop = rootBackdrop,
-                                                    liquidBackdrop = combinedLiquidGlassBackdrop,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
                                             }
-                                        }
+                                        },
+                                        onDismiss = {
+                                            isSettingsSearchOpen = false
+                                            settingsSearchQuery = ""
+                                        },
+                                        query = settingsSearchQuery,
+                                        onQueryChange = { settingsSearchQuery = it },
+                                        backdrop = rootBackdrop,
+                                        liquidBackdrop = combinedLiquidGlassBackdrop,
+                                        buttonSize = 62.dp,
+                                        showButton = false,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    MorphingAddActionMenu(
+                                        isOpen = !isSettingsTab && isAddMenuOpen && !isAnyDialogOpen,
+                                        onToggleOpen = {
+                                            if (!isAnyDialogOpen) {
+                                                isAddMenuOpen = !isAddMenuOpen
+                                            }
+                                        },
+                                        onDismiss = { isAddMenuOpen = false },
+                                        onAddClass = {
+                                            isAddMenuOpen = false
+                                            showAddClassDialog = true
+                                        },
+                                        onAddCourse = {
+                                            isAddMenuOpen = false
+                                            showAddCourseDialog = true
+                                        },
+                                        onAddExam = {
+                                            isAddMenuOpen = false
+                                            showAddExamDialog = true
+                                        },
+                                        onAddTask = {
+                                            isAddMenuOpen = false
+                                            showAddTaskDialog = true
+                                        },
+                                        onAddHoliday = {
+                                            isAddMenuOpen = false
+                                            showAddHolidayDialog = true
+                                        },
+                                        onAddSemester = {
+                                            isAddMenuOpen = false
+                                            showAddSemesterDialog = true
+                                        },
+                                        buttonSize = 62.dp,
+                                        showButton = false,
+                                        anchorBounds = addActionAnchorBounds,
+                                        backdrop = rootBackdrop,
+                                        liquidBackdrop = addMenuLiquidGlassBackdrop,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    LiquidFloatingActionOrb(
+                                        onClick = {
+                                            if (isSettingsTab) {
+                                                isSettingsSearchOpen = !isSettingsSearchOpen
+                                                if (!isSettingsSearchOpen) {
+                                                    settingsSearchQuery = ""
+                                                }
+                                            } else if (!isAnyDialogOpen) {
+                                                isAddMenuOpen = !isAddMenuOpen
+                                            }
+                                        },
+                                        contentDescription = when {
+                                            isSettingsTab && isSettingsSearchOpen -> "Close Search"
+                                            isSettingsTab -> "Open Search"
+                                            isAddMenuOpen -> "Close menu"
+                                            else -> "Add item"
+                                        },
+                                        buttonSize = 62.dp,
+                                        backdrop = rootBackdrop,
+                                        liquidBackdrop = addMenuLiquidGlassBackdrop,
+                                        onButtonPositioned = { bounds ->
+                                            addActionAnchorBounds = bounds
+                                        },
+                                        pulseKey = isSettingsTab to (if (isSettingsTab) isSettingsSearchOpen else isAddMenuOpen),
+                                        modifier = Modifier.padding(end = 16.dp, bottom = 14.dp)
+                                    ) {
+                                        MorphingActionOrbIcon(
+                                            isSearchMode = isSettingsTab,
+                                            isCloseMode = if (isSettingsTab) isSettingsSearchOpen else isAddMenuOpen,
+                                            tint = if (ThemeState.isDark) Color(0xFFFFFFFF) else Color(0xFF000000)
+                                        )
                                     }
                                 }
                             }
                         }
+                    }
+
+                    // ── Course Details Sheet (1:1 iOS PageSheet with stacked sub-sheets) ──
+                    CompositionLocalProvider(
+                        LocalBackdrop provides rootBackdrop,
+                        LocalLiquidGlassBackdrop provides combinedLiquidGlassBackdrop
+                    ) {
+                        var lastCourseDetailId by remember { mutableStateOf<String?>(null) }
+                        val currentCourseId = activeCourseDetailId
+                        if (currentCourseId != null) {
+                            lastCourseDetailId = currentCourseId
+                        }
+                        LiquidDialog(
+                            visible = activeCourseDetailId != null,
+                            onDismissRequest = { activeCourseDetailId = null },
+                            backdrop = rootBackdrop,
+                            liquidBackdrop = combinedLiquidGlassBackdrop,
+                            containerColor = DarkBackground,
+                            solidContainer = true,
+                            cornerRadius = 32.dp,
+                            dialogHeight = 9999.dp,
+                            topGap = 10.dp,
+                            avoidNavBar = false,
+                            showDragHandle = true
+                        ) {
+                            val targetId = currentCourseId ?: lastCourseDetailId
+                            val dismissCourseSheet = com.anish18.classflow.core.designsystem.components.LocalLiquidDialogDismiss.current
+                            if (targetId != null) {
+                                CourseDetailsScreen(
+                                    courseIdOverride = targetId,
+                                    isModalSheet = true,
+                                    onBack = dismissCourseSheet
+                                )
+                            }
+                        }
+                    }
 
                     // ── Flow AI Chat Sheet ──────────────────────────────────────────────────
                     CompositionLocalProvider(
@@ -903,12 +1019,17 @@ fun MainScreen(
                             visible = showFlowAiSheet,
                             onDismissRequest = { showFlowAiSheet = false },
                             backdrop = rootBackdrop,
-                            cornerRadius = 28.dp,
+                            liquidBackdrop = combinedLiquidGlassBackdrop,
+                            containerColor = DarkBackground,
+                            solidContainer = true,
+                            cornerRadius = 32.dp,
                             dialogHeight = 9999.dp,
-                            topGap = 6.dp,
-                            avoidNavBar = true
+                            topGap = 10.dp,
+                            avoidNavBar = false,
+                            showDragHandle = true
                         ) {
-                            FlowAiScreen(onClose = { showFlowAiSheet = false })
+                            val dismissFlowAiSheet = com.anish18.classflow.core.designsystem.components.LocalLiquidDialogDismiss.current
+                            FlowAiScreen(onClose = dismissFlowAiSheet)
                         }
                     }
 
@@ -967,20 +1088,18 @@ fun MainScreen(
                             )
                         }
 
-                        if (showAddTaskDialog) {
-                            AddTaskLiquidDialog(
-                                visible = true,
-                                courses = courses,
-                                anchorBounds = addActionAnchorBounds,
-                                onDismissRequest = { showAddTaskDialog = false },
-                                onAddTask = { title, desc, courseId, dueDate, dueTime ->
-                                    mainViewModel.addTask(title, desc, courseId, dueDate, dueTime)
-                                },
-                                onSubmitTaskWithPriority = { title, desc, courseId, dueDate, dueTime, priority ->
-                                    mainViewModel.addTask(title, desc, courseId, dueDate, dueTime, priority)
-                                }
-                            )
-                        }
+                        AddTaskLiquidDialog(
+                            visible = showAddTaskDialog,
+                            courses = courses,
+                            anchorBounds = addActionAnchorBounds,
+                            onDismissRequest = { showAddTaskDialog = false },
+                            onAddTask = { title, desc, courseId, dueDate, dueTime ->
+                                mainViewModel.addTask(title, desc, courseId, dueDate, dueTime)
+                            },
+                            onSubmitTaskWithPriority = { title, desc, courseId, dueDate, dueTime, priority ->
+                                mainViewModel.addTask(title, desc, courseId, dueDate, dueTime, priority)
+                            }
+                        )
 
                         if (showAddHolidayDialog) {
                             AddHolidayLiquidDialog(
@@ -1026,9 +1145,38 @@ fun MainScreen(
                             )
                         }
                     }
+
+                    // Nested stacked modal sheets (e.g., Add Task / Edit Course over Course Details)
+                    com.anish18.classflow.core.designsystem.components.LiquidSheetPortalHost(
+                        state = sheetPortalState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .zIndex(1050f)
+                    )
                 }
             }
         }
-    }
 }
+}
+
+@Stable
+private class DimScrimLiquidBackdrop(
+    private val colorState: State<Color>
+) : LiquidGlassBackdrop {
+    override val isCoordinatesDependent: Boolean = false
+
+    override fun readSamplingState() {
+        colorState.value
+    }
+
+    override fun DrawScope.drawLiquidGlass(
+        density: Density,
+        coordinates: LayoutCoordinates?,
+        layerBlock: (GraphicsLayerScope.() -> Unit)?
+    ) {
+        val c = colorState.value
+        if (c.alpha > 0.001f) {
+            drawRect(color = c)
+        }
+    }
 }

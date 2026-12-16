@@ -6,26 +6,58 @@ uniform float4 cornerRadii;
 uniform float refractionHeight;
 uniform float refractionAmount;
 uniform float depthEffect;
+uniform float fitToShape;
+uniform float backdropScale;
 
 float glassArcLift(float x) {
-    return 1.0 - sqrt(1.0 - x * x);
+    return 1.0 - sqrt(max(0.0, 1.0 - x * x));
+}
+
+float2 mirrorSampleCoord(float2 coord) {
+    float2 lo = float2(0.5);
+    float2 hi = max(size - 2.0 * offset - float2(0.5), lo);
+    float2 span = max(hi - lo, float2(0.001));
+    float2 mirrored = lo + span - abs(span - abs(coord - lo));
+    return clamp(mirrored, lo, hi);
 }
 
 half4 main(float2 coord) {
     float2 halfSize = size * 0.5;
     float2 centeredCoord = (coord + offset) - halfSize;
-    float radius = glassCornerRadiusAt(coord, cornerRadii);
-    
+    float radius = glassCornerRadiusAt(centeredCoord, cornerRadii);
+
+    float halfMinor = max(min(halfSize.x, halfSize.y), 0.001);
+    float bevel;
+    float amount;
+    if (fitToShape > 0.5) {
+        bevel = min(refractionHeight, 0.5 * halfMinor);
+        amount = min(abs(refractionAmount), halfMinor);
+    } else {
+        float scale = min(1.0, halfMinor / max(refractionHeight, 0.001));
+        bevel = refractionHeight * scale;
+        amount = abs(refractionAmount) * scale;
+    }
+    float signedAmount = refractionAmount < 0.0 ? -amount : amount;
+
+    float2 scaleOffset = float2(0.0);
+    if (abs(backdropScale - 1.0) > 0.0001) {
+        float mag = clamp(backdropScale, 0.25, 1.0);
+        scaleOffset = centeredCoord * (1.0 / mag - 1.0);
+    }
+
     float sd = glassSdRoundRect(centeredCoord, halfSize, radius);
-    if (-sd >= refractionHeight) {
-        return content.eval(coord);
+    if (-sd >= bevel || bevel <= 0.001 || amount <= 0.001) {
+        return content.eval(mirrorSampleCoord(coord + scaleOffset));
     }
     sd = min(sd, 0.0);
-    
-    float d = glassArcLift(1.0 - -sd / refractionHeight) * refractionAmount;
-    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
-    float2 grad = normalize(glassGradSdRoundRect(centeredCoord, halfSize, gradRadius) + depthEffect * normalize(centeredCoord));
-    
-    float2 refractedCoord = coord + d * grad;
+
+    float d = glassArcLift(1.0 - (-sd / bevel)) * signedAmount;
+    float gradRadius = min(radius * 1.5, halfMinor);
+    float2 grad = normalize(
+        glassGradSdRoundRect(centeredCoord, halfSize, gradRadius) +
+        depthEffect * (centeredCoord / max(length(centeredCoord), 0.0001))
+    );
+
+    float2 refractedCoord = mirrorSampleCoord(coord + scaleOffset + d * grad);
     return content.eval(refractedCoord);
 }

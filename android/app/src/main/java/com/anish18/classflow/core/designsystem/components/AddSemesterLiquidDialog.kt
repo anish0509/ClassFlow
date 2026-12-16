@@ -63,8 +63,13 @@ fun AddSemesterLiquidDialog(
         visible = true,
         onDismissRequest = onDismissRequest,
         title = null,
-        dialogHeight = null,
-        avoidNavBar = true
+        dialogHeight = 9999.dp,
+        topGap = 10.dp,
+        cornerRadius = 32.dp,
+        avoidNavBar = true,
+        showDragHandle = true,
+        containerColor = liquidIosSheetBackground(),
+        solidContainer = true
     ) {
         val dismissDialog = LocalLiquidDialogDismiss.current
 
@@ -82,10 +87,11 @@ fun AddSemesterLiquidDialog(
             }
         }
 
+        val groupedCardColor = liquidIosGroupedCardColor()
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .wrapContentHeight()
                 .navigationBarsPadding()
         ) {
             LiquidSheetTopBar(
@@ -98,12 +104,15 @@ fun AddSemesterLiquidDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .weight(1f)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                LiquidFormSection(header = "Semester Details") {
+                LiquidFormSection(
+                    header = "Semester Details",
+                    containerColor = groupedCardColor
+                ) {
                     LiquidFormTextRow(
                         value = name,
                         onValueChange = { name = it },
@@ -117,7 +126,10 @@ fun AddSemesterLiquidDialog(
                     )
                 }
 
-                LiquidFormSection(header = "Duration") {
+                LiquidFormSection(
+                    header = "Duration",
+                    containerColor = groupedCardColor
+                ) {
                     LiquidFormScheduleValueRow(
                         title = "Start Date",
                         formattedValue = startLocalDate.format(dateFormatter),

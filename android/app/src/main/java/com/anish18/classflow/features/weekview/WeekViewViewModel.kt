@@ -124,6 +124,77 @@ class WeekViewViewModel @Inject constructor(
         }
     }
 
+    fun removeAttendance(classId: String, date: String) {
+        viewModelScope.launch {
+            val existing = repository.getAttendanceForClassAndDate(classId, date)
+            if (existing != null) {
+                repository.deleteAttendance(existing)
+                undoManager.triggerUndo("Attendance reset") {
+                    repository.insertAttendance(existing)
+                }
+            }
+        }
+    }
+
+    fun shiftClassSession(
+        classSession: ClassSession,
+        originalDate: LocalDate,
+        newDate: LocalDate,
+        startTime: String,
+        endTime: String,
+        room: String
+    ) {
+        viewModelScope.launch {
+            val allAttendance = repository.getAttendanceForCourse(classSession.courseId)
+            val parentRecord = allAttendance.find {
+                it.classId == classSession.id && it.shiftedToDate == originalDate.toString() && it.status == "shifted"
+            }
+            if (parentRecord != null) {
+                if (newDate.toString() == parentRecord.date) {
+                    repository.deleteAttendance(parentRecord)
+                } else {
+                    repository.insertAttendance(
+                        parentRecord.copy(
+                            shiftedToDate = newDate.toString(),
+                            shiftedStartTime = startTime,
+                            shiftedEndTime = endTime,
+                            shiftedRoom = room,
+                            markedAt = System.currentTimeMillis().toString()
+                        )
+                    )
+                }
+                val originalDateRecord = allAttendance.find {
+                    it.classId == classSession.id && it.date == originalDate.toString() && it.status != "shifted"
+                }
+                if (originalDateRecord != null) {
+                    repository.deleteAttendance(originalDateRecord)
+                }
+            } else {
+                val existing = repository.getAttendanceForClassAndDate(classSession.id, originalDate.toString())
+                val record = existing?.copy(
+                    status = "shifted",
+                    shiftedToDate = newDate.toString(),
+                    shiftedStartTime = startTime,
+                    shiftedEndTime = endTime,
+                    shiftedRoom = room,
+                    markedAt = System.currentTimeMillis().toString()
+                ) ?: Attendance(
+                    id = UUID.randomUUID().toString(),
+                    classId = classSession.id,
+                    courseId = classSession.courseId,
+                    date = originalDate.toString(),
+                    status = "shifted",
+                    shiftedToDate = newDate.toString(),
+                    shiftedStartTime = startTime,
+                    shiftedEndTime = endTime,
+                    shiftedRoom = room,
+                    markedAt = System.currentTimeMillis().toString()
+                )
+                repository.insertAttendance(record)
+            }
+        }
+    }
+
     fun restoreShiftClassSession(classSession: ClassSession, targetDate: LocalDate) {
         viewModelScope.launch {
             val dateStr = targetDate.toString()

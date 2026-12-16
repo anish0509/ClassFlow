@@ -34,6 +34,7 @@ class TimetableRepository @Inject constructor(
     private val taskDao: TaskDao,
     private val holidayDao: HolidayDao,
     private val examDao: ExamDao,
+    private val syllabusTopicDao: SyllabusTopicDao,
     private val appSettings: AppSettings,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
@@ -44,7 +45,7 @@ class TimetableRepository @Inject constructor(
     init {
         database.invalidationTracker.addObserver(
             object : androidx.room.InvalidationTracker.Observer(
-                arrayOf("semesters", "courses", "classes", "tasks", "attendance", "holidays", "exams")
+                arrayOf("semesters", "courses", "classes", "tasks", "attendance", "holidays", "exams", "syllabus_topics")
             ) {
                 override fun onInvalidated(tables: Set<String>) {
                     updateWidgets()
@@ -345,10 +346,12 @@ class TimetableRepository @Inject constructor(
         attendance: List<Attendance>,
         tasks: List<Task>,
         holidays: List<Holiday> = emptyList(),
-        exams: List<Exam> = emptyList()
+        exams: List<Exam> = emptyList(),
+        syllabusTopics: List<SyllabusTopic> = emptyList()
     ) = withContext(ioDispatcher) {
         database.withTransaction {
             val db = database.openHelper.writableDatabase
+            db.execSQL("DELETE FROM syllabus_topics")
             db.execSQL("DELETE FROM exams")
             db.execSQL("DELETE FROM course_attachments")
             db.execSQL("DELETE FROM holidays")
@@ -358,6 +361,7 @@ class TimetableRepository @Inject constructor(
             db.execSQL("DELETE FROM courses")
             db.execSQL("DELETE FROM semesters")
 
+            val validCourseIds = courses.map { it.id }.toHashSet()
             semesters.forEach { semesterDao.insertSemester(it) }
             courses.forEach { courseDao.insertCourse(it) }
             classes.forEach { classSessionDao.insertClass(it) }
@@ -365,6 +369,9 @@ class TimetableRepository @Inject constructor(
             tasks.forEach { taskDao.insertTask(it) }
             holidays.forEach { holidayDao.insertHoliday(it) }
             exams.forEach { examDao.insertExam(it) }
+            syllabusTopics
+                .filter { validCourseIds.contains(it.courseId) }
+                .forEach { syllabusTopicDao.insertTopic(it) }
         }
     }
 
@@ -462,5 +469,35 @@ class TimetableRepository @Inject constructor(
 
     suspend fun removeHolidayByDate(date: String) = withContext(ioDispatcher) {
         holidayDao.deleteHolidaysByDate(date)
+    }
+
+    // Syllabus Topics
+    val allSyllabusTopicsFlow: Flow<List<SyllabusTopic>> = syllabusTopicDao.getAllSyllabusTopicsFlow()
+
+    fun getSyllabusTopicsForCourseFlow(courseId: String): Flow<List<SyllabusTopic>> =
+        syllabusTopicDao.getTopicsForCourseFlow(courseId)
+
+    suspend fun getAllSyllabusTopics(): List<SyllabusTopic> = withContext(ioDispatcher) {
+        syllabusTopicDao.getAllSyllabusTopics()
+    }
+
+    suspend fun getSyllabusTopicsForCourse(courseId: String): List<SyllabusTopic> = withContext(ioDispatcher) {
+        syllabusTopicDao.getTopicsForCourse(courseId)
+    }
+
+    suspend fun insertSyllabusTopic(topic: SyllabusTopic) = withContext(ioDispatcher) {
+        syllabusTopicDao.insertTopic(topic)
+    }
+
+    suspend fun insertSyllabusTopics(topics: List<SyllabusTopic>) = withContext(ioDispatcher) {
+        syllabusTopicDao.insertTopics(topics)
+    }
+
+    suspend fun updateSyllabusTopic(topic: SyllabusTopic) = withContext(ioDispatcher) {
+        syllabusTopicDao.updateTopic(topic)
+    }
+
+    suspend fun deleteSyllabusTopic(topic: SyllabusTopic) = withContext(ioDispatcher) {
+        syllabusTopicDao.deleteTopic(topic)
     }
 }

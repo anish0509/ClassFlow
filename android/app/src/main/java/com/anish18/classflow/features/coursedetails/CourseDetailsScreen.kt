@@ -7,10 +7,14 @@ import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,32 +27,32 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,9 +60,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,22 +82,27 @@ import com.anish18.classflow.core.data.model.CourseAttachment
 import com.anish18.classflow.core.data.model.Exam
 import com.anish18.classflow.core.data.model.Task
 import com.anish18.classflow.core.data.model.isActiveOnDate
-import com.anish18.classflow.core.designsystem.components.GlassTextButton
-import com.anish18.classflow.core.designsystem.components.LiquidCard
+import com.anish18.classflow.core.designsystem.components.CupertinoTopAppBar
 import com.anish18.classflow.core.designsystem.components.LiquidDeleteConfirmationDialog
-import com.anish18.classflow.core.designsystem.components.LiquidHeader
-import com.anish18.classflow.core.designsystem.components.LiquidIconButton
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
+import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.components.liquidGlassButtonInput
+import com.anish18.classflow.core.designsystem.components.rememberLiquidGlassButtonMotion
+import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.glass.agsl.drawLiquidGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.applyIos27FloatingChromeGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackSpecular
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackSurfaceColor
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FloatingChromeDepthShadow
+import com.anish18.classflow.core.designsystem.glass.agsl.shapes.LiquidCapsule
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.layerBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberLayerBackdrop
-import com.anish18.classflow.core.designsystem.theme.CardBackground
-import com.anish18.classflow.core.designsystem.theme.FrostedGlassBorder
+import com.anish18.classflow.core.designsystem.theme.DarkBackground
 import com.anish18.classflow.core.designsystem.theme.InterFontFamily
 import com.anish18.classflow.core.designsystem.theme.NeonGreen
-import com.anish18.classflow.core.designsystem.theme.NeonOrange
-import com.anish18.classflow.core.designsystem.theme.NeonRed
-import com.anish18.classflow.core.designsystem.theme.TextMuted
 import com.anish18.classflow.core.designsystem.theme.TextPrimary
 import com.anish18.classflow.core.designsystem.theme.TextSecondary
 import com.anish18.classflow.core.designsystem.theme.ThemeState
@@ -96,13 +111,12 @@ import com.anish18.classflow.features.classes.AddClassLiquidDialog
 import com.anish18.classflow.features.classes.AddCourseLiquidDialog
 import com.anish18.classflow.features.tasks.AddExamLiquidDialog
 import com.anish18.classflow.features.tasks.AddTaskLiquidDialog
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.haze
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private fun openAttachmentFile(context: Context, file: File, fileType: String) {
     try {
@@ -143,36 +157,127 @@ private fun CourseHeroChip(
     tint: Color,
     onClick: () -> Unit
 ) {
-    val isDark = ThemeState.isDark
-    Surface(
+    Row(
         modifier = Modifier
             .clip(CircleShape)
-            .clickable(onClick = onClick),
-        shape = CircleShape,
-        color = tint.copy(alpha = if (isDark) 0.16f else 0.10f),
-        border = BorderStroke(0.75.dp, tint.copy(alpha = 0.30f))
+            .background(tint.copy(alpha = 0.15f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(13.dp)
+        )
+        Text(
+            text = label,
+            color = tint,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = InterFontFamily,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun CourseSectionHeader(
+    title: String,
+    actionLabel: String,
+    actionColor: Color,
+    onActionClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
+        label = "course_section_action_scale"
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            color = TextPrimary,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = InterFontFamily
+        )
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    onClick = onActionClick
+                )
+                .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Icon(
-                imageVector = icon,
+                imageVector = Icons.Default.AddCircle,
                 contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(14.dp)
+                tint = actionColor,
+                modifier = Modifier.size(16.dp)
             )
             Text(
-                text = label,
-                color = tint,
-                fontSize = 12.sp,
+                text = actionLabel,
+                color = actionColor,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                fontFamily = InterFontFamily,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                fontFamily = InterFontFamily
             )
         }
+    }
+}
+
+@Composable
+private fun CourseRowDeleteIcon(
+    contentDescription: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Delete,
+            contentDescription = contentDescription,
+            tint = tint.copy(alpha = 0.80f),
+            modifier = Modifier.size(15.dp)
+        )
+    }
+}
+
+private fun isTaskOverdue(dueDate: String?, dueTime: String?, isDone: Boolean): Boolean {
+    if (isDone || dueDate.isNullOrBlank()) return false
+    return try {
+        val parsedDate = LocalDate.parse(dueDate)
+        val today = LocalDate.now()
+        when {
+            parsedDate.isBefore(today) -> true
+            parsedDate.isAfter(today) -> false
+            !dueTime.isNullOrBlank() -> LocalTime.now().isAfter(LocalTime.parse(dueTime))
+            else -> false
+        }
+    } catch (_: Exception) {
+        false
     }
 }
 
@@ -186,14 +291,22 @@ private fun CourseHeroChip(
 fun CourseDetailsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    courseIdOverride: String? = null,
+    isModalSheet: Boolean = false,
     viewModel: CourseDetailsViewModel = hiltViewModel()
 ) {
+    LaunchedEffect(courseIdOverride) {
+        if (!courseIdOverride.isNullOrBlank()) {
+            viewModel.setCourseId(courseIdOverride)
+        }
+    }
     val course by viewModel.course.collectAsState()
     val classes by viewModel.classes.collectAsState()
     val allClasses by viewModel.allClasses.collectAsState()
     val attendance by viewModel.attendance.collectAsState()
     val courseSemester by viewModel.courseSemester.collectAsState()
     val courseExams by viewModel.courseExams.collectAsState()
+    val syllabusTopics by viewModel.syllabusTopics.collectAsState()
     val tasks by viewModel.tasks.collectAsState()
     val attachments by viewModel.attachments.collectAsState()
     val holidays by viewModel.holidays.collectAsState()
@@ -213,6 +326,7 @@ fun CourseDetailsScreen(
     var taskToEdit by remember { mutableStateOf<Task?>(null) }
     var showExamDialog by remember { mutableStateOf(false) }
     var examToEdit by remember { mutableStateOf<Exam?>(null) }
+    var showAddSyllabusDialog by remember { mutableStateOf(false) }
 
     var showDeleteCourseConfirmation by remember { mutableStateOf(false) }
     var pendingDeleteSession by remember { mutableStateOf<ClassSession?>(null) }
@@ -295,7 +409,7 @@ fun CourseDetailsScreen(
 
     val totalClasses = presentCount + absentCount + unmarkedCount
     val attendancePct = if (totalClasses > 0) {
-        ((presentCount.toFloat() / totalClasses.toFloat()) * 100f).toInt()
+        ((presentCount.toFloat() / totalClasses.toFloat()) * 100f).roundToInt().coerceIn(0, 100)
     } else 0
 
     val sortedSessions = remember(classes) {
@@ -318,212 +432,226 @@ fun CourseDetailsScreen(
         courseExams.sortedWith(compareBy<Exam> { it.isCompleted }.thenBy { it.examDate }.thenBy { it.examTime })
     }
 
-    val localHazeState = remember { HazeState() }
+    val listState = rememberLazyListState()
+    val scrollEdgeProgress = com.anish18.classflow.core.designsystem.components.rememberScrollEdgeProgress(listState)
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val screenBackdrop = LocalBackdrop.current
     val contentBackdrop = rememberLayerBackdrop()
     val combinedBackdrop = rememberCombinedBackdrop(screenBackdrop, contentBackdrop)
+    val liquidContentBackdrop = remember(screenBackdrop) { screenBackdrop.toLiquidGlassBackdrop() }
+    val liquidDetailsBackdrop = remember(combinedBackdrop) { combinedBackdrop.toLiquidGlassBackdrop() }
 
-    val cardItemBg = if (isDark) Color.White.copy(alpha = 0.055f) else Color.Black.copy(alpha = 0.03f)
-    val cardItemBorder = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.07f)
+    val elevatedPillFill = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
+    val iosRed = if (isDark) Color(0xFFFF453A) else Color(0xFFFF3B30)
+    val iosOrange = if (isDark) Color(0xFFFF9F0A) else Color(0xFFFF9500)
+    val iosPink = if (isDark) Color(0xFFFF375F) else Color(0xFFFF2D55)
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+    ) {
         if (activeCourse != null) {
-            CompositionLocalProvider(LocalBackdrop provides combinedBackdrop) {
-            LazyColumn(
+            CompositionLocalProvider(
+                LocalBackdrop provides screenBackdrop,
+                LocalLiquidGlassBackdrop provides liquidContentBackdrop
+            ) {
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .haze(localHazeState)
-                    .layerBackdrop(contentBackdrop),
+                    .layerBackdrop(contentBackdrop)
+                    .background(DarkBackground)
+            ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = statusBarHeight + 76.dp,
-                    bottom = 120.dp
+                    top = if (isModalSheet) 56.dp else statusBarHeight + 62.dp,
+                    bottom = navBarBottom + 30.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                // 1. HERO CARD
+                // 1. HERO CARD (1:1 CourseDetailView.swift lines 53-150)
                 item(key = "hero_card") {
-                    LiquidCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        glowColor = courseColor,
-                        hazeEnabled = false
+                    CourseGroupedCard(
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (activeCourse.shortName.isNotBlank()) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = courseColor.copy(alpha = 0.16f),
-                                        border = BorderStroke(0.75.dp, courseColor.copy(alpha = 0.35f))
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(courseColor.copy(alpha = 0.18f))
+                                            .padding(horizontal = 10.dp, vertical = 5.dp)
                                     ) {
                                         Text(
                                             text = activeCourse.shortName,
                                             color = courseColor,
-                                            fontSize = 11.5.sp,
+                                            fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
-                                            fontFamily = InterFontFamily,
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                            fontFamily = InterFontFamily
                                         )
                                     }
+                                } else {
+                                    Spacer(modifier = Modifier.widthIn(min = 1.dp))
                                 }
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
-                                ) {
-                                    Text(
-                                        text = "${activeCourse.credits} Credits",
-                                        color = TextSecondary,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = InterFontFamily,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                                    )
-                                }
-                                if (activeCourse.room.isNotBlank()) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
-                                    ) {
-                                        Text(
-                                            text = activeCourse.room,
-                                            color = TextSecondary,
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontFamily = InterFontFamily,
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                                        )
-                                    }
-                                }
+
+                                Text(
+                                    text = "${activeCourse.credits} Credits",
+                                    color = TextSecondary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = InterFontFamily
+                                )
                             }
 
                             Text(
                                 text = activeCourse.name,
                                 color = TextPrimary,
-                                fontSize = 22.sp,
+                                fontSize = 24.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = InterFontFamily,
-                                lineHeight = 27.sp
+                                lineHeight = 29.sp
                             )
 
-                            val hasContactOrMeta = activeCourse.professor.isNotBlank() ||
-                                !activeCourse.professorEmail.isNullOrBlank() ||
-                                !activeCourse.professorPhone.isNullOrBlank() ||
-                                !activeCourse.syllabusUrl.isNullOrBlank() ||
-                                (!activeCourse.notes.isNullOrBlank() && !activeCourse.notes.trim().startsWith("[{"))
-
-                            if (hasContactOrMeta) {
-                                HorizontalDivider(color = FrostedGlassBorder.copy(alpha = if (isDark) 0.14f else 0.10f))
-
-                                if (activeCourse.professor.isNotBlank()) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Person,
-                                            contentDescription = null,
-                                            tint = TextSecondary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = activeCourse.professor,
-                                            color = TextPrimary,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            fontFamily = InterFontFamily
-                                        )
-                                    }
-                                }
-
-                                val email = activeCourse.professorEmail?.takeIf { it.isNotBlank() }
-                                val phone = activeCourse.professorPhone?.takeIf { it.isNotBlank() }
-                                val syllabusUrl = activeCourse.syllabusUrl?.takeIf {
-                                    it.isNotBlank() && !it.trim().startsWith("[{")
-                                }
-                                if (email != null || phone != null || syllabusUrl != null) {
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        if (email != null) {
-                                            CourseHeroChip(
-                                                icon = Icons.Default.Email,
-                                                label = "Email",
-                                                tint = WaterBlue,
-                                                onClick = {
-                                                    try {
-                                                        context.startActivity(
-                                                            Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$email")).apply {
-                                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                            }
-                                                        )
-                                                    } catch (_: Exception) {
-                                                        Toast.makeText(context, "No email app found", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                            )
-                                        }
-                                        if (phone != null) {
-                                            CourseHeroChip(
-                                                icon = Icons.Default.Call,
-                                                label = "Call",
-                                                tint = NeonGreen,
-                                                onClick = {
-                                                    try {
-                                                        context.startActivity(
-                                                            Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")).apply {
-                                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                            }
-                                                        )
-                                                    } catch (_: Exception) {
-                                                        Toast.makeText(context, "Unable to open dialer", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                            )
-                                        }
-                                        if (syllabusUrl != null) {
-                                            CourseHeroChip(
-                                                icon = Icons.AutoMirrored.Filled.OpenInNew,
-                                                label = "Syllabus",
-                                                tint = courseColor,
-                                                onClick = {
-                                                    try {
-                                                        val normalized = if (syllabusUrl.startsWith("http://") || syllabusUrl.startsWith("https://")) {
-                                                            syllabusUrl
-                                                        } else "https://$syllabusUrl"
-                                                        context.startActivity(
-                                                            Intent(Intent.ACTION_VIEW, Uri.parse(normalized)).apply {
-                                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                            }
-                                                        )
-                                                    } catch (_: Exception) {
-                                                        Toast.makeText(context, "Invalid syllabus link", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-
-                                val displayNotes = activeCourse.notes?.takeIf {
-                                    it.isNotBlank() && !it.trim().startsWith("[{")
-                                }
-                                if (displayNotes != null) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = null,
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
                                     Text(
-                                        text = displayNotes,
+                                        text = activeCourse.professor.ifBlank { "Instructor TBA" },
                                         color = TextSecondary,
                                         fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
                                         fontFamily = InterFontFamily,
-                                        lineHeight = 18.sp
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.LocationOn,
+                                        contentDescription = null,
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = activeCourse.room.ifBlank { "Room TBA" },
+                                        color = TextSecondary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        fontFamily = InterFontFamily,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            val displayNotes = activeCourse.notes?.takeIf {
+                                it.isNotBlank() && !it.trim().startsWith("[{")
+                            }
+                            if (displayNotes != null) {
+                                Text(
+                                    text = displayNotes,
+                                    color = TextSecondary,
+                                    fontSize = 13.sp,
+                                    fontFamily = InterFontFamily,
+                                    lineHeight = 18.sp
+                                )
+                            }
+
+                            val email = activeCourse.professorEmail?.takeIf { it.isNotBlank() }
+                            val phone = activeCourse.professorPhone?.takeIf { it.isNotBlank() }
+                            val syllabusUrl = activeCourse.syllabusUrl?.takeIf {
+                                it.isNotBlank() && !it.trim().startsWith("[{")
+                            }
+                            if (email != null || phone != null || syllabusUrl != null) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (email != null) {
+                                        CourseHeroChip(
+                                            icon = Icons.Default.Email,
+                                            label = "Email",
+                                            tint = courseColor,
+                                            onClick = {
+                                                try {
+                                                    context.startActivity(
+                                                        Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$email")).apply {
+                                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                        }
+                                                    )
+                                                } catch (_: Exception) {
+                                                    Toast.makeText(context, "No email app found", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        )
+                                    }
+                                    if (phone != null) {
+                                        CourseHeroChip(
+                                            icon = Icons.Default.Call,
+                                            label = "Call",
+                                            tint = NeonGreen,
+                                            onClick = {
+                                                try {
+                                                    context.startActivity(
+                                                        Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")).apply {
+                                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                        }
+                                                    )
+                                                } catch (_: Exception) {
+                                                    Toast.makeText(context, "Unable to open dialer", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        )
+                                    }
+                                    if (syllabusUrl != null) {
+                                        CourseHeroChip(
+                                            icon = Icons.AutoMirrored.Filled.OpenInNew,
+                                            label = "Syllabus",
+                                            tint = WaterBlue,
+                                            onClick = {
+                                                try {
+                                                    val normalized = if (syllabusUrl.startsWith("http://") || syllabusUrl.startsWith("https://")) {
+                                                        syllabusUrl
+                                                    } else "https://$syllabusUrl"
+                                                    context.startActivity(
+                                                        Intent(Intent.ACTION_VIEW, Uri.parse(normalized)).apply {
+                                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                        }
+                                                    )
+                                                } catch (_: Exception) {
+                                                    Toast.makeText(context, "Invalid syllabus link", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -543,54 +671,26 @@ fun CourseDetailsScreen(
                     )
                 }
 
-                // 3. WEEKLY SCHEDULE CARD
+                // 3. WEEKLY SCHEDULE CARD (1:1 CourseDetailView.swift lines 317-393)
                 item(key = "schedule_card") {
-                    LiquidCard(modifier = Modifier.fillMaxWidth(), hazeEnabled = false) {
+                    CourseGroupedCard(modifier = Modifier.fillMaxWidth()) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Schedule,
-                                        contentDescription = null,
-                                        tint = courseColor,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Text(
-                                        text = "Weekly Schedule",
-                                        color = TextPrimary,
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = InterFontFamily
-                                    )
-                                }
-                                GlassTextButton(onClick = {
+                            CourseSectionHeader(
+                                title = "Weekly Schedule",
+                                actionLabel = "Add Session",
+                                actionColor = courseColor,
+                                onActionClick = {
                                     sessionToEdit = null
                                     showClassDialog = true
-                                }) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(Icons.Default.Add, null, tint = WaterBlue, modifier = Modifier.size(15.dp))
-                                        Text("Add Session", color = WaterBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
                                 }
-                            }
+                            )
 
                             if (sortedSessions.isEmpty()) {
                                 Text(
-                                    text = "No class sessions added yet.\nTap + Add Session to schedule weekly slots.",
-                                    color = TextMuted,
-                                    fontSize = 12.5.sp,
-                                    fontFamily = InterFontFamily,
-                                    lineHeight = 18.sp
+                                    text = "No recurring sessions added yet.",
+                                    color = TextSecondary,
+                                    fontSize = 13.sp,
+                                    fontFamily = InterFontFamily
                                 )
                             } else {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -600,85 +700,67 @@ fun CourseDetailsScreen(
                                             session.repeatMode.equals("once", ignoreCase = true) || session.isExtra -> "Once"
                                             else -> session.repeatMode.replaceFirstChar { it.uppercase() }
                                         }
-                                        val formattedExtraDate = session.extraDate?.let { d ->
-                                            try {
-                                                LocalDate.parse(d).format(DateTimeFormatter.ofPattern("d MMM", Locale.US))
-                                            } catch (_: Exception) {
-                                                d
-                                            }
-                                        }
                                         val roomText = session.room?.takeIf { it.isNotBlank() } ?: activeCourse.room.takeIf { it.isNotBlank() }
 
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(cardItemBg, RoundedCornerShape(14.dp))
-                                                .border(0.75.dp, cardItemBorder, RoundedCornerShape(14.dp))
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(elevatedPillFill)
                                                 .clickable {
                                                     sessionToEdit = session
                                                     showClassDialog = true
                                                 }
-                                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Box(
+                                            Text(
+                                                text = session.dayOfWeek.replaceFirstChar { it.uppercase() },
+                                                color = courseColor,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = InterFontFamily,
+                                                modifier = Modifier.widthIn(min = 90.dp)
+                                            )
+                                            Text(
+                                                text = "${session.startTime} - ${session.endTime}",
+                                                style = TextStyle(
+                                                    fontFamily = InterFontFamily,
+                                                    fontWeight = FontWeight.Medium,
+                                                    fontSize = 13.sp,
+                                                    color = TextPrimary,
+                                                    fontFeatureSettings = "tnum"
+                                                ),
+                                                maxLines = 1
+                                            )
+                                            if (isNonWeekly) {
+                                                Text(
+                                                    text = repeatLabel,
+                                                    color = courseColor,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
                                                     modifier = Modifier
-                                                        .size(8.dp)
                                                         .clip(CircleShape)
-                                                        .background(courseColor)
+                                                        .background(courseColor.copy(alpha = 0.16f))
+                                                        .padding(horizontal = 6.dp, vertical = 2.dp)
                                                 )
-                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = session.dayOfWeek.replaceFirstChar { it.uppercase() },
-                                                            color = TextPrimary,
-                                                            fontSize = 14.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            fontFamily = InterFontFamily
-                                                        )
-                                                        if (isNonWeekly) {
-                                                            Surface(
-                                                                shape = CircleShape,
-                                                                color = courseColor.copy(alpha = 0.16f)
-                                                            ) {
-                                                                Text(
-                                                                    text = if (formattedExtraDate != null) "$repeatLabel • $formattedExtraDate" else repeatLabel,
-                                                                    color = courseColor,
-                                                                    fontSize = 10.sp,
-                                                                    fontWeight = FontWeight.Bold,
-                                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                    Text(
-                                                        text = buildString {
-                                                            append("${session.startTime} - ${session.endTime}")
-                                                            if (!roomText.isNullOrBlank()) append(" • $roomText")
-                                                        },
-                                                        color = TextSecondary,
-                                                        fontSize = 12.sp,
-                                                        fontFamily = InterFontFamily
-                                                    )
-                                                }
                                             }
-                                            LiquidIconButton(
-                                                icon = Icons.Default.Delete,
+                                            Spacer(modifier = Modifier.weight(1f))
+                                            if (!roomText.isNullOrBlank()) {
+                                                Text(
+                                                    text = roomText,
+                                                    color = TextSecondary,
+                                                    fontSize = 12.sp,
+                                                    fontFamily = InterFontFamily,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            CourseRowDeleteIcon(
                                                 contentDescription = "Delete Session",
-                                                onClick = { pendingDeleteSession = session },
-                                                size = 30.dp,
-                                                iconSize = 15.dp,
-                                                tint = NeonRed.copy(alpha = 0.85f)
+                                                tint = iosRed,
+                                                onClick = { pendingDeleteSession = session }
                                             )
                                         }
                                     }
@@ -688,155 +770,97 @@ fun CourseDetailsScreen(
                     }
                 }
 
-                // 4. ASSIGNMENTS & TASKS CARD
+                // 4. ASSIGNMENTS & TASKS CARD (1:1 CourseDetailView.swift lines 395-462)
                 item(key = "tasks_card") {
-                    LiquidCard(modifier = Modifier.fillMaxWidth(), hazeEnabled = false) {
+                    CourseGroupedCard(modifier = Modifier.fillMaxWidth()) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Assignment,
-                                        contentDescription = null,
-                                        tint = courseColor,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Text(
-                                        text = "Assignments & Tasks",
-                                        color = TextPrimary,
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = InterFontFamily
-                                    )
-                                }
-                                GlassTextButton(onClick = {
+                            CourseSectionHeader(
+                                title = "Assignments & Tasks",
+                                actionLabel = "Add Task",
+                                actionColor = iosOrange,
+                                onActionClick = {
                                     taskToEdit = null
                                     showTaskDialog = true
-                                }) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(Icons.Default.Add, null, tint = WaterBlue, modifier = Modifier.size(15.dp))
-                                        Text("Add Task", color = WaterBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
                                 }
-                            }
+                            )
 
                             if (tasks.isEmpty()) {
                                 Text(
-                                    text = "No assignments or tasks for this course yet.\nTap + Add Task to create one.",
-                                    color = TextMuted,
-                                    fontSize = 12.5.sp,
-                                    fontFamily = InterFontFamily,
-                                    lineHeight = 18.sp
+                                    text = "No tasks linked to this course yet.",
+                                    color = TextSecondary,
+                                    fontSize = 13.sp,
+                                    fontFamily = InterFontFamily
                                 )
                             } else {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     tasks.forEach { task ->
                                         val isDone = task.status.equals("completed", ignoreCase = true)
-                                        val priorityColor = when (task.priority.lowercase()) {
-                                            "high" -> NeonRed
-                                            "medium" -> NeonOrange
-                                            else -> TextMuted
-                                        }
+                                        val overdue = isTaskOverdue(task.dueDate, task.dueTime, isDone)
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(cardItemBg, RoundedCornerShape(14.dp))
-                                                .border(0.75.dp, cardItemBorder, RoundedCornerShape(14.dp))
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(elevatedPillFill)
                                                 .clickable {
                                                     taskToEdit = task
                                                     showTaskDialog = true
                                                 }
-                                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                modifier = Modifier.weight(1f)
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(22.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable { viewModel.toggleTaskStatus(task) },
+                                                contentAlignment = Alignment.Center
                                             ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(22.dp)
-                                                        .clip(CircleShape)
-                                                        .clickable { viewModel.toggleTaskStatus(task) },
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    if (isDone) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.CheckCircle,
-                                                            contentDescription = "Mark Pending",
-                                                            tint = NeonGreen,
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                    } else {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(16.dp)
-                                                                .border(1.5.dp, TextSecondary, CircleShape)
-                                                        )
-                                                    }
-                                                }
-
-                                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                    Text(
-                                                        text = task.title,
-                                                        color = if (isDone) TextMuted else TextPrimary,
-                                                        fontSize = 14.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        fontFamily = InterFontFamily,
-                                                        textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
-                                                        maxLines = 2,
-                                                        overflow = TextOverflow.Ellipsis
+                                                if (isDone) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.CheckCircle,
+                                                        contentDescription = "Mark Pending",
+                                                        tint = NeonGreen,
+                                                        modifier = Modifier.size(18.dp)
                                                     )
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                    ) {
-                                                        Surface(
-                                                            shape = CircleShape,
-                                                            color = priorityColor.copy(alpha = 0.14f)
-                                                        ) {
-                                                            Text(
-                                                                text = task.priority.uppercase(),
-                                                                color = priorityColor,
-                                                                fontSize = 9.5.sp,
-                                                                fontWeight = FontWeight.Bold,
-                                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
-                                                            )
-                                                        }
-                                                        if (!task.dueDate.isNullOrBlank()) {
-                                                            val dueLabel = try {
-                                                                LocalDate.parse(task.dueDate).format(DateTimeFormatter.ofPattern("d MMM", Locale.US))
-                                                            } catch (_: Exception) {
-                                                                task.dueDate
-                                                            }
-                                                            Text(
-                                                                text = if (!task.dueTime.isNullOrBlank()) "$dueLabel • ${task.dueTime}" else dueLabel,
-                                                                color = TextSecondary,
-                                                                fontSize = 11.5.sp
-                                                            )
-                                                        }
-                                                    }
+                                                } else {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(16.dp)
+                                                            .border(1.5.dp, TextSecondary, CircleShape)
+                                                    )
                                                 }
                                             }
-                                            LiquidIconButton(
-                                                icon = Icons.Default.Delete,
+
+                                            Text(
+                                                text = task.title,
+                                                color = if (isDone) TextSecondary else TextPrimary,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                fontFamily = InterFontFamily,
+                                                textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+
+                                            if (!task.dueDate.isNullOrBlank()) {
+                                                val dueLabel = try {
+                                                    LocalDate.parse(task.dueDate).format(DateTimeFormatter.ofPattern("d MMM", Locale.US))
+                                                } catch (_: Exception) {
+                                                    task.dueDate
+                                                }
+                                                Text(
+                                                    text = if (!task.dueTime.isNullOrBlank()) "$dueLabel • ${task.dueTime}" else dueLabel,
+                                                    color = if (overdue) iosRed else TextSecondary,
+                                                    fontSize = 11.sp,
+                                                    fontFamily = InterFontFamily
+                                                )
+                                            }
+                                            CourseRowDeleteIcon(
                                                 contentDescription = "Delete Task",
-                                                onClick = { pendingDeleteTask = task },
-                                                size = 30.dp,
-                                                iconSize = 15.dp,
-                                                tint = NeonRed.copy(alpha = 0.85f)
+                                                tint = iosRed,
+                                                onClick = { pendingDeleteTask = task }
                                             )
                                         }
                                     }
@@ -846,147 +870,105 @@ fun CourseDetailsScreen(
                     }
                 }
 
-                // 5. UPCOMING EXAMS CARD
+                // 5. UPCOMING EXAMS CARD (1:1 CourseDetailView.swift lines 464-522)
                 item(key = "exams_card") {
-                    LiquidCard(modifier = Modifier.fillMaxWidth(), hazeEnabled = false) {
+                    CourseGroupedCard(modifier = Modifier.fillMaxWidth()) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Event,
-                                        contentDescription = null,
-                                        tint = courseColor,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Text(
-                                        text = "Upcoming Exams",
-                                        color = TextPrimary,
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = InterFontFamily
-                                    )
-                                }
-                                GlassTextButton(onClick = {
+                            CourseSectionHeader(
+                                title = "Upcoming Exams",
+                                actionLabel = "Add Exam",
+                                actionColor = iosPink,
+                                onActionClick = {
                                     examToEdit = null
                                     showExamDialog = true
-                                }) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(Icons.Default.Add, null, tint = WaterBlue, modifier = Modifier.size(15.dp))
-                                        Text("Add Exam", color = WaterBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
                                 }
-                            }
+                            )
 
                             if (sortedExams.isEmpty()) {
                                 Text(
-                                    text = "No exams scheduled for this course.\nTap + Add Exam to add midterms or quizzes.",
-                                    color = TextMuted,
-                                    fontSize = 12.5.sp,
-                                    fontFamily = InterFontFamily,
-                                    lineHeight = 18.sp
+                                    text = "No exams scheduled for this course.",
+                                    color = TextSecondary,
+                                    fontSize = 13.sp,
+                                    fontFamily = InterFontFamily
                                 )
                             } else {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     sortedExams.forEach { exam ->
                                         val formattedDate = try {
-                                            LocalDate.parse(exam.examDate).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US))
+                                            LocalDate.parse(exam.examDate).format(DateTimeFormatter.ofPattern("d MMM", Locale.US))
                                         } catch (_: Exception) {
                                             exam.examDate
                                         }
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(cardItemBg, RoundedCornerShape(14.dp))
-                                                .border(0.75.dp, cardItemBorder, RoundedCornerShape(14.dp))
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(elevatedPillFill)
                                                 .clickable {
                                                     examToEdit = exam
                                                     showExamDialog = true
                                                 }
-                                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                                .padding(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                modifier = Modifier.weight(1f)
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(22.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable { viewModel.toggleExamCompleted(exam) },
+                                                contentAlignment = Alignment.Center
                                             ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(22.dp)
-                                                        .clip(CircleShape)
-                                                        .clickable { viewModel.toggleExamCompleted(exam) },
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    if (exam.isCompleted) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.CheckCircle,
-                                                            contentDescription = "Mark Pending",
-                                                            tint = NeonGreen,
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                    } else {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(16.dp)
-                                                                .border(1.5.dp, NeonOrange, CircleShape)
-                                                        )
-                                                    }
-                                                }
-                                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = exam.title,
-                                                            color = if (exam.isCompleted) TextMuted else TextPrimary,
-                                                            fontSize = 14.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            fontFamily = InterFontFamily,
-                                                            textDecoration = if (exam.isCompleted) TextDecoration.LineThrough else TextDecoration.None
-                                                        )
-                                                        Surface(
-                                                            shape = CircleShape,
-                                                            color = NeonOrange.copy(alpha = 0.16f)
-                                                        ) {
-                                                            Text(
-                                                                text = exam.examType,
-                                                                color = NeonOrange,
-                                                                fontSize = 10.sp,
-                                                                fontWeight = FontWeight.Bold,
-                                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                                            )
-                                                        }
-                                                    }
-                                                    Text(
-                                                        text = buildString {
-                                                            append("$formattedDate • ${exam.examTime}")
-                                                            if (!exam.location.isNullOrBlank()) append(" • ${exam.location}")
-                                                        },
-                                                        color = TextSecondary,
-                                                        fontSize = 12.sp
+                                                if (exam.isCompleted) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.CheckCircle,
+                                                        contentDescription = "Mark Pending",
+                                                        tint = NeonGreen,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                } else {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(16.dp)
+                                                            .border(1.5.dp, iosPink, CircleShape)
                                                     )
                                                 }
                                             }
-                                            LiquidIconButton(
-                                                icon = Icons.Default.Delete,
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Text(
+                                                    text = exam.title,
+                                                    color = if (exam.isCompleted) TextSecondary else TextPrimary,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontFamily = InterFontFamily,
+                                                    textDecoration = if (exam.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = buildString {
+                                                        append("$formattedDate • ${exam.examTime}")
+                                                        if (!exam.location.isNullOrBlank()) append(" • ${exam.location}")
+                                                    },
+                                                    color = TextSecondary,
+                                                    fontSize = 12.sp,
+                                                    fontFamily = InterFontFamily
+                                                )
+                                            }
+                                            Text(
+                                                text = exam.examType,
+                                                color = iosPink,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = InterFontFamily
+                                            )
+                                            CourseRowDeleteIcon(
                                                 contentDescription = "Delete Exam",
-                                                onClick = { pendingDeleteExam = exam },
-                                                size = 30.dp,
-                                                iconSize = 15.dp,
-                                                tint = NeonRed.copy(alpha = 0.85f)
+                                                tint = iosRed,
+                                                onClick = { pendingDeleteExam = exam }
                                             )
                                         }
                                     }
@@ -1012,49 +994,66 @@ fun CourseDetailsScreen(
                     )
                 }
 
+                // 6B. SYLLABUS CHECKLIST & AI STUDY PLAN CARD
+                item(key = "syllabus_card") {
+                    CourseSyllabusChecklistCard(
+                        topics = syllabusTopics,
+                        exams = courseExams,
+                        courseColor = courseColor,
+                        onAddTopicClick = { showAddSyllabusDialog = true },
+                        onToggleTopic = { topic -> viewModel.toggleSyllabusTopic(topic) },
+                        onLinkExam = { topic, examId -> viewModel.linkSyllabusTopicToExam(topic, examId) },
+                        onDeleteTopic = { topic -> viewModel.deleteSyllabusTopic(topic) },
+                        onGenerateStudyPlan = { viewModel.generateStudyPlan() }
+                    )
+                }
+
                 // 7. DELETE COURSE CARD
                 item(key = "delete_card") {
                     CourseDeleteSectionCard(onDeleteCourseClick = { showDeleteCourseConfirmation = true })
                 }
             }
             }
+            }
         }
 
-        // Top Liquid Header: Glass Back | Centered Short Name | Glass Edit Pill (matches iOS CourseDetailView)
-        val editPillColor = if (isDark) Color(0xFF1E1E22).copy(alpha = 0.62f) else Color.White.copy(alpha = 0.78f)
-        val editPillBorder = if (isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.08f)
-        LiquidHeader(
+        // Top Liquid Header: Glass Close/Back | Centered Short Name | Glass Edit Pill (matches iOS 27 CourseDetailView)
+        CupertinoTopAppBar(
             title = activeCourse?.shortName?.takeIf { it.isNotBlank() } ?: activeCourse?.name ?: "Course",
-            centerTitle = true,
-            onBack = onBack,
-            hazeState = localHazeState,
+            scrollEdgeProgress = scrollEdgeProgress,
+            onBack = if (isModalSheet) null else onBack,
+            includeStatusBarPadding = !isModalSheet,
+            navigationIcon = if (isModalSheet) {
+                {
+                    CourseHeaderGlassPill(
+                        label = "Close",
+                        textColor = TextPrimary,
+                        liquidBackdrop = liquidDetailsBackdrop,
+                        onClick = onBack,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+            } else null,
             backdrop = combinedBackdrop,
             actions = {
                 if (activeCourse != null) {
-                    Surface(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { showEditCourseDialog = true },
-                        shape = CircleShape,
-                        color = editPillColor,
-                        border = BorderStroke(0.8.dp, editPillBorder)
-                    ) {
-                        Text(
-                            text = "Edit",
-                            color = TextPrimary,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = InterFontFamily,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                        )
-                    }
+                    CourseHeaderGlassPill(
+                        label = "Edit",
+                        textColor = TextPrimary,
+                        liquidBackdrop = liquidDetailsBackdrop,
+                        onClick = { showEditCourseDialog = true },
+                        modifier = Modifier.padding(end = 8.dp)
+                    )
                 }
             }
         )
     }
 
     if (activeCourse != null) {
-        CompositionLocalProvider(LocalBackdrop provides combinedBackdrop) {
+        CompositionLocalProvider(
+            LocalBackdrop provides combinedBackdrop,
+            LocalLiquidGlassBackdrop provides liquidDetailsBackdrop
+        ) {
             AddCourseLiquidDialog(
                 visible = showEditCourseDialog,
                 onDismissRequest = { showEditCourseDialog = false },
@@ -1155,6 +1154,15 @@ fun CourseDetailsScreen(
                 backdrop = combinedBackdrop
             )
 
+            AddSyllabusTopicDialog(
+                visible = showAddSyllabusDialog,
+                exams = courseExams,
+                onDismiss = { showAddSyllabusDialog = false },
+                onSave = { unitTitle, topicTitle, linkedExamId, mins ->
+                    viewModel.addSyllabusTopic(unitTitle, topicTitle, linkedExamId, mins)
+                }
+            )
+
             if (showDeleteCourseConfirmation) {
                 LiquidDeleteConfirmationDialog(
                     title = "Delete Course?",
@@ -1216,5 +1224,65 @@ fun CourseDetailsScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CourseHeaderGlassPill(
+    label: String,
+    textColor: Color,
+    liquidBackdrop: LiquidGlassBackdrop,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val isDark = ThemeState.isDark
+    val buttonMotion = rememberLiquidGlassButtonMotion(
+        pressLift = 4.dp,
+        maxTravel = 12.dp,
+        dragResponse = 0.28f,
+        stretchAmount = 0.08f,
+        glowIntensity = 0.22f,
+    )
+    Box(
+        modifier = modifier
+            .height(40.dp)
+            .drawLiquidGlass(
+                backdrop = liquidBackdrop,
+                shape = { LiquidCapsule() },
+                specular = if (LiquidGlass.supportsRefraction) null else {
+                    { ios27FallbackSpecular(!isDark) }
+                },
+                depthShadow = { ios27FloatingChromeDepthShadow(!isDark) },
+                layerBlock = {
+                    with(buttonMotion) { applyTransform() }
+                },
+                effects = {
+                    applyIos27FloatingChromeGlass(
+                        density = density,
+                        isLightTheme = !isDark,
+                    )
+                },
+                onDrawSurface = if (LiquidGlass.supportsRefraction) null else {
+                    { drawRect(ios27FallbackSurfaceColor(!isDark)) }
+                }
+            )
+            .then(buttonMotion.highlightModifier { CircleShape })
+            .liquidGlassButtonInput(
+                motion = buttonMotion,
+                consumesDrag = true,
+                contentDescription = label,
+                onClick = onClick
+            )
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.Medium,
+            fontFamily = InterFontFamily
+        )
     }
 }

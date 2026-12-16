@@ -23,6 +23,8 @@ data class FlowAiUiState(
     val geminiModel: String = "gemini-2.5-flash",
     val showGeminiDialog: Boolean = false,
     val selectedImage: Bitmap? = null,
+    val selectedExtraImages: List<Bitmap> = emptyList(),
+    val attachedDocumentName: String? = null,
     val isListeningVoice: Boolean = false
 )
 
@@ -56,26 +58,42 @@ class FlowAiViewModel @Inject constructor(
         }
 
         val hasGemini = !appSettings.geminiApiKey.value.isNullOrBlank()
-        val introText = if (hasGemini) {
-            "Hi! I'm **Flow AI** ✨ powered by **Google Gemini** with native timetable tools.\n\nAsk me anything about your schedule, bunk calculations, exams, assignments, or ask for academic advice!"
-        } else {
-            "Hi! I'm **Flow AI** 👋 — your academic assistant with offline semantic intelligence.\n\nAsk me about your schedule, attendance, tasks, exams, or tap **Connect Gemini** in the header to unlock deep reasoning & AI study plans."
+        val initialModel = normalizeModel(appSettings.geminiModel.value)
+        _uiState.update {
+            it.copy(
+                messages = listOf(buildWelcomeMessage(hasGemini, initialModel)),
+                isGeminiActive = hasGemini,
+                geminiModel = initialModel
+            )
         }
+    }
 
-        val welcome = ChatMessage(
+    private fun normalizeModel(raw: String): String {
+        val trimmed = raw.trim()
+        return if (trimmed.isEmpty() || trimmed.contains("1.5") || trimmed.contains("2.0")) {
+            "gemini-2.5-flash"
+        } else {
+            trimmed
+        }
+    }
+
+    private fun buildWelcomeMessage(hasGemini: Boolean, model: String): ChatMessage {
+        val introText = if (hasGemini) {
+            "Hi! I'm **Flow AI** powered by Google Gemini (`$model`). Ask me about your schedule, safe bunks, free study gaps, or tell me to add a class, task, exam, or mark attendance!"
+        } else {
+            "Hi! I'm **Flow AI** — your ClassFlow schedule assistant. Ask me about today's classes, free slots, bunk safety, exams, deadlines, or add a Gemini key for full AI planning."
+        }
+        val chips = if (hasGemini) {
+            listOf("Today's schedule", "When am I free?", "Attendance status")
+        } else {
+            listOf("Setup Gemini", "Today's schedule", "Attendance status")
+        }
+        return ChatMessage(
             role = ChatMessage.Role.ASSISTANT,
             text = introText,
             actionCard = null,
-            suggestions = if (hasGemini) listOf("What's today?", "My attendance", "Upcoming tasks", "Stats overview")
-                else listOf("Connect Gemini", "What's today?", "My attendance", "Upcoming tasks")
+            suggestions = chips
         )
-        _uiState.update {
-            it.copy(
-                messages = listOf(welcome),
-                isGeminiActive = hasGemini,
-                geminiModel = appSettings.geminiModel.value
-            )
-        }
     }
 
     fun openGeminiDialog() {
@@ -98,11 +116,34 @@ class FlowAiViewModel @Inject constructor(
         geminiClient.testConnection(key, model)
 
     fun onImageSelected(bitmap: Bitmap?) {
-        _uiState.update { it.copy(selectedImage = bitmap) }
+        _uiState.update {
+            it.copy(
+                selectedImage = bitmap,
+                selectedExtraImages = emptyList(),
+                attachedDocumentName = null
+            )
+        }
+    }
+
+    fun onDocumentAttached(fileName: String, pageBitmaps: List<Bitmap>) {
+        if (pageBitmaps.isEmpty()) return
+        _uiState.update {
+            it.copy(
+                selectedImage = pageBitmaps.first(),
+                selectedExtraImages = pageBitmaps.drop(1),
+                attachedDocumentName = fileName
+            )
+        }
     }
 
     fun onClearImage() {
-        _uiState.update { it.copy(selectedImage = null) }
+        _uiState.update {
+            it.copy(
+                selectedImage = null,
+                selectedExtraImages = emptyList(),
+                attachedDocumentName = null
+            )
+        }
     }
 
     fun onVoiceInput(transcription: String) {
@@ -121,7 +162,7 @@ class FlowAiViewModel @Inject constructor(
     }
 
     fun onSuggestionClick(chip: String) {
-        if (chip.equals("Connect Gemini", ignoreCase = true)) {
+        if (chip.equals("Connect Gemini", ignoreCase = true) || chip.equals("Setup Gemini", ignoreCase = true)) {
             openGeminiDialog()
             return
         }
@@ -131,13 +172,20 @@ class FlowAiViewModel @Inject constructor(
     fun sendMessage() {
         val text = _uiState.value.inputText.trim()
         val img = _uiState.value.selectedImage
+        val docName = _uiState.value.attachedDocumentName
         if (text.isBlank() && img == null) return
-        val effectiveText = if (text.isBlank() && img != null) "Extract and schedule classes from this timetable image" else text
+        val effectiveText = when {
+            text.isNotBlank() -> text
+            !docName.isNullOrBlank() -> "Extract syllabus units and topics from $docName and save them to the matching course"
+            else -> "Extract and schedule classes or syllabus items from this image"
+        }
         executeMessage(effectiveText)
     }
 
     private fun executeMessage(text: String) {
         val attachedImage = _uiState.value.selectedImage
+        val extraImages = _uiState.value.selectedExtraImages
+        val docName = _uiState.value.attachedDocumentName
         val userMsg = ChatMessage(role = ChatMessage.Role.USER, text = text)
 
         _uiState.update {
@@ -145,6 +193,8 @@ class FlowAiViewModel @Inject constructor(
                 messages = it.messages + userMsg,
                 inputText = "",
                 selectedImage = null,
+                selectedExtraImages = emptyList(),
+                attachedDocumentName = null,
                 isLoading = true
             )
         }
@@ -154,7 +204,9 @@ class FlowAiViewModel @Inject constructor(
                 val response = orchestrator.process(
                     userText = text,
                     history = _uiState.value.messages,
-                    imageBitmap = attachedImage
+                    imageBitmap = attachedImage,
+                    extraImages = extraImages,
+                    documentName = docName
                 )
                 val assistantMsg = ChatMessage(
                     role = ChatMessage.Role.ASSISTANT,
@@ -184,10 +236,13 @@ class FlowAiViewModel @Inject constructor(
     }
 
     fun clearHistory() {
-        _uiState.update {
-            it.copy(
-                messages = it.messages.take(1), // keep the welcome message
-                inputText = ""
+        _uiState.update { state ->
+            state.copy(
+                messages = listOf(buildWelcomeMessage(state.isGeminiActive, normalizeModel(state.geminiModel))),
+                inputText = "",
+                selectedImage = null,
+                selectedExtraImages = emptyList(),
+                attachedDocumentName = null
             )
         }
     }

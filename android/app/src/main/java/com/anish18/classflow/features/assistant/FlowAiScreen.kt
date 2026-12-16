@@ -3,13 +3,19 @@ package com.anish18.classflow.features.assistant
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color as AndroidColor
 import android.graphics.ImageDecoder
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -18,17 +24,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Mic
@@ -40,22 +49,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,13 +80,22 @@ import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.fill.*
 import com.adamglin.phosphoricons.regular.*
 import com.anish18.classflow.core.ai.*
+import com.anish18.classflow.core.designsystem.components.LocalBackdrop
+import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.components.liquidGlassButtonInput
+import com.anish18.classflow.core.designsystem.components.rememberLiquidGlassButtonMotion
+import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.drawLiquidGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.applyIos27FloatingChromeGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackSpecular
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackSurfaceColor
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FloatingChromeDepthShadow
+import com.anish18.classflow.core.designsystem.glass.agsl.shapes.LiquidCapsule
 import com.anish18.classflow.core.designsystem.theme.*
 import com.anish18.classflow.features.settings.GeminiSettingsDialog
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
 import java.util.*
-import kotlin.math.PI
-import kotlin.math.sin
 
 
 @Composable
@@ -131,10 +154,14 @@ fun FlowAiScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+    ) {
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // ── Header ────────────────────────────────────────────────────────
+            // ── Header + Status Strip matching iOS FlowAiView ─────────────────
             FlowAiHeader(
                 isGeminiActive = uiState.isGeminiActive,
                 geminiModel = uiState.geminiModel,
@@ -151,9 +178,9 @@ fun FlowAiScreen(
                     .fillMaxWidth(),
                 contentPadding = PaddingValues(
                     start = 16.dp, end = 16.dp,
-                    top = 8.dp, bottom = 12.dp
+                    top = 14.dp, bottom = 10.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 items(
                     items = uiState.messages,
@@ -161,27 +188,16 @@ fun FlowAiScreen(
                 ) { message ->
                     AnimatedVisibility(
                         visible = true,
-                        enter = fadeIn(tween(250)) + slideInVertically(
-                            initialOffsetY = { it / 3 },
-                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 340f)
+                        enter = fadeIn(tween(220)) + slideInVertically(
+                            initialOffsetY = { it / 4 },
+                            animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f)
                         )
                     ) {
-                        ChatBubble(
-                            message = message,
-                            onSuggestionClick = { suggestion ->
-                                viewModel.onSuggestionClick(suggestion)
-                                scope.launch {
-                                    kotlinx.coroutines.delay(100)
-                                    if (uiState.messages.isNotEmpty()) {
-                                        listState.animateScrollToItem(uiState.messages.size)
-                                    }
-                                }
-                            }
-                        )
+                        ChatBubble(message = message)
                     }
                 }
 
-                // Typing indicator
+                // Typing indicator matching iOS FlowAiView
                 if (uiState.isLoading) {
                     item {
                         TypingIndicator()
@@ -189,72 +205,35 @@ fun FlowAiScreen(
                 }
             }
 
-            // ── Offline Gemini Hint Banner ───────────────────────────────────
-            if (!uiState.isGeminiActive) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .shadow(
-                            elevation = 6.dp,
-                            shape = CircleShape,
-                            spotColor = Color.Black.copy(alpha = if (ThemeState.isDark) 0.35f else 0.10f)
-                        )
-                        .clip(CircleShape)
-                        .background(
-                            if (ThemeState.isDark) Color.White.copy(alpha = 0.08f)
-                            else Color.White.copy(alpha = 0.80f)
-                        )
-                        .border(
-                            0.8.dp,
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = if (ThemeState.isDark) 0.30f else 0.60f),
-                                    Color.White.copy(alpha = if (ThemeState.isDark) 0.08f else 0.15f)
-                                )
-                            ),
-                            CircleShape
-                        )
-                        .iosSpringClickable(targetScale = 0.96f) { viewModel.openGeminiDialog() }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = PhosphorIcons.Fill.Sparkle,
-                            contentDescription = null,
-                            tint = if (ThemeState.isDark) Color.White.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.75f),
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "Connect Gemini for conversational advice & vision",
-                            color = TextPrimary,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+            // ── Horizontal Quick Suggestion Chips Bar above composer ──────────
+            val dynamicSuggestions = uiState.messages
+                .lastOrNull { it.role == ChatMessage.Role.ASSISTANT }
+                ?.suggestions
+                .orEmpty()
+            QuickChipsBar(
+                isGeminiActive = uiState.isGeminiActive,
+                dynamicChips = dynamicSuggestions,
+                enabled = !uiState.isLoading,
+                onChipClick = { chip ->
+                    viewModel.onSuggestionClick(chip)
+                    scope.launch {
+                        kotlinx.coroutines.delay(100)
+                        if (uiState.messages.isNotEmpty()) {
+                            listState.animateScrollToItem(uiState.messages.size)
+                        }
                     }
-                    Text(
-                        text = "Connect ↗",
-                        color = TextPrimary,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
                 }
-            }
+            )
 
-            // ── Type to Siri Island Dock ──────────────────────────────────────
+            // ── iOS Bottom Composer Dock ──────────────────────────────────────
             ChatInputBar(
                 text = uiState.inputText,
                 selectedImage = uiState.selectedImage,
+                attachedDocumentName = uiState.attachedDocumentName,
+                attachedPageCount = if (uiState.selectedImage != null) 1 + uiState.selectedExtraImages.size else 0,
                 onTextChange = viewModel::onInputChange,
                 onImageSelected = viewModel::onImageSelected,
+                onDocumentSelected = viewModel::onDocumentAttached,
                 onClearImage = viewModel::onClearImage,
                 onVoiceResult = viewModel::onVoiceInput,
                 onSend = {
@@ -296,43 +275,90 @@ private fun FlowAiHeader(
     onClose: (() -> Unit)? = null
 ) {
     val isDark = ThemeState.isDark
-    val pillFill = if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.85f)
-    val pillBorder = if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.08f)
+    val density = LocalDensity.current
+    val backdrop = LocalBackdrop.current
+    val liquidBackdrop = LocalLiquidGlassBackdrop.current ?: remember(backdrop) {
+        backdrop.toLiquidGlassBackdrop()
+    }
     val greenTint = if (isDark) Color(0xFF30D158) else Color(0xFF34C759)
     val purpleTint = if (isDark) Color(0xFFBF5AF2) else Color(0xFFAF52DE)
     val keyTint = if (isGeminiActive) greenTint else purpleTint
 
+    val keyPillMotion = rememberLiquidGlassButtonMotion(
+        pressLift = 3.5.dp,
+        maxTravel = 11.dp,
+        dragResponse = 0.26f,
+        stretchAmount = 0.08f,
+        glowIntensity = 0.20f,
+    )
+    val rightPillMotion = rememberLiquidGlassButtonMotion(
+        pressLift = 3.5.dp,
+        maxTravel = 11.dp,
+        dragResponse = 0.26f,
+        stretchAmount = 0.075f,
+        glowIntensity = 0.20f,
+    )
+
     Column(modifier = Modifier.fillMaxWidth()) {
-        // Inline iOS Navigation Bar: [🔑 Gemini] | Flow AI | [↻ | Done] grouped glass pill
+        // Inline iOS Navigation Bar: [🔑 Setup/Gemini] | Flow AI | [↻  Done]
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            // Left: Key / Setup glass pill
-            Row(
+            // Left: Key / Setup Floating Chrome glass pill
+            Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .clip(CircleShape)
-                    .background(pillFill)
-                    .border(0.75.dp, pillBorder, CircleShape)
-                    .iosSpringClickable(targetScale = 0.92f) { onConfigureGemini() }
-                    .padding(horizontal = 11.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    .height(38.dp)
+                    .drawLiquidGlass(
+                        backdrop = liquidBackdrop,
+                        shape = { LiquidCapsule() },
+                        specular = if (LiquidGlass.supportsRefraction) null else {
+                            { ios27FallbackSpecular(!isDark) }
+                        },
+                        depthShadow = { ios27FloatingChromeDepthShadow(!isDark) },
+                        layerBlock = {
+                            with(keyPillMotion) { applyTransform() }
+                        },
+                        effects = {
+                            applyIos27FloatingChromeGlass(
+                                density = density,
+                                isLightTheme = !isDark,
+                            )
+                        },
+                        onDrawSurface = if (LiquidGlass.supportsRefraction) null else {
+                            { drawRect(ios27FallbackSurfaceColor(!isDark)) }
+                        }
+                    )
+                    .then(keyPillMotion.highlightModifier { CircleShape })
+                    .liquidGlassButtonInput(
+                        motion = keyPillMotion,
+                        consumesDrag = true,
+                        contentDescription = "Gemini Key Setup",
+                        onClick = onConfigureGemini
+                    )
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.Key,
-                    contentDescription = "Gemini Key Setup",
-                    tint = keyTint,
-                    modifier = Modifier.size(14.dp)
-                )
-                Text(
-                    text = if (isGeminiActive) "Gemini" else "Setup",
-                    color = keyTint,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Key,
+                        contentDescription = null,
+                        tint = keyTint,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = if (isGeminiActive) "Gemini" else "Setup",
+                        color = keyTint,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = InterFontFamily
+                    )
+                }
             }
 
             // Center: Flow AI inline title
@@ -340,97 +366,137 @@ private fun FlowAiHeader(
                 text = "Flow AI",
                 color = TextPrimary,
                 fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-0.3).sp,
                 modifier = Modifier.align(Alignment.Center)
             )
 
-            // Right: Fused grouped glass pill [ ↻ | Done ] matching iOS ToolbarItemGroup
+            // Right: Fused Floating Chrome capsule [ ↻   Done ] matching iOS ToolbarItemGroup
             Row(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .clip(CircleShape)
-                    .background(pillFill)
-                    .border(0.75.dp, pillBorder, CircleShape),
+                    .height(38.dp)
+                    .drawLiquidGlass(
+                        backdrop = liquidBackdrop,
+                        shape = { LiquidCapsule() },
+                        specular = if (LiquidGlass.supportsRefraction) null else {
+                            { ios27FallbackSpecular(!isDark) }
+                        },
+                        depthShadow = { ios27FloatingChromeDepthShadow(!isDark) },
+                        layerBlock = {
+                            with(rightPillMotion) { applyTransform() }
+                        },
+                        effects = {
+                            applyIos27FloatingChromeGlass(
+                                density = density,
+                                isLightTheme = !isDark,
+                            )
+                        },
+                        onDrawSurface = if (LiquidGlass.supportsRefraction) null else {
+                            { drawRect(ios27FallbackSurfaceColor(!isDark)) }
+                        }
+                    )
+                    .then(rightPillMotion.highlightModifier { CircleShape })
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
                         .iosSpringClickable(targetScale = 0.88f) { onResetChat() }
-                        .padding(horizontal = 11.dp, vertical = 7.dp),
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = "New Chat",
                         tint = TextPrimary,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
 
                 if (onClose != null) {
                     Box(
                         modifier = Modifier
-                            .width(0.6.dp)
-                            .height(18.dp)
-                            .background(if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f))
-                    )
-                    Box(
-                        modifier = Modifier
                             .iosSpringClickable(targetScale = 0.90f) { onClose() }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            .padding(start = 4.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "Done",
                             color = TextPrimary,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = InterFontFamily
                         )
                     }
                 }
             }
         }
 
-        // Thin status bar strip directly below inline navbar matching FlowAiView.swift
+        // Single Grouped Status Banner directly below navbar matching iOS FlowAiView.swift
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(if (isDark) Color.White.copy(alpha = 0.055f) else Color.Black.copy(alpha = 0.035f))
+                .background(if (isDark) Color(0xFF161618) else Color(0xFFE9E9EE))
                 .iosSpringClickable(targetScale = 0.99f) { onConfigureGemini() }
-                .padding(horizontal = 16.dp, vertical = 7.dp),
+                .padding(horizontal = 16.dp, vertical = 7.5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(if (isGeminiActive) greenTint else Color(0xFFFF9F0A))
-            )
-            Text(
-                text = if (isGeminiActive) "Connected • $geminiModel" else "Offline Mode • Local timetable assistant",
-                color = TextSecondary,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                text = if (isGeminiActive) "Change" else "Add Key",
-                color = WaterBlue,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold
-            )
+            if (isGeminiActive) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(greenTint)
+                )
+                Text(
+                    text = "Connected • $geminiModel",
+                    color = TextSecondary,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "Change",
+                    color = WaterBlue,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            } else {
+                Icon(
+                    imageVector = PhosphorIcons.Fill.Sparkle,
+                    contentDescription = null,
+                    tint = purpleTint,
+                    modifier = Modifier.size(12.dp)
+                )
+                Text(
+                    text = "Offline assistant active • Add a Gemini key for AI reasoning",
+                    color = TextSecondary,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "Setup Key",
+                    color = purpleTint,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
 
-// ── Chat Bubble (Siri Liquid Direct Surface) ───────────────────────────────────
+// ── Chat Bubble (iOS FlowAiView 1:1 Bubbles) ───────────────────────────────────
 
 @Composable
 private fun ChatBubble(
-    message: ChatMessage,
-    onSuggestionClick: (String) -> Unit
+    message: ChatMessage
 ) {
     val isUser = message.role == ChatMessage.Role.USER
     val isDark = ThemeState.isDark
@@ -440,211 +506,221 @@ private fun ChatBubble(
         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
     ) {
         if (isUser) {
-            // User Bubble — Apple iOS iMessage Electric Blue Glass Pill
-            val userBubbleShape = RoundedCornerShape(
-                topStart = 20.dp, topEnd = 6.dp,
-                bottomStart = 20.dp, bottomEnd = 20.dp
-            )
+            // User Bubble — iOS Blue Pill matching FlowAiView.swift
+            val userBubbleShape = RoundedCornerShape(18.dp)
             Box(
                 modifier = Modifier
-                    .widthIn(max = 285.dp)
-                    .shadow(
-                        elevation = 8.dp,
-                        shape = userBubbleShape,
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.10f),
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.20f else 0.05f)
-                    )
+                    .padding(start = 48.dp)
                     .clip(userBubbleShape)
-                    .background(
-                        Brush.verticalGradient(
-                            if (isDark) listOf(Color(0xFF0A84FF), Color(0xFF0070E0))
-                            else listOf(Color(0xFF007AFF), Color(0xFF0063CC))
-                        )
-                    )
-                    .border(
-                        width = 0.8.dp,
-                        color = Color.White.copy(alpha = 0.28f),
-                        shape = userBubbleShape
-                    )
+                    .background(WaterBlue)
             ) {
                 Text(
                     text = message.text,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        color = Color.White,
-                        lineHeight = 21.sp,
-                        fontWeight = FontWeight.Normal
-                    ),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    lineHeight = 20.5.sp,
+                    fontWeight = FontWeight.Normal,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                 )
             }
         } else {
-            // Assistant Bubble — Direct Borderless Surface
+            // Assistant Bubble — iOS Liquid Glass Card Bubble matching FlowAiView.swift
+            val cleanRaw = message.text
+                .replace(Regex("""^⚡\s*\*[^*]+\*:\s*\n+"""), "")
+                .replace(Regex("""^⚡\s*Flow AI.*?\n+"""), "")
+                .trim()
+
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Header badge
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(start = 2.dp)
-                ) {
-                    Icon(
-                        imageVector = PhosphorIcons.Fill.Sparkle,
-                        contentDescription = null,
-                        tint = if (isDark) Color.White.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.70f),
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = "Flow AI",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = TextSecondary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            letterSpacing = 0.5.sp
-                        )
-                    )
-                }
-
-                // Sanitize any debug or mechanical prefix
-                val cleanRaw = message.text
-                    .replace(Regex("""^⚡\s*\*[^*]+\*:\s*\n+"""), "")
-                    .replace(Regex("""^⚡\s*Flow AI.*?\n+"""), "")
-                    .trim()
-
                 if (cleanRaw.isNotBlank()) {
                     val formattedText = cleanRaw.replace(Regex("(?m)^[*-]\\s+"), "• ")
-                    val parts = formattedText.split("**")
-                    val annotated = buildAnnotatedString(parts)
-                    Text(
-                        text = annotated,
-                        style = MaterialTheme.typography.bodyMedium.copy(
+                    val annotated = buildMarkdownAnnotatedString(formattedText)
+                    val assistantShape = RoundedCornerShape(18.dp)
+
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 32.dp)
+                            .clip(assistantShape)
+                            .background(
+                                if (isDark) Color(0xFF1C1C1E).copy(alpha = 0.88f)
+                                else Color.White
+                            )
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = if (isDark) 0.08f else 0.35f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                            .border(
+                                width = 0.7.dp,
+                                brush = Brush.verticalGradient(
+                                    listOf(
+                                        if (isDark) Color.White.copy(alpha = 0.22f) else Color.White,
+                                        if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.08f)
+                                    )
+                                ),
+                                shape = assistantShape
+                            )
+                    ) {
+                        Text(
+                            text = annotated,
                             color = TextPrimary,
-                            lineHeight = 22.sp,
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.Normal
-                        ),
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
+                            lineHeight = 21.sp,
+                            fontWeight = FontWeight.Normal,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
                 }
 
-                // Action card below the response (Apple Siri Widget)
+                // Action card below the bubble (when local tools return rich widgets)
                 message.actionCard?.let { card ->
                     ActionCardView(card = card)
                 }
-
-                // Interactive quick-reply suggestion chips below the response
-                if (message.suggestions.isNotEmpty()) {
-                    SuggestionChips(
-                        suggestions = message.suggestions,
-                        onSuggestionClick = onSuggestionClick
-                    )
-                }
             }
         }
-
-        // Timestamp
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = formatTime(message.timestampMs),
-            style = MaterialTheme.typography.labelSmall.copy(
-                color = TextMuted.copy(alpha = 0.70f),
-                fontSize = 10.sp
-            ),
-            modifier = Modifier.padding(horizontal = 6.dp)
-        )
     }
 }
 
-private fun buildAnnotatedString(parts: List<String>): androidx.compose.ui.text.AnnotatedString {
+private val MarkdownHeadingRegex = Regex("""(?m)^#{1,4}\s+(.+)$""")
+private val MarkdownSpanRegex = Regex("""\*\*(.+?)\*\*|~~(.+?)~~|`([^`]+)`|\*([^*\n]+)\*""")
+
+private fun buildMarkdownAnnotatedString(raw: String): androidx.compose.ui.text.AnnotatedString {
+    val lines = raw.lines()
     val builder = androidx.compose.ui.text.AnnotatedString.Builder()
-    parts.forEachIndexed { index, part ->
-        if (index % 2 == 0) {
-            builder.append(part)
-        } else {
+    lines.forEachIndexed { lineIdx, line ->
+        val headingMatch = MarkdownHeadingRegex.matchEntire(line.trimStart())
+        if (headingMatch != null) {
             builder.pushStyle(
-                androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)
+                androidx.compose.ui.text.SpanStyle(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.5.sp
+                )
             )
-            builder.append(part)
+            appendStyledInlineMarkdown(builder, headingMatch.groupValues[1])
             builder.pop()
+        } else {
+            appendStyledInlineMarkdown(builder, line)
         }
+        if (lineIdx < lines.lastIndex) builder.append("\n")
     }
     return builder.toAnnotatedString()
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private fun appendStyledInlineMarkdown(
+    builder: androidx.compose.ui.text.AnnotatedString.Builder,
+    text: String
+) {
+    var lastIndex = 0
+    for (match in MarkdownSpanRegex.findAll(text)) {
+        if (match.range.first > lastIndex) {
+            builder.append(text.substring(lastIndex, match.range.first))
+        }
+        val boldContent = match.groups[1]?.value
+        val strikeContent = match.groups[2]?.value
+        val codeContent = match.groups[3]?.value
+        val italicContent = match.groups[4]?.value
+        when {
+            boldContent != null -> {
+                builder.pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold))
+                builder.append(boldContent)
+                builder.pop()
+            }
+            strikeContent != null -> {
+                builder.pushStyle(
+                    androidx.compose.ui.text.SpanStyle(
+                        textDecoration = TextDecoration.LineThrough,
+                        fontWeight = FontWeight.Normal
+                    )
+                )
+                builder.append(strikeContent)
+                builder.pop()
+            }
+            codeContent != null -> {
+                builder.pushStyle(
+                    androidx.compose.ui.text.SpanStyle(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.5.sp
+                    )
+                )
+                builder.append(codeContent)
+                builder.pop()
+            }
+            italicContent != null -> {
+                builder.pushStyle(androidx.compose.ui.text.SpanStyle(fontStyle = FontStyle.Italic))
+                builder.append(italicContent)
+                builder.pop()
+            }
+        }
+        lastIndex = match.range.last + 1
+    }
+    if (lastIndex < text.length) {
+        builder.append(text.substring(lastIndex))
+    }
+}
+
 @Composable
-private fun SuggestionChips(
-    suggestions: List<String>,
-    onSuggestionClick: (String) -> Unit
+private fun QuickChipsBar(
+    isGeminiActive: Boolean,
+    dynamicChips: List<String>,
+    enabled: Boolean,
+    onChipClick: (String) -> Unit
 ) {
     val isDark = ThemeState.isDark
+    val baseChips = remember(isGeminiActive) {
+        if (isGeminiActive) {
+            listOf("Today's schedule", "When am I free?", "Attendance status", "Upcoming exams", "Due tasks")
+        } else {
+            listOf("Setup Gemini", "Today's schedule", "Next class?", "When am I free?", "Attendance status", "Due tasks", "Upcoming exams")
+        }
+    }
+    val mergedChips = remember(dynamicChips, baseChips) {
+        buildList {
+            for (item in dynamicChips + baseChips) {
+                if (item.isNotBlank() && !contains(item)) add(item)
+            }
+        }
+    }
 
-    FlowRow(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp),
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        suggestions.forEach { suggestion ->
+        mergedChips.forEach { chip ->
             Box(
                 modifier = Modifier
-                    .shadow(
-                        elevation = 4.dp,
-                        shape = CircleShape,
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.08f)
-                    )
                     .clip(CircleShape)
-                    .background(
-                        if (isDark) Color.White.copy(alpha = 0.08f)
-                        else Color.White.copy(alpha = 0.85f)
-                    )
+                    .background(if (isDark) Color(0xFF1C1C1E) else Color.White)
                     .border(
-                        width = 0.9.dp,
-                        brush = Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = if (isDark) 0.32f else 0.65f),
-                                Color.White.copy(alpha = if (isDark) 0.08f else 0.15f)
-                            )
-                        ),
+                        width = 0.65.dp,
+                        color = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.09f),
                         shape = CircleShape
                     )
-                    .iosSpringClickable(targetScale = 0.92f) { onSuggestionClick(suggestion) }
+                    .iosSpringClickable(
+                        enabled = enabled,
+                        targetScale = 0.94f
+                    ) {
+                        onChipClick(chip)
+                    }
+                    .padding(horizontal = 13.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center
             ) {
-                // 3D Top Specular Highlight Shelf
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .clip(CircleShape)
-                        .background(
-                            Brush.verticalGradient(
-                                0.0f to Color.White.copy(alpha = if (isDark) 0.18f else 0.45f),
-                                0.5f to Color.Transparent
-                            )
-                        )
+                Text(
+                    text = chip,
+                    color = if (enabled) TextPrimary else TextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
                 )
-
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = PhosphorIcons.Fill.Sparkle,
-                        contentDescription = null,
-                        tint = if (isDark) Color.White.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.70f),
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = suggestion,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = TextPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.5.sp
-                        )
-                    )
-                }
             }
         }
     }
@@ -1940,114 +2016,38 @@ private fun AppGuidanceCardView(card: ActionCard.AppGuidanceCard) {
 
 @Composable
 private fun TypingIndicator() {
-    val isDark = ThemeState.isDark
-    val infiniteTransition = rememberInfiniteTransition(label = "typing_3d")
-    val bounceCycle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = LinearEasing)
-        ),
-        label = "bounce_cycle"
-    )
-
-    val bubbleShape = RoundedCornerShape(
-        topStart = 6.dp, topEnd = 20.dp,
-        bottomStart = 20.dp, bottomEnd = 20.dp
-    )
-
-    Box(
+    Row(
         modifier = Modifier
-            .shadow(
-                elevation = 10.dp,
-                shape = bubbleShape,
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.08f),
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.15f else 0.04f)
-            )
-            .clip(bubbleShape)
-            .background(
-                if (isDark) Color.White.copy(alpha = 0.08f)
-                else Color.White.copy(alpha = 0.78f)
-            )
-            .border(
-                1.dp,
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (isDark) 0.45f else 0.90f),
-                        Color.White.copy(alpha = if (isDark) 0.08f else 0.20f)
-                    )
-                ),
-                bubbleShape
-            )
-            .padding(horizontal = 16.dp, vertical = 13.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        // 3D Glass Top Specular Gloss Reflection
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .clip(bubbleShape)
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.White.copy(alpha = if (isDark) 0.16f else 0.40f),
-                        0.4f to Color.Transparent
-                    )
-                )
+        CircularProgressIndicator(
+            modifier = Modifier.size(14.dp),
+            strokeWidth = 1.8.dp,
+            color = TextSecondary
         )
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            (0 until 3).forEach { i ->
-                val phase = (bounceCycle + i * 0.22f) % 1f
-                val bounceY = (-sin(phase * 2 * PI).toFloat() * 4.5f).coerceAtMost(0f)
-                val dotAlpha = (0.50f + (-sin(phase * 2 * PI).toFloat() * 0.50f)).coerceIn(0.40f, 1f)
-
-                // 3D Liquid Glass Pearl Bead
-                Box(
-                    modifier = Modifier
-                        .size(8.5.dp)
-                        .graphicsLayer {
-                            translationY = bounceY
-                            alpha = dotAlpha
-                        }
-                        .shadow(
-                            elevation = 3.dp,
-                            shape = CircleShape,
-                            spotColor = Color(0xFF8B5CF6).copy(alpha = 0.55f)
-                        )
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    Color(0xFF8B5CF6),
-                                    Color(0xFF06B6D4)
-                                )
-                            )
-                        )
-                ) {
-                    // Specular highlight spot at top-left
-                    Box(
-                        modifier = Modifier
-                            .size(2.5.dp)
-                            .offset(x = 1.2.dp, y = 1.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.90f))
-                    )
-                }
-            }
-        }
+        Text(
+            text = "Thinking...",
+            color = TextSecondary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 
-// ── Chat Input Bar ────────────────────────────────────────────────────────────
+// ── Chat Input Bar (1:1 iOS FlowAiView Dock) ─────────────────────────────────
 
 @Composable
 private fun ChatInputBar(
     text: String,
     selectedImage: Bitmap?,
+    attachedDocumentName: String?,
+    attachedPageCount: Int,
     onTextChange: (String) -> Unit,
     onImageSelected: (Bitmap?) -> Unit,
+    onDocumentSelected: (String, List<Bitmap>) -> Unit,
     onClearImage: () -> Unit,
     onVoiceResult: (String) -> Unit,
     onSend: () -> Unit,
@@ -2055,21 +2055,39 @@ private fun ChatInputBar(
 ) {
     val context = LocalContext.current
     val isDark = ThemeState.isDark
+    val coroutineScope = rememberCoroutineScope()
 
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+    val mediaAndPdfPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
         if (uri != null) {
-            val bitmap = try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    val source = ImageDecoder.createSource(context.contentResolver, uri)
-                    ImageDecoder.decodeBitmap(source)
+            coroutineScope.launch {
+                val mime = context.contentResolver.getType(uri).orEmpty()
+                val fileName = resolveDisplayName(context, uri)
+                if (mime == "application/pdf" || fileName.endsWith(".pdf", ignoreCase = true)) {
+                    val pages = withContext(Dispatchers.IO) { renderPdfPagesToBitmaps(context, uri, maxPages = 5) }
+                    if (pages.isNotEmpty()) {
+                        onDocumentSelected(fileName.ifBlank { "Syllabus.pdf" }, pages)
+                    } else {
+                        android.widget.Toast.makeText(context, "Could not read PDF pages", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 } else {
-                    @Suppress("DEPRECATION")
-                    MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
+                    val bitmap = withContext(Dispatchers.IO) {
+                        try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                val source = ImageDecoder.createSource(context.contentResolver, uri)
+                                ImageDecoder.decodeBitmap(source)
+                            } else {
+                                @Suppress("DEPRECATION")
+                                MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
+                            }
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                    onImageSelected(bitmap)
                 }
-            } catch (e: Exception) {
-                null
             }
-            onImageSelected(bitmap)
         }
     }
 
@@ -2085,399 +2103,237 @@ private fun ChatInputBar(
 
     val canSend = (text.isNotBlank() || selectedImage != null) && !isLoading
 
-    // Breathing glow & subtle scale pulse for the Send button when active
-    val sendPulseTransition = rememberInfiniteTransition(label = "send_pulse")
-    val sendPulseScale by sendPulseTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = if (canSend) 1.05f else 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "send_scale_pulse"
-    )
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .background(if (isDark) Color(0xFF141416) else Color(0xFFF2F2F7))
     ) {
-        // iOS 27 Attached Visual Preview Card (Dynamic Pop-in)
-        AnimatedVisibility(
-            visible = selectedImage != null,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f))
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            if (selectedImage != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(FrostedGlass)
-                        .border(
-                            width = 1.dp,
-                            brush = Brush.verticalGradient(
-                                listOf(
-                                    Color(0xFFC084FC).copy(alpha = 0.6f),
-                                    Color(0xFF8B5CF6).copy(alpha = 0.3f),
-                                    Color.White.copy(alpha = 0.1f)
-                                )
-                            ),
-                            shape = RoundedCornerShape(20.dp)
-                        )
-                        .padding(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+            // Attached Image Preview Card
+            AnimatedVisibility(
+                visible = selectedImage != null,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                if (selectedImage != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(CardBackground)
+                            .border(
+                                width = 0.7.dp,
+                                color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f),
+                                shape = RoundedCornerShape(16.dp)
+                            )
+                            .padding(8.dp)
                     ) {
-                        Image(
-                            bitmap = selectedImage.asImageBitmap(),
-                            contentDescription = "Attached Timetable",
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .border(0.5.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(14.dp)),
-                            contentScale = ContentScale.Crop
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Image(
+                                bitmap = selectedImage.asImageBitmap(),
+                                contentDescription = "Attached Timetable",
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(12.dp)),
+                                contentScale = ContentScale.Crop
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Timetable Attached",
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        color = TextPrimary
-                                    )
+                                    text = attachedDocumentName ?: "Timetable / Syllabus Image",
+                                    color = TextPrimary,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(Color(0xFF8B5CF6).copy(alpha = 0.25f))
-                                        .border(0.5.dp, Color(0xFFC084FC).copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                                        .padding(horizontal = 5.dp, vertical = 1.dp)
-                                ) {
-                                    Text(
-                                        text = "AI VISION",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            color = Color(0xFFC084FC),
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 8.5.sp
-                                        )
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = "Ask Flow AI to extract & sync your schedule",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = TextSecondary.copy(alpha = 0.85f),
+                                Text(
+                                    text = if (attachedDocumentName != null) {
+                                        "$attachedPageCount page${if (attachedPageCount == 1) "" else "s"} ready • Ask to extract syllabus"
+                                    } else {
+                                        "Ask Flow AI to extract schedule or syllabus topics"
+                                    },
+                                    color = TextSecondary,
                                     fontSize = 11.sp
                                 )
-                            )
-                        }
-
-                        // Circular Glass Dismiss Button
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .border(0.5.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                                .iosSpringClickable(
-                                    targetScale = 0.86f,
-                                    hapticType = HapticFeedbackType.TextHandleMove,
-                                    onClick = onClearImage
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Remove image",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(15.dp)
-                            )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f))
+                                    .iosSpringClickable(
+                                        targetScale = 0.86f,
+                                        hapticType = HapticFeedbackType.TextHandleMove,
+                                        onClick = onClearImage
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Remove image",
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // 3D Floating Liquid Glass Island Dock
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .shadow(
-                    elevation = 16.dp,
-                    shape = CircleShape,
-                    spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.12f),
-                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.25f else 0.05f)
-                )
-                .clip(CircleShape)
-                .background(
-                    if (isDark) Color.White.copy(alpha = 0.09f)
-                    else Color.White.copy(alpha = 0.85f)
-                )
-                .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = if (isDark) 0.35f else 0.70f),
-                            Color.White.copy(alpha = if (isDark) 0.08f else 0.20f)
-                        )
-                    ),
-                    shape = CircleShape
-                )
-                .padding(horizontal = 6.dp, vertical = 5.dp)
-        ) {
-            // 3D Top Specular Shelf Glass Reflection
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(CircleShape)
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color.White.copy(alpha = if (isDark) 0.20f else 0.45f),
-                            0.45f to Color.White.copy(alpha = 0.02f),
-                            1.0f to Color.Transparent
-                        )
-                    )
-            )
-
+            // Clean Single-Line iOS Capsule Field + Circular ↑ Send Button
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Photo / Media Picker Button with spring haptic feedback
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .shadow(
-                            elevation = 3.dp,
-                            shape = CircleShape,
-                            spotColor = Color.Black.copy(alpha = if (isDark) 0.20f else 0.06f)
-                        )
-                        .clip(CircleShape)
-                        .background(
-                            if (selectedImage != null) Color.White.copy(alpha = 0.22f)
-                            else Color.White.copy(alpha = if (isDark) 0.08f else 0.16f)
-                        )
-                        .border(
-                            0.8.dp,
-                            if (selectedImage != null) Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.80f), Color.White.copy(alpha = 0.30f))
-                            ) else Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = if (isDark) 0.35f else 0.60f),
-                                    Color.White.copy(alpha = if (isDark) 0.06f else 0.15f)
-                                )
-                            ),
-                            CircleShape
-                        )
-                        .iosSpringClickable(
-                            targetScale = 0.88f,
-                            hapticType = HapticFeedbackType.TextHandleMove
-                        ) {
-                            imagePicker.launch("image/*")
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AddPhotoAlternate,
-                        contentDescription = "Attach Timetable Photo",
-                        tint = if (selectedImage != null) (if (isDark) Color.White else Color.Black) else TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                // Speech-to-Text Mic Button with spring haptic feedback
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .shadow(
-                            elevation = 3.dp,
-                            shape = CircleShape,
-                            spotColor = Color.Black.copy(alpha = if (isDark) 0.20f else 0.06f)
-                        )
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = if (isDark) 0.08f else 0.16f))
-                        .border(
-                            0.8.dp,
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = if (isDark) 0.35f else 0.60f),
-                                    Color.White.copy(alpha = if (isDark) 0.06f else 0.15f)
-                                )
-                            ),
-                            CircleShape
-                        )
-                        .iosSpringClickable(
-                            targetScale = 0.88f,
-                            hapticType = HapticFeedbackType.TextHandleMove
-                        ) {
-                            try {
-                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Flow AI…")
-                                }
-                                speechRecognizer.launch(intent)
-                            } catch (e: Exception) {
-                                android.widget.Toast.makeText(context, "Voice input not available", android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Mic,
-                        contentDescription = "Speak to Flow AI",
-                        tint = TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                // Borderless Text Input Field
-                TextField(
-                    value = text,
-                    onValueChange = onTextChange,
+                Row(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 2.dp),
-                    placeholder = {
-                        Text(
-                            text = if (selectedImage != null) "Ask about this timetable…" else "Ask Flow AI anything…",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                color = TextMuted.copy(alpha = 0.65f),
-                                fontSize = 14.5.sp
-                            )
+                        .heightIn(min = 42.dp)
+                        .clip(CircleShape)
+                        .background(if (isDark) Color(0xFF1C1C1E) else Color.White)
+                        .border(
+                            width = 0.7.dp,
+                            color = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f),
+                            shape = CircleShape
                         )
-                    },
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        disabledContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent,
-                        cursorColor = if (isDark) Color.White else Color.Black,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    ),
-                    maxLines = 4,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = {
-                        if (!isLoading && (text.isNotBlank() || selectedImage != null)) onSend()
-                    }),
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = TextPrimary,
-                        fontSize = 14.5.sp
-                    )
-                )
-
-                // 3D Liquid Glass Action Button (Send / Loading Indicator)
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .graphicsLayer {
-                            scaleX = sendPulseScale
-                            scaleY = sendPulseScale
-                        },
-                    contentAlignment = Alignment.Center
+                        .padding(start = 15.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Pulsing Glow Aura behind send button when active
-                    if (canSend) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .background(
-                                    Brush.radialGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = if (isDark) 0.20f else 0.35f),
-                                            Color.Transparent
-                                        )
-                                    ),
-                                    shape = CircleShape
-                                )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (text.isEmpty()) {
+                            Text(
+                                text = if (selectedImage != null) "Ask about this timetable..." else "Ask about schedule, bunks, tasks...",
+                                color = TextMuted.copy(alpha = 0.72f),
+                                fontSize = 14.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        BasicTextField(
+                            value = text,
+                            onValueChange = onTextChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            textStyle = TextStyle(
+                                color = TextPrimary,
+                                fontSize = 15.sp,
+                                lineHeight = 20.sp
+                            ),
+                            cursorBrush = SolidColor(WaterBlue),
+                            maxLines = 4,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = {
+                                if (canSend) onSend()
+                            })
+                        )
+                    }
+
+                    // Borderless inline photo & voice icons matching native iOS style
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .iosSpringClickable(
+                                targetScale = 0.88f,
+                                hapticType = HapticFeedbackType.TextHandleMove
+                            ) {
+                                mediaAndPdfPicker.launch(arrayOf("image/*", "application/pdf"))
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AddPhotoAlternate,
+                            contentDescription = "Attach Timetable Photo or Syllabus PDF",
+                            tint = if (selectedImage != null) WaterBlue else TextSecondary.copy(alpha = 0.75f),
+                            modifier = Modifier.size(18.dp)
                         )
                     }
 
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .shadow(
-                                elevation = if (canSend) 8.dp else 0.dp,
-                                shape = CircleShape,
-                                spotColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.18f)
-                            )
-                            .clip(CircleShape)
-                            .background(
-                                if (canSend) Brush.verticalGradient(
-                                    listOf(
-                                        if (isDark) Color.White else Color(0xFF1E222A),
-                                        if (isDark) Color(0xFFE2E4E9) else Color(0xFF14171E)
-                                    )
-                                ) else Brush.linearGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = if (isDark) 0.06f else 0.12f),
-                                        Color.White.copy(alpha = if (isDark) 0.04f else 0.08f)
-                                    )
-                                )
-                            )
-                            .border(
-                                width = if (canSend) 1.dp else 0.6.dp,
-                                brush = if (canSend) Brush.verticalGradient(
-                                    listOf(Color.White.copy(alpha = 0.90f), Color.White.copy(alpha = 0.40f))
-                                ) else Brush.verticalGradient(
-                                    listOf(Color.White.copy(alpha = 0.18f), Color.Transparent)
-                                ),
-                                shape = CircleShape
-                            )
-                            .then(
-                                if (canSend) {
-                                    Modifier.iosSpringClickable(
-                                        targetScale = 0.84f,
-                                        hapticType = HapticFeedbackType.TextHandleMove,
-                                        onClick = onSend
-                                    )
-                                } else Modifier
-                            ),
+                            .size(30.dp)
+                            .iosSpringClickable(
+                                targetScale = 0.88f,
+                                hapticType = HapticFeedbackType.TextHandleMove
+                            ) {
+                                try {
+                                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Flow AI…")
+                                    }
+                                    speechRecognizer.launch(intent)
+                                } catch (e: Exception) {
+                                    android.widget.Toast.makeText(context, "Voice input not available", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            },
                         contentAlignment = Alignment.Center
                     ) {
-                        // 3D Glass Specular Highlight Crescent
-                        if (canSend) {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                drawOval(
-                                    brush = Brush.verticalGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = 0.70f),
-                                            Color.Transparent
-                                        )
-                                    ),
-                                    topLeft = Offset(size.width * 0.18f, size.height * 0.08f),
-                                    size = Size(size.width * 0.64f, size.height * 0.35f)
-                                )
-                            }
-                        }
+                        Icon(
+                            imageVector = Icons.Default.Mic,
+                            contentDescription = "Speak to Flow AI",
+                            tint = TextSecondary.copy(alpha = 0.75f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
 
-                        if (isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(17.dp),
-                                strokeWidth = 2.dp,
-                                color = if (canSend && isDark) Color.Black else Color.White
-                            )
-                        } else {
-                            Icon(
-                                imageVector = PhosphorIcons.Regular.PaperPlaneRight,
-                                contentDescription = "Send",
-                                tint = if (canSend) (if (isDark) Color(0xFF14171E) else Color.White) else TextMuted.copy(alpha = 0.5f),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                // Circular iOS Send Button (`↑`)
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                canSend -> WaterBlue
+                                isDark -> Color(0xFF2C2C2E)
+                                else -> Color(0xFFC7C7CC)
+                            }
+                        )
+                        .then(
+                            if (canSend) {
+                                Modifier.iosSpringClickable(
+                                    targetScale = 0.86f,
+                                    hapticType = HapticFeedbackType.TextHandleMove,
+                                    onClick = onSend
+                                )
+                            } else Modifier
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = Color.White
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.ArrowUpward,
+                            contentDescription = "Send",
+                            tint = if (canSend) Color.White else if (isDark) Color(0xFF8E8E93) else Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }
@@ -2485,8 +2341,43 @@ private fun ChatInputBar(
     }
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+private fun resolveDisplayName(context: android.content.Context, uri: Uri): String {
+    return runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) cursor.getString(idx) else null
+            } else null
+        }
+    }.getOrNull().orEmpty()
+}
 
-private fun formatTime(ms: Long): String {
-    return SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(ms))
+private fun renderPdfPagesToBitmaps(
+    context: android.content.Context,
+    uri: Uri,
+    maxPages: Int = 5
+): List<Bitmap> {
+    val result = mutableListOf<Bitmap>()
+    try {
+        context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+            PdfRenderer(pfd).use { renderer ->
+                val count = minOf(renderer.pageCount, maxPages)
+                for (i in 0 until count) {
+                    renderer.openPage(i).use { page ->
+                        val maxWidth = 1200
+                        val scale = if (page.width > 0) (maxWidth.toFloat() / page.width).coerceAtMost(2f) else 1f
+                        val targetW = (page.width * scale).toInt().coerceAtLeast(1)
+                        val targetH = (page.height * scale).toInt().coerceAtLeast(1)
+                        val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                        Canvas(bmp).drawColor(AndroidColor.WHITE)
+                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        result += bmp
+                    }
+                }
+            }
+        }
+    } catch (e: Exception) {
+        android.util.Log.e("FlowAiPdf", "PDF render failed", e)
+    }
+    return result
 }

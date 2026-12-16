@@ -1,6 +1,9 @@
 package com.anish18.classflow.core.designsystem.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -12,8 +15,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -27,6 +32,7 @@ import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenu
 import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuDivider
+import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuHairline
 import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuItem
 import com.anish18.classflow.core.designsystem.glass.agsl.components.liquidMenuItemReveal
 
@@ -219,7 +225,8 @@ fun <T> LiquidActionContextMenu(
 
 /**
  * Authentic Apple iOS Liquid Glass Dropdown Menu for form controls and selectors.
- * Delegates directly to [LiquidGlassMenu] with hairline dividers and selection checkmark.
+ * Morphs seamlessly out of the right-side choose pill at [anchorBounds] using [LiquidGlassMenu],
+ * with optional hairline dividers, leading icons/dots, and selection checkmark.
  */
 @Composable
 fun <T> IosLiquidDropdownMenu(
@@ -233,7 +240,17 @@ fun <T> IosLiquidDropdownMenu(
     backdrop: Backdrop = LocalBackdrop.current,
     liquidBackdrop: LiquidGlassBackdrop = remember(backdrop) { backdrop.toLiquidGlassBackdrop() },
     accentColor: Color = Color(0xFF0091FF),
-    width: Dp = 170.dp
+    width: Dp = 196.dp,
+    cornerRadius: Dp = 30.dp,
+    showHairlines: Boolean = true,
+    leadingIcons: Map<T, ImageVector> = emptyMap(),
+    leadingDots: Map<T, Color> = emptyMap(),
+    dividerAfterIndices: Set<Int> = emptySet(),
+    anchorSurfaceColor: Color = Color.Unspecified,
+    anchorBorderColor: Color = Color.Unspecified,
+    anchorContent: (@Composable (morph: Float) -> Unit)? = null,
+    onOriginVisibilityChanged: ((hidden: Boolean) -> Unit)? = null,
+    onDismissFinished: (() -> Unit)? = null
 ) {
     val density = LocalDensity.current
     val effectiveLiquidGlassBackdrop = liquidBackdrop
@@ -252,18 +269,57 @@ fun <T> IosLiquidDropdownMenu(
     LiquidGlassMenu(
         expanded = visible,
         onDismissRequest = onDismissRequest,
+        onCollapseFinished = onDismissFinished,
         anchorBounds = effectiveAnchor,
         backdrop = effectiveLiquidGlassBackdrop,
         width = width,
+        cornerRadius = cornerRadius,
+        anchorSurfaceColor = anchorSurfaceColor,
+        anchorBorderColor = anchorBorderColor,
+        anchorContent = anchorContent,
+        onOriginVisibilityChanged = onOriginVisibilityChanged,
         modifier = modifier
     ) {
+        var revealIdx = 0
         items.forEachIndexed { index, (value, label) ->
+            if (index > 0) {
+                if ((index - 1) in dividerAfterIndices) {
+                    LiquidGlassMenuDivider(modifier = Modifier.liquidMenuItemReveal(revealIdx++))
+                } else if (showHairlines) {
+                    LiquidGlassMenuHairline(modifier = Modifier.liquidMenuItemReveal(revealIdx++))
+                }
+            }
+            val rowIcon = leadingIcons[value]
+            val rowDot = leadingDots[value]
             LiquidGlassMenuItem(
                 text = label,
                 selected = (value == selectedItem),
                 selectedColor = accentColor,
                 textStyle = itemTextStyle,
-                modifier = Modifier.liquidMenuItemReveal(index),
+                modifier = Modifier.liquidMenuItemReveal(revealIdx++),
+                leadingIcon = when {
+                    rowIcon != null -> {
+                        {
+                            Icon(
+                                imageVector = rowIcon,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    rowDot != null -> {
+                        {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(rowDot)
+                            )
+                        }
+                    }
+                    else -> null
+                },
                 onClick = {
                     onItemSelected(value)
                     onDismissRequest()

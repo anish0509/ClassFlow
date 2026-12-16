@@ -656,6 +656,10 @@ fun TaskDetailsLiquidDialog(
         visible = true,
         onDismissRequest = onDismissRequest,
         title = "Task Details",
+        cornerRadius = 32.dp,
+        showDragHandle = true,
+        containerColor = liquidIosSheetBackground(),
+        solidContainer = true,
         avoidNavBar = true
     ) {
         Column(
@@ -786,6 +790,10 @@ fun ExamDetailsLiquidDialog(
         visible = true,
         onDismissRequest = onDismissRequest,
         title = "Exam Details",
+        cornerRadius = 32.dp,
+        showDragHandle = true,
+        containerColor = liquidIosSheetBackground(),
+        solidContainer = true,
         avoidNavBar = true
     ) {
         Column(
@@ -954,6 +962,10 @@ fun AllDeadlinesLiquidDialog(
         visible = visible,
         onDismissRequest = onDismissRequest,
         title = "Tasks & Exams",
+        cornerRadius = 32.dp,
+        showDragHandle = true,
+        containerColor = liquidIosSheetBackground(),
+        solidContainer = true,
         avoidNavBar = true
     ) {
         Column(

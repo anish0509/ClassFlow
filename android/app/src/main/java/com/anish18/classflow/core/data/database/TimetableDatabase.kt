@@ -19,9 +19,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Task::class,
         CourseAttachment::class,
         Holiday::class,
-        Exam::class
+        Exam::class,
+        SyllabusTopic::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class TimetableDatabase : RoomDatabase() {
@@ -32,6 +33,7 @@ abstract class TimetableDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
     abstract fun holidayDao(): HolidayDao
     abstract fun examDao(): ExamDao
+    abstract fun syllabusTopicDao(): SyllabusTopicDao
 
     companion object {
         val MIGRATION_9_10 = object : Migration(9, 10) {
@@ -79,7 +81,36 @@ abstract class TimetableDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `syllabus_topics` (
+                        `id` TEXT NOT NULL,
+                        `courseId` TEXT NOT NULL,
+                        `unitTitle` TEXT NOT NULL DEFAULT 'Unit 1',
+                        `topicTitle` TEXT NOT NULL,
+                        `isCompleted` INTEGER NOT NULL DEFAULT 0,
+                        `linkedExamId` TEXT DEFAULT NULL,
+                        `estimatedMinutes` INTEGER NOT NULL DEFAULT 45,
+                        `sortOrder` INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`courseId`) REFERENCES `courses`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_syllabus_topics_courseId` ON `syllabus_topics` (`courseId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_syllabus_topics_linkedExamId` ON `syllabus_topics` (`linkedExamId`)")
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(
+            MIGRATION_9_10,
+            MIGRATION_10_11,
+            MIGRATION_11_12,
+            MIGRATION_12_13,
+            MIGRATION_13_14
+        )
 
         @Volatile
         private var INSTANCE: TimetableDatabase? = null

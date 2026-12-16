@@ -1,6 +1,7 @@
 package com.anish18.classflow.core.designsystem.theme
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -9,6 +10,7 @@ object ThemeState {
     var isDark by mutableStateOf(false)
     private var openDialogCount by mutableStateOf(0)
     var isDialogOpen by mutableStateOf(false)
+    private val sheetProgressByToken = mutableStateMapOf<Any, Pair<Int, Float>>()
 
     fun registerDialog() {
         openDialogCount++
@@ -20,9 +22,29 @@ object ThemeState {
         isDialogOpen = openDialogCount > 0
     }
 
+    fun updateSheetProgress(token: Any, depth: Int, progress: Float) {
+        val clamped = progress.coerceIn(0f, 1f)
+        if (clamped <= 0.001f) {
+            sheetProgressByToken.remove(token)
+        } else {
+            sheetProgressByToken[token] = depth to clamped
+        }
+    }
+
+    fun recessProgressAbove(depth: Int): Float {
+        var maxProgress = 0f
+        for (entry in sheetProgressByToken.values) {
+            if (entry.first == depth + 1 && entry.second > maxProgress) {
+                maxProgress = entry.second
+            }
+        }
+        return maxProgress
+    }
+
     fun resetDialogs() {
         openDialogCount = 0
         isDialogOpen = false
+        sheetProgressByToken.clear()
     }
 
     var wallpaperType by mutableStateOf("default") // "default", "solid", "gradient", "custom_image"

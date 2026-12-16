@@ -284,7 +284,9 @@ interface AssistantOrchestrator {
     suspend fun process(
         userText: String,
         history: List<ChatMessage>,
-        imageBitmap: android.graphics.Bitmap? = null
+        imageBitmap: android.graphics.Bitmap? = null,
+        extraImages: List<android.graphics.Bitmap> = emptyList(),
+        documentName: String? = null
     ): AssistantResponse
 }
 

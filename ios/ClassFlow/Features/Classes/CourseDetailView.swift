@@ -8,8 +8,6 @@ public struct CourseDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     
-    @State private var goalSliderValue: Double = 75
-    @State private var isEditingGoal: Bool = false
     @State private var showingDeleteAlert: Bool = false
     @State private var sessionPendingDelete: ClassSession? = nil
     @State private var attachmentPendingDelete: CourseAttachment? = nil
@@ -22,6 +20,13 @@ public struct CourseDetailView: View {
     @State private var editingExam: ExamItem? = nil
     @State private var showingFileImporter: Bool = false
     @State private var attachmentError: String? = nil
+    @State private var showingAddTopicSheet: Bool = false
+    @State private var topicUnitDraft: String = "Unit 1"
+    @State private var topicTitleDraft: String = ""
+    @State private var topicExamIdDraft: String? = nil
+    @State private var topicMinutesDraft: Int = 45
+    @State private var studyPlanStatusMessage: String? = nil
+    @State private var showingFlowAiFromCourse: Bool = false
     
     public init(course: Course) {
         self.course = course
@@ -37,8 +42,7 @@ public struct CourseDetailView: View {
     
     public var body: some View {
         let current = liveCourse
-        let goal = targetGoal
-        let activeGoal = isEditingGoal ? Int(round(goalSliderValue)) : goal
+        let activeGoal = min(100, max(50, targetGoal))
         let percentage = store.attendancePercentage(for: current.id)
         let breakdown = store.attendanceBreakdown(for: current.id)
         let forecast = store.bunkForecast(for: current.id, customTargetGoal: activeGoal)
@@ -46,6 +50,8 @@ public struct CourseDetailView: View {
         let courseTasks = store.tasks(for: current.id)
         let courseExams = store.exams(for: current.id)
         let courseAttachments = store.attachments(for: current.id)
+        let syllabusTopics = store.syllabusTopics(for: current.id)
+        let syllabusStats = store.syllabusCompletion(for: current.id)
         
         NavigationStack {
             ScrollView(showsIndicators: false) {
@@ -158,13 +164,37 @@ public struct CourseDetailView: View {
                             
                             Spacer()
                             
-                            Label("Goal: \(activeGoal)%", systemImage: "target")
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            Menu {
+                                ForEach([60, 65, 70, 75, 80, 85, 90, 95, 100], id: \.self) { pct in
+                                    Button {
+                                        ThemeManager.shared.triggerHaptic()
+                                        updateGoal(pct)
+                                    } label: {
+                                        if activeGoal == pct {
+                                            Label("\(pct)%", systemImage: "checkmark")
+                                        } else {
+                                            Text("\(pct)%")
+                                        }
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "target")
+                                        .font(.system(size: 11, weight: .semibold))
+                                    Text("Goal: \(activeGoal)%")
+                                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                }
                                 .foregroundColor(current.color)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 5)
-                                .background(Capsule().fill(current.color.opacity(0.15)))
-                                .accessibilityIdentifier("courseGoalBadge")
+                                .background(Capsule().fill(current.color.opacity(0.14)))
+                                .overlay(
+                                    Capsule().strokeBorder(current.color.opacity(0.26), lineWidth: 0.75)
+                                )
+                            }
+                            .accessibilityIdentifier("courseGoalBadge")
                         }
                         
                         HStack(spacing: 18) {
@@ -213,80 +243,6 @@ public struct CourseDetailView: View {
                             Spacer()
                         }
 
-                        // Interactive Goal Slider Card
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 8) {
-                                Label("Target Goal", systemImage: "slider.horizontal.3")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(.secondary)
-
-                                Spacer()
-
-                                HStack(spacing: 6) {
-                                    ForEach([75, 80, 85], id: \.self) { preset in
-                                        Button {
-                                            ThemeManager.shared.triggerHaptic()
-                                            goalSliderValue = Double(preset)
-                                            updateGoal(preset)
-                                        } label: {
-                                            Text("\(preset)%")
-                                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                                .foregroundColor(activeGoal == preset ? .white : .secondary)
-                                                .padding(.horizontal, 8)
-                                                .padding(.vertical, 3.5)
-                                                .background(
-                                                    Capsule().fill(
-                                                        activeGoal == preset
-                                                            ? current.color
-                                                            : CFTheme.cardBorder(colorScheme).opacity(0.45)
-                                                    )
-                                                )
-                                        }
-                                        .buttonStyle(.plain)
-                                        .accessibilityIdentifier("goalPreset_\(preset)")
-                                    }
-                                }
-                            }
-
-                            HStack(spacing: 10) {
-                                Text("50%")
-                                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                    .foregroundColor(.secondary)
-
-                                Slider(
-                                    value: Binding(
-                                        get: { goalSliderValue },
-                                        set: { newVal in
-                                            goalSliderValue = Double(min(95, max(50, Int(round(newVal)))))
-                                        }
-                                    ),
-                                    in: 50...95,
-                                    step: 1,
-                                    onEditingChanged: { editing in
-                                        isEditingGoal = editing
-                                        if !editing {
-                                            ThemeManager.shared.triggerHaptic()
-                                            updateGoal(Int(round(goalSliderValue)))
-                                        }
-                                    }
-                                )
-                                .tint(current.color)
-                                .accessibilityIdentifier("courseGoalSlider")
-                                .accessibilityValue("\(activeGoal) percent")
-
-                                Text("95%")
-                                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        .padding(12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(CFTheme.elevatedPill(colorScheme))
-                        )
-                        
-                        Divider()
-                        
                         // Bunk Calculator Advice Banner
                         HStack(spacing: 12) {
                             Image(systemName: forecast.canBunk ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
@@ -598,7 +554,164 @@ public struct CourseDetailView: View {
                             )
                     )
                     
-                    // 9. Delete Course Button
+                    // 9. Syllabus Checklist & AI Study Plan
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            HStack(spacing: 8) {
+                                Text("Syllabus Checklist")
+                                    .font(.system(size: 18, weight: .bold))
+                                    .foregroundColor(.primary)
+                                if syllabusStats.total > 0 {
+                                    Text("\(syllabusStats.completed)/\(syllabusStats.total) • \(Int(round(syllabusStats.percentage)))%")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundColor(current.color)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(Capsule().fill(current.color.opacity(0.16)))
+                                }
+                            }
+                            Spacer()
+                            Button {
+                                topicUnitDraft = syllabusTopics.last?.unitTitle ?? "Unit 1"
+                                topicTitleDraft = ""
+                                topicExamIdDraft = courseExams.first?.id
+                                topicMinutesDraft = 45
+                                showingAddTopicSheet = true
+                            } label: {
+                                Label("Add Topic", systemImage: "plus.circle.fill")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundColor(current.color)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        if syllabusStats.total > 0 {
+                            ProgressView(value: Double(syllabusStats.completed), total: Double(syllabusStats.total))
+                                .tint(current.color)
+                        }
+
+                        if syllabusTopics.isEmpty {
+                            Text("Add units and topics manually, or scan a syllabus PDF / photo inside Flow AI.")
+                                .font(.system(size: 13))
+                                .foregroundColor(.secondary)
+
+                            Button {
+                                showingFlowAiFromCourse = true
+                            } label: {
+                                Label("Scan Syllabus in Flow AI", systemImage: "sparkles")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundColor(current.color)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                                    .background(RoundedRectangle(cornerRadius: 12).fill(current.color.opacity(0.14)))
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            let examMap = Dictionary(courseExams.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                            VStack(spacing: 8) {
+                                ForEach(syllabusTopics) { topic in
+                                    HStack(spacing: 10) {
+                                        Button {
+                                            ThemeManager.shared.triggerHaptic()
+                                            store.toggleSyllabusTopic(id: topic.id)
+                                        } label: {
+                                            Image(systemName: topic.isCompleted ? "checkmark.circle.fill" : "circle")
+                                                .font(.system(size: 18))
+                                                .foregroundColor(topic.isCompleted ? .green : .secondary)
+                                        }
+                                        .buttonStyle(.plain)
+
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(topic.topicTitle)
+                                                .font(.system(size: 13.5, weight: .medium))
+                                                .strikethrough(topic.isCompleted)
+                                                .foregroundColor(topic.isCompleted ? .secondary : .primary)
+                                                .lineLimit(2)
+
+                                            HStack(spacing: 6) {
+                                                Text("\(topic.unitTitle) • \(topic.estimatedMinutes)m")
+                                                    .font(.system(size: 11, weight: .semibold))
+                                                    .foregroundColor(current.color)
+
+                                                if !courseExams.isEmpty {
+                                                    Menu {
+                                                        Button("No Linked Exam") {
+                                                            store.linkSyllabusTopic(id: topic.id, examId: nil)
+                                                        }
+                                                        ForEach(courseExams) { ex in
+                                                            Button("\(ex.title) (\(ex.examDate))") {
+                                                                store.linkSyllabusTopic(id: topic.id, examId: ex.id)
+                                                            }
+                                                        }
+                                                    } label: {
+                                                        Label(
+                                                            topic.linkedExamId.flatMap { examMap[$0]?.title } ?? "Link exam",
+                                                            systemImage: "link"
+                                                        )
+                                                        .font(.system(size: 10.5, weight: .semibold))
+                                                        .foregroundColor(.blue)
+                                                        .padding(.horizontal, 6)
+                                                        .padding(.vertical, 2)
+                                                        .background(Capsule().fill(Color.blue.opacity(0.14)))
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Spacer(minLength: 4)
+
+                                        Button {
+                                            store.deleteSyllabusTopic(id: topic.id)
+                                        } label: {
+                                            Image(systemName: "trash")
+                                                .font(.system(size: 12))
+                                                .foregroundColor(.red.opacity(0.85))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                    .padding(10)
+                                    .background(RoundedRectangle(cornerRadius: 12).fill(CFTheme.elevatedPill(colorScheme)))
+                                }
+                            }
+
+                            Button {
+                                ThemeManager.shared.triggerHaptic()
+                                let created = store.generateRevisionPlan(forCourseId: current.id)
+                                if created.isEmpty {
+                                    studyPlanStatusMessage = syllabusTopics.allSatisfy(\.isCompleted)
+                                        ? "All topics are already marked complete."
+                                        : "Study blocks already exist in Tasks."
+                                } else {
+                                    studyPlanStatusMessage = "Scheduled \(created.count) revision block\(created.count == 1 ? "" : "s") into free timetable gaps."
+                                }
+                            } label: {
+                                Label("Generate Revision Schedule", systemImage: "sparkles")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(current.color)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 11)
+                                    .background(RoundedRectangle(cornerRadius: 14).fill(current.color.opacity(0.16)))
+                            }
+                            .buttonStyle(.plain)
+
+                            if let studyPlanStatusMessage {
+                                Text(studyPlanStatusMessage)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                    .padding(18)
+                    .background(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(CFTheme.groupedCardFill(colorScheme))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                    .strokeBorder(CFTheme.cardBorder(colorScheme), lineWidth: 0.8)
+                            )
+                    )
+
+                    // 10. Delete Course Button
                     Button(action: { showingDeleteAlert = true }) {
                         HStack {
                             Spacer()
@@ -631,14 +744,6 @@ public struct CourseDetailView: View {
                     Button("Edit") {
                         showingEditCourse = true
                     }
-                }
-            }
-            .onAppear {
-                goalSliderValue = Double(targetGoal)
-            }
-            .onChange(of: targetGoal) { _, newGoal in
-                if !isEditingGoal {
-                    goalSliderValue = Double(newGoal)
                 }
             }
             .alert("Delete Class Session?", isPresented: Binding(
@@ -713,6 +818,55 @@ public struct CourseDetailView: View {
                 allowsMultipleSelection: false
             ) { result in
                 importAttachmentResult(result, courseId: current.id)
+            }
+            .sheet(isPresented: $showingFlowAiFromCourse) {
+                FlowAiView()
+            }
+            .sheet(isPresented: $showingAddTopicSheet) {
+                NavigationStack {
+                    Form {
+                        Section("Syllabus Topic") {
+                            TextField("Unit (e.g. Unit 1: Graphs)", text: $topicUnitDraft)
+                            TextField("Topic title", text: $topicTitleDraft)
+                            Picker("Duration", selection: $topicMinutesDraft) {
+                                Text("30 mins").tag(30)
+                                Text("45 mins").tag(45)
+                                Text("60 mins").tag(60)
+                            }
+                        }
+                        if !courseExams.isEmpty {
+                            Section("Link Exam") {
+                                Picker("Exam", selection: $topicExamIdDraft) {
+                                    Text("None").tag(Optional<String>.none)
+                                    ForEach(courseExams) { exam in
+                                        Text("\(exam.title) (\(exam.examDate))").tag(Optional(exam.id))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .navigationTitle("Add Topic")
+                    .inlineNavigationTitle()
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") { showingAddTopicSheet = false }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Save") {
+                                let clean = topicTitleDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard !clean.isEmpty else { return }
+                                _ = store.saveSyllabusTopics(
+                                    courseId: current.id,
+                                    entries: [(topicUnitDraft, clean, topicMinutesDraft)],
+                                    linkedExamId: topicExamIdDraft
+                                )
+                                showingAddTopicSheet = false
+                            }
+                            .disabled(topicTitleDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    }
+                }
+                .presentationDetents([.medium])
             }
         }
     }

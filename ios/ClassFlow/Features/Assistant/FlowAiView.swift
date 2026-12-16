@@ -1,4 +1,22 @@
 import SwiftUI
+import UniformTypeIdentifiers
+#if canImport(PhotosUI)
+import PhotosUI
+#endif
+#if canImport(PDFKit)
+import PDFKit
+#endif
+#if canImport(UIKit)
+import UIKit
+#endif
+
+private struct FlowAiAttachment: Equatable {
+    let fileName: String
+    let mimeType: String
+    let imageDataList: [Data]
+    let extractedText: String?
+    let previewSummary: String
+}
 
 private struct FlowAiChatMessage: Identifiable, Equatable {
     let id = UUID()
@@ -22,6 +40,12 @@ public struct FlowAiView: View {
     @State private var keyTestFeedback: (ok: Bool, message: String)? = nil
     @State private var showingRemoveKeyAlert: Bool = false
     @State private var messages: [FlowAiChatMessage] = []
+    @State private var pendingAttachment: FlowAiAttachment? = nil
+    @State private var showingFileImporter: Bool = false
+    @State private var showingPhotoPicker: Bool = false
+    #if canImport(PhotosUI)
+    @State private var selectedPhotoItem: PhotosPickerItem? = nil
+    #endif
 
     private let availableModels: [(id: String, label: String)] = [
         ("gemini-2.5-flash", "Gemini 2.5 Flash (Fast & Smart)"),
@@ -259,32 +283,106 @@ public struct FlowAiView: View {
     }
 
     private var inputBar: some View {
-        HStack(spacing: 10) {
-            TextField("Ask about schedule, bunks, tasks...", text: $queryText)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 11)
-                .background(Capsule().fill(.ultraThinMaterial))
-                .overlay(Capsule().strokeBorder(CFTheme.controlStroke(colorScheme), lineWidth: 0.6))
-                .submitLabel(.send)
-                .onSubmit {
-                    sendMessage()
+        VStack(spacing: 8) {
+            if let attachment = pendingAttachment {
+                HStack(spacing: 10) {
+                    Image(systemName: attachment.mimeType.contains("pdf") ? "doc.richtext.fill" : "photo.fill")
+                        .foregroundColor(.blue)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(attachment.fileName)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .lineLimit(1)
+                        Text(attachment.previewSummary)
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Button {
+                        pendingAttachment = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
                 }
-
-            Button(action: sendMessage) {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 32))
-                    .foregroundColor(canSend ? .blue : .secondary.opacity(0.4))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 12).fill(.ultraThinMaterial))
             }
-            .disabled(!canSend)
-            .accessibilityIdentifier("flowAiSendButton")
+
+            HStack(spacing: 10) {
+                Menu {
+                    #if canImport(PhotosUI)
+                    Button {
+                        showingPhotoPicker = true
+                    } label: {
+                        Label("Photo / Screenshot", systemImage: "photo")
+                    }
+                    #endif
+                    Button {
+                        showingFileImporter = true
+                    } label: {
+                        Label("Syllabus PDF or File", systemImage: "doc.richtext")
+                    }
+                } label: {
+                    Image(systemName: pendingAttachment != nil ? "paperclip.circle.fill" : "plus.circle")
+                        .font(.system(size: 26))
+                        .foregroundColor(pendingAttachment != nil ? .blue : .secondary)
+                }
+                .accessibilityLabel("Attach syllabus PDF or photo")
+
+                TextField("Ask about schedule, syllabus, bunks...", text: $queryText)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .background(Capsule().fill(.ultraThinMaterial))
+                    .overlay(Capsule().strokeBorder(CFTheme.controlStroke(colorScheme), lineWidth: 0.6))
+                    .submitLabel(.send)
+                    .onSubmit {
+                        sendMessage()
+                    }
+
+                Button(action: sendMessage) {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 32))
+                        .foregroundColor(canSend ? .blue : .secondary.opacity(0.4))
+                }
+                .disabled(!canSend)
+                .accessibilityIdentifier("flowAiSendButton")
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(.ultraThinMaterial)
+        #if canImport(PhotosUI)
+        .photosPicker(isPresented: $showingPhotoPicker, selection: $selectedPhotoItem, matching: .images)
+        .onChange(of: selectedPhotoItem) { _, newItem in
+            guard let newItem else { return }
+            Task { @MainActor in
+                if let data = try? await newItem.loadTransferable(type: Data.self) {
+                    let jpegData = compressImageData(data) ?? data
+                    pendingAttachment = FlowAiAttachment(
+                        fileName: "Attached Photo.jpg",
+                        mimeType: "image/jpeg",
+                        imageDataList: [jpegData],
+                        extractedText: nil,
+                        previewSummary: "Ready for Gemini syllabus & timetable scanning"
+                    )
+                }
+                selectedPhotoItem = nil
+            }
+        }
+        #endif
+        .fileImporter(
+            isPresented: $showingFileImporter,
+            allowedContentTypes: [.pdf, .image],
+            allowsMultipleSelection: false
+        ) { result in
+            handleImportedAttachment(result)
+        }
     }
 
     private var canSend: Bool {
-        !isGenerating && !queryText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !isGenerating && (!queryText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || pendingAttachment != nil)
     }
 
     private var geminiKeySheet: some View {
@@ -411,12 +509,23 @@ public struct FlowAiView: View {
     }
 
     private func sendMessage() {
-        let trimmed = queryText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !isGenerating else { return }
+        guard !isGenerating else { return }
+        let attachment = pendingAttachment
+        let typed = queryText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed: String
+        if !typed.isEmpty {
+            trimmed = typed
+        } else if let attachment {
+            trimmed = "Extract syllabus units and topics (or timetable classes) from \(attachment.fileName) and save them."
+        } else {
+            return
+        }
 
         let historySnapshot = messages
-        messages.append(FlowAiChatMessage(isUser: true, text: trimmed))
+        let userDisplayText = attachment != nil ? "\(trimmed)\n📎 \(attachment!.fileName)" : trimmed
+        messages.append(FlowAiChatMessage(isUser: true, text: userDisplayText))
         queryText = ""
+        pendingAttachment = nil
 
         if let apiKey = store.geminiApiKey?.trimmingCharacters(in: .whitespacesAndNewlines), !apiKey.isEmpty {
             isGenerating = true
@@ -428,7 +537,8 @@ public struct FlowAiView: View {
                         apiKey: apiKey,
                         model: model,
                         history: historySnapshot,
-                        question: trimmed
+                        question: trimmed,
+                        attachment: attachment
                     )
                     messages.append(
                         FlowAiChatMessage(
@@ -584,13 +694,15 @@ public struct FlowAiView: View {
         apiKey: String,
         model: String,
         history: [FlowAiChatMessage],
-        question: String
+        question: String,
+        attachment: FlowAiAttachment? = nil
     ) async throws -> (reply: String, actionBadge: String?, suggestions: [String]) {
         let context = buildScheduleContext()
         let systemPrompt = """
         You are Flow AI inside the ClassFlow iOS student timetable app.
-        Operate strictly within ClassFlow academic assistance (classes, schedules, attendance, safe bunk calculations, study gaps, tasks, exams, holidays, and app features). Politely decline off-topic non-academic requests.
+        Operate strictly within ClassFlow academic assistance (classes, schedules, attendance, safe bunk calculations, study gaps, tasks, exams, holidays, syllabus extraction, and app features). Politely decline off-topic non-academic requests.
         Format responses clearly with concise markdown bolding and bullet lists. Never print raw JSON or internal tool names.
+        When the student attaches a syllabus PDF/image or pasted syllabus outline, extract clear Unit/Topic items and call `saveSyllabusTopics` for the matching course; if they ask for a study or revision plan, call `generateRevisionPlan`.
         When the student asks to add/modify a class, task, exam, holiday, or mark attendance, call the appropriate tool immediately once details are known. If they don't mention whether a new class is weekly or one-time, ask briefly before adding.
 
         LIVE STUDENT CONTEXT:
@@ -610,7 +722,24 @@ public struct FlowAiView: View {
         if let firstRole = contents.first?["role"] as? String, firstRole == "model" {
             contents.removeFirst()
         }
-        contents.append(["role": "user", "parts": [["text": question]]])
+
+        var userParts: [[String: Any]] = []
+        var promptText = question
+        if let attachment {
+            for imgData in attachment.imageDataList.prefix(4) {
+                userParts.append([
+                    "inlineData": [
+                        "mimeType": "image/jpeg",
+                        "data": imgData.base64EncodedString()
+                    ]
+                ])
+            }
+            if let extracted = attachment.extractedText, !extracted.isEmpty {
+                promptText += "\n\nExtracted text from \(attachment.fileName):\n\(String(extracted.prefix(12_000)))"
+            }
+        }
+        userParts.append(["text": promptText])
+        contents.append(["role": "user", "parts": userParts])
 
         var lastActionBadge: String? = nil
 
@@ -834,6 +963,31 @@ public struct FlowAiView: View {
                     ],
                     "required": ["date", "reason"]
                 ]
+            ],
+            [
+                "name": "saveSyllabusTopics",
+                "description": "Save structured syllabus units and topics to a course checklist",
+                "parameters": [
+                    "type": "OBJECT",
+                    "properties": [
+                        "courseQuery": ["type": "STRING", "description": "Course name or short code"],
+                        "topicsJson": ["type": "STRING", "description": "JSON array string of [{\"unitTitle\":\"Unit 1\",\"topicTitle\":\"Topic\",\"estimatedMinutes\":45}]"],
+                        "examTitle": ["type": "STRING", "description": "Optional exam title to link"]
+                    ],
+                    "required": ["courseQuery", "topicsJson"]
+                ]
+            ],
+            [
+                "name": "generateRevisionPlan",
+                "description": "Schedule revision blocks for incomplete syllabus topics into free timetable gaps",
+                "parameters": [
+                    "type": "OBJECT",
+                    "properties": [
+                        "courseQuery": ["type": "STRING", "description": "Course name or short code"],
+                        "examTitle": ["type": "STRING", "description": "Optional exam title"]
+                    ],
+                    "required": ["courseQuery"]
+                ]
             ]
         ]
     }
@@ -998,6 +1152,54 @@ public struct FlowAiView: View {
             store.addHoliday(HolidayItem(date: dateStr, reason: reason, isAcademic: true))
             return (["ok": true, "date": dateStr, "reason": reason], "Holiday Added")
 
+        case "saveSyllabusTopics":
+            guard let course = findCourse(matching: args["courseQuery"] as? String) ?? store.courses.first else {
+                return (["ok": false, "error": "No matching course found."], nil)
+            }
+            let rawTopics = (args["topicsJson"] as? String) ?? "[]"
+            let examHint = (args["examTitle"] as? String)?.lowercased()
+            let linkedExamId = examHint.flatMap { hint in
+                store.exams(for: course.id).first(where: { $0.title.lowercased().contains(hint) })?.id
+            }
+            var parsedEntries: [(unitTitle: String, topicTitle: String, estimatedMinutes: Int)] = []
+            if let data = rawTopics.data(using: .utf8),
+               let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+                for item in arr {
+                    let unit = (item["unitTitle"] as? String) ?? (item["unit"] as? String) ?? "Unit 1"
+                    let title = (item["topicTitle"] as? String) ?? (item["topic"] as? String) ?? (item["title"] as? String) ?? ""
+                    let mins = (item["estimatedMinutes"] as? NSNumber)?.intValue ?? 45
+                    if !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        parsedEntries.append((unit, title, mins))
+                    }
+                }
+            }
+            if parsedEntries.isEmpty {
+                for line in rawTopics.components(separatedBy: CharacterSet(charactersIn: "\n;")) {
+                    let clean = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard clean.count >= 2 else { continue }
+                    let parts = clean.split(separator: ":", maxSplits: 1).map(String.init)
+                    if parts.count == 2 {
+                        parsedEntries.append((parts[0], parts[1], 45))
+                    } else {
+                        parsedEntries.append(("Unit 1", clean, 45))
+                    }
+                }
+            }
+            let saved = store.saveSyllabusTopics(courseId: course.id, entries: parsedEntries, linkedExamId: linkedExamId)
+            return (["ok": true, "savedCount": saved.count, "course": course.shortName], "Saved \(saved.count) Topics")
+
+        case "generateRevisionPlan":
+            guard let course = findCourse(matching: args["courseQuery"] as? String) ?? store.courses.first else {
+                return (["ok": false, "error": "No matching course found."], nil)
+            }
+            let examHint = (args["examTitle"] as? String)?.lowercased()
+            let targetExamId = examHint.flatMap { hint in
+                store.exams(for: course.id).first(where: { $0.title.lowercased().contains(hint) })?.id
+            }
+            let created = store.generateRevisionPlan(forCourseId: course.id, targetExamId: targetExamId)
+            let slots = created.prefix(4).map { "\($0.dueDate ?? "") \($0.dueTime ?? "")".trimmingCharacters(in: .whitespaces) }
+            return (["ok": true, "scheduledCount": created.count, "slots": slots], created.isEmpty ? nil : "Planned \(created.count) Study Blocks")
+
         default:
             return (["ok": false, "error": "Unsupported tool"], nil)
         }
@@ -1154,5 +1356,81 @@ public struct FlowAiView: View {
             nil,
             ["Today's schedule", "Attendance status", "Due tasks"]
         )
+    }
+
+    private func handleImportedAttachment(_ result: Result<[URL], Error>) {
+        guard case .success(let urls) = result, let url = urls.first else { return }
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer {
+            if accessed { url.stopAccessingSecurityScopedResource() }
+        }
+        guard let data = try? Data(contentsOf: url) else { return }
+        let ext = url.pathExtension.lowercased()
+        if ext == "pdf" {
+            var pageImages: [Data] = []
+            var fullText = ""
+            #if canImport(PDFKit)
+            if let doc = PDFDocument(data: data) {
+                let count = min(doc.pageCount, 4)
+                for idx in 0..<doc.pageCount {
+                    if let pageText = doc.page(at: idx)?.string {
+                        fullText += "\n" + pageText
+                    }
+                    #if canImport(UIKit)
+                    if idx < count, let page = doc.page(at: idx) {
+                        let bounds = page.bounds(for: .mediaBox)
+                        let scale = bounds.width > 0 ? min(2.0, 1100.0 / bounds.width) : 1.0
+                        let size = CGSize(width: max(1, bounds.width * scale), height: max(1, bounds.height * scale))
+                        let renderer = UIGraphicsImageRenderer(size: size)
+                        let img = renderer.image { ctx in
+                            UIColor.white.setFill()
+                            ctx.fill(CGRect(origin: .zero, size: size))
+                            ctx.cgContext.translateBy(x: 0, y: size.height)
+                            ctx.cgContext.scaleBy(x: scale, y: -scale)
+                            page.draw(with: .mediaBox, to: ctx.cgContext)
+                        }
+                        if let jpeg = img.jpegData(compressionQuality: 0.78) {
+                            pageImages.append(jpeg)
+                        }
+                    }
+                    #endif
+                }
+                pendingAttachment = FlowAiAttachment(
+                    fileName: url.lastPathComponent,
+                    mimeType: "application/pdf",
+                    imageDataList: pageImages,
+                    extractedText: fullText.trimmingCharacters(in: .whitespacesAndNewlines),
+                    previewSummary: "\(doc.pageCount) page\(doc.pageCount == 1 ? "" : "s") PDF ready for Flow AI"
+                )
+                return
+            }
+            #endif
+        } else if let jpegData = compressImageData(data) ?? Optional(data) {
+            pendingAttachment = FlowAiAttachment(
+                fileName: url.lastPathComponent,
+                mimeType: "image/jpeg",
+                imageDataList: [jpegData],
+                extractedText: nil,
+                previewSummary: "Image ready for Gemini syllabus & timetable scanning"
+            )
+        }
+    }
+
+    private func compressImageData(_ rawData: Data) -> Data? {
+        #if canImport(UIKit)
+        guard let image = UIImage(data: rawData) else { return nil }
+        let maxDim: CGFloat = 1400
+        let scale = max(image.size.width, image.size.height) > maxDim
+            ? maxDim / max(image.size.width, image.size.height)
+            : 1.0
+        let target = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
+        let renderer = UIGraphicsImageRenderer(size: target)
+        let resized = renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: target))
+        }
+        return resized.jpegData(compressionQuality: 0.78)
+        #else
+        return rawData
+        #endif
     }
 }

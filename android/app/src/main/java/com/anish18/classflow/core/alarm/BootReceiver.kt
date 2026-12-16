@@ -55,6 +55,11 @@ class BootReceiver : BroadcastReceiver() {
                     val dailyDigestEnabled = appSettings.dailyDigestEnabled.first()
                     val morningDigestTime = appSettings.morningDigestTime.first()
                     AlarmScheduler.scheduleDailyDigest(context, dailyDigestEnabled, morningDigestTime)
+
+                    // Live ongoing class notification & boundary triggers
+                    val liveClassEnabled = appSettings.liveClassNotificationEnabled.first()
+                    AlarmScheduler.scheduleLiveClassTriggers(context, classes, liveClassEnabled)
+                    LiveClassNotificationUpdater.update(context)
                 } catch (e: Exception) {
                     e.printStackTrace()
                 } finally {

@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anish18.classflow.core.designsystem.theme.ThemeState
@@ -45,56 +46,27 @@ fun LiquidHeader(
     showTitleChevron: Boolean = false,
     navigationIcon: (@Composable () -> Unit)? = null,
     centerTitle: Boolean = false,
+    titleFontSize: TextUnit? = null,
     hazeState: HazeState? = null,
     backdrop: Backdrop = LocalBackdrop.current,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val isLightTheme = !ThemeState.isDark
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val tintColor = if (isLightTheme) Color(0xFFFFFFFF) else Color(0xFF000000)
     val contentColor = if (isLightTheme) Color.Black else Color.White
     val subtitleColor = Color(0xFF8E8E93)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .drawPlainBackdrop(
+            .iosProgressiveTopBarBackdrop(
                 backdrop = backdrop,
-                shape = { AbsoluteRoundedCornerShape(0.dp) },
-                effects = {
-                    vibrancy()
-                    blur(16f.dp.toPx())
-                    lens(8f.dp.toPx(), 14f.dp.toPx(), depthEffect = true)
-                    runtimeShaderEffect(
-                        "AlphaMask",
-                        """
-    uniform shader content;
-    uniform float2 size;
-    layout(color) uniform half4 tint;
-    uniform float tintIntensity;
-    
-    half4 main(float2 coord) {
-        float blurAlpha = smoothstep(size.y, size.y * 0.15, coord.y);
-        float tintAlpha = smoothstep(size.y, size.y * 0.15, coord.y);
-        return mix(content.eval(coord) * blurAlpha, tint * tintAlpha, tintIntensity);
-    }""",
-                        "content"
-                    ) {
-                        setFloatUniform("size", size.width, size.height)
-                        setColorUniform("tint", tintColor)
-                        setFloatUniform("tintIntensity", if (isLightTheme) 0.70f else 0.65f)
-                    }
-                }
+                scrollEdgeProgress = 1f,
+                isDark = !isLightTheme,
+                tintAlphaMultiplier = 0.65f,
+                fadeStartFraction = 0.22f,
+                blurRadiusDp = 24f
             )
-            .drawBehind {
-                val dividerColor = if (isLightTheme) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.12f)
-                drawLine(
-                    color = dividerColor,
-                    start = Offset(0f, size.height),
-                    end = Offset(size.width, size.height),
-                    strokeWidth = 0.5.dp.toPx()
-                )
-            }
             .padding(top = statusBarTop)
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
@@ -185,7 +157,7 @@ fun LiquidHeader(
                         ) {
                             Text(
                                 text = title,
-                                fontSize = if (onBack != null) 20.sp else 29.sp,
+                                fontSize = titleFontSize ?: if (onBack != null) 20.sp else 29.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = if (onBack != null) (-0.3).sp else (-0.6).sp,
                                 color = contentColor,

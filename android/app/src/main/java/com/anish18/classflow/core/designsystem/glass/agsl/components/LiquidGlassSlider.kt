@@ -23,9 +23,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -67,16 +70,27 @@ fun LiquidGlassSlider(
     backdrop: LiquidGlassBackdrop,
     modifier: Modifier = Modifier,
     adaptiveLuminance: Boolean = false,
-    luminance: () -> Float = { 0.5f }
+    luminance: () -> Float = { 0.5f },
+    accentColor: Color = Color.Unspecified,
+    step: Float = 0f,
+    onValueChangeFinished: () -> Unit = {}
 ) {
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     val isLightTheme = !com.anish18.classflow.core.designsystem.theme.ThemeState.isDark
-    val accentColor =
-        if (isLightTheme) Color(0xFF0088FF)
+    val effectiveAccent =
+        if (accentColor.isSpecified) accentColor
+        else if (isLightTheme) Color(0xFF0088FF)
         else Color(0xFF0091FF)
     val trackColor =
-        if (isLightTheme) Color(0xFF787878).copy(0.2f)
+        if (isLightTheme) Color(0xFF787878).copy(0.20f)
         else Color(0xFF787880).copy(0.36f)
+    fun quantize(raw: Float): Float {
+        val clamped = raw.fastCoerceIn(valueRange.start, valueRange.endInclusive)
+        if (step <= 0f) return clamped
+        val steps = ((clamped - valueRange.start) / step).fastRoundToInt()
+        return (valueRange.start + steps * step).fastCoerceIn(valueRange.start, valueRange.endInclusive)
+    }
 
     val trackBackdrop = rememberLiquidGlassLayer()
     val parentGlassLayer = LocalParentGlassLayer.current
@@ -86,7 +100,9 @@ fun LiquidGlassSlider(
     parentGlassLayer?.readSamplingState()
 
     BoxWithConstraints(
-        modifier.fillMaxWidth(),
+        modifier
+            .fillMaxWidth()
+            .height(34.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         val trackWidth = constraints.maxWidth
@@ -108,7 +124,7 @@ fun LiquidGlassSlider(
                 valueRange = valueRange,
                 visibilityThreshold = visibilityThreshold,
                 initialScale = 1f,
-                pressedScale = 1.5f,
+                pressedScale = 1.38f,
                 onDragStarted = {
                     isDragging = true
                     didDrag = false
@@ -116,8 +132,11 @@ fun LiquidGlassSlider(
                 onDragStopped = {
                     isDragging = false
                     if (didDrag) {
-                        lastReportedValue = targetValue
-                        onValueChange(targetValue)
+                        val finalVal = quantize(targetValue)
+                        lastReportedValue = finalVal
+                        updateValue(finalVal)
+                        onValueChange(finalVal)
+                        onValueChangeFinished()
                     }
                 },
                 onDrag = { _, dragAmount ->
@@ -133,9 +152,13 @@ fun LiquidGlassSlider(
                             else targetValue - delta
                             ).fastCoerceIn(valueRange.start, valueRange.endInclusive)
                     updateValue(nextValue)
-                    if (abs(nextValue - lastReportedValue) >= visibilityThreshold) {
-                        lastReportedValue = nextValue
-                        onValueChange(nextValue)
+                    val reported = quantize(nextValue)
+                    if (abs(reported - lastReportedValue) >= visibilityThreshold) {
+                        lastReportedValue = reported
+                        if (step > 0f) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        onValueChange(reported)
                     }
                 }
             )
@@ -155,51 +178,61 @@ fun LiquidGlassSlider(
                 }
         }
 
-        Box(Modifier.liquidGlassLayer(trackBackdrop)) {
-            Box(
-                Modifier
-                    .clip(LiquidCapsule())
-                    .background(trackColor)
-                    .pointerInput(animationScope, trackWidth, valueRange, isLtr) {
-                        detectTapGestures { position ->
-                            val delta =
-                                (valueRange.endInclusive - valueRange.start) * (position.x / trackWidth)
-                            val targetValue =
-                                (if (isLtr) valueRange.start + delta
-                                else valueRange.endInclusive - delta)
-                                    .coerceIn(valueRange)
-                            dampedDragAnimation.animateToValue(targetValue)
-                            onValueChange(targetValue)
-                        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .pointerInput(animationScope, trackWidth, valueRange, isLtr) {
+                    detectTapGestures { position ->
+                        val delta =
+                            (valueRange.endInclusive - valueRange.start) * (position.x / trackWidth)
+                        val targetValue = quantize(
+                            (if (isLtr) valueRange.start + delta
+                            else valueRange.endInclusive - delta)
+                        )
+                        dampedDragAnimation.animateToValue(targetValue)
+                        lastReportedValue = targetValue
+                        onValueChange(targetValue)
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onValueChangeFinished()
                     }
-                    .height(6.dp)
-                    .fillMaxWidth()
-            )
+                },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(Modifier.liquidGlassLayer(trackBackdrop)) {
+                Box(
+                    Modifier
+                        .clip(LiquidCapsule())
+                        .background(trackColor)
+                        .height(6.dp)
+                        .fillMaxWidth()
+                )
 
-            Box(
-                Modifier
-                    .clip(LiquidCapsule())
-                    .background(accentColor)
-                    .height(6.dp)
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints)
-                        val width =
-                            (constraints.maxWidth * dampedDragAnimation.progress).fastRoundToInt()
-                        layout(width, placeable.height) {
-                            placeable.place(0, 0)
+                Box(
+                    Modifier
+                        .clip(LiquidCapsule())
+                        .background(effectiveAccent)
+                        .height(6.dp)
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val thumbPx = with(density) { 36.dp.toPx() }
+                            val fillCenterX = lerp(thumbPx * 0.5f, constraints.maxWidth - thumbPx * 0.5f, dampedDragAnimation.progress)
+                            val width = fillCenterX.fastRoundToInt().coerceIn(0, constraints.maxWidth)
+                            layout(width, placeable.height) {
+                                placeable.place(0, 0)
+                            }
                         }
-                    }
-            )
+                )
+            }
         }
 
         if (motionFrame >= 0) {
             Box(
                 Modifier
                     .graphicsLayer {
-                        translationX =
-                            (-size.width / 2f + trackWidth * dampedDragAnimation.progress)
-                                .fastCoerceIn(-size.width / 4f, trackWidth - size.width * 3f / 4f) *
-                                    if (isLtr) 1f else -1f
+                        val travel = (trackWidth - size.width).coerceAtLeast(0f)
+                        val x = travel * dampedDragAnimation.progress
+                        translationX = if (isLtr) x else (trackWidth - size.width - x)
                     }
                     .then(dampedDragAnimation.modifier)
                     .drawLiquidGlass(
@@ -239,15 +272,15 @@ fun LiquidGlassSlider(
                         specular = {
                             val progress = dampedDragAnimation.pressProgress
                             LiquidSpecular.Ambient.copy(
-                                width = LiquidSpecular.Ambient.width / 1.5f,
-                                blurRadius = LiquidSpecular.Ambient.blurRadius / 1.5f,
-                                alpha = progress
+                                width = 0.65.dp,
+                                blurRadius = 0.35.dp,
+                                alpha = lerp(if (isLightTheme) 0.40f else 0.28f, 0.92f, progress)
                             )
                         },
                         depthShadow = {
                             LiquidDepthShadow(
-                                radius = 4.dp,
-                                color = Color.Black.copy(alpha = 0.05f)
+                                radius = lerp(4f, 8f, dampedDragAnimation.pressProgress).dp,
+                                color = Color.Black.copy(alpha = if (isLightTheme) 0.16f else 0.18f)
                             )
                         },
                         depthInset = {
@@ -266,10 +299,10 @@ fun LiquidGlassSlider(
                         },
                         onDrawSurface = {
                             val progress = dampedDragAnimation.pressProgress
-                            drawRect(Color.White.copy(alpha = 1f - progress))
+                            drawRect(Color.White.copy(alpha = (1f - progress).coerceIn(0f, 1f)))
                         }
                     )
-                    .size(40.dp, 24.dp)
+                    .size(36.dp, 22.dp)
             )
         }
     }

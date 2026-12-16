@@ -44,12 +44,23 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anish18.classflow.R
+import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.glass.agsl.drawLiquidGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.applyIos27FloatingChromeGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackSpecular
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackSurfaceColor
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FloatingChromeDepthShadow
+import com.anish18.classflow.core.designsystem.glass.agsl.shapes.LiquidCapsule
 import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.drawBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.effects.blur
@@ -58,6 +69,7 @@ import com.anish18.classflow.core.designsystem.glass.backdrop.effects.vibrancy
 import com.anish18.classflow.core.designsystem.glass.engine.interaction.InteractiveHighlight
 import com.anish18.classflow.core.designsystem.glass.shapes.Capsule
 import com.anish18.classflow.core.designsystem.glass.shapes.RoundedRectangle
+import com.anish18.classflow.core.designsystem.theme.InterFontFamily
 import com.anish18.classflow.core.designsystem.theme.NeonBlue
 import com.anish18.classflow.core.designsystem.theme.NeonRed
 import com.anish18.classflow.core.designsystem.theme.TextPrimary
@@ -113,13 +125,17 @@ fun LiquidButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
     enabled: Boolean = true,
     isInteractive: Boolean = true,
+    consumesDrag: Boolean = true,
     hazeState: HazeState? = null,
     content: @Composable RowScope.() -> Unit
 ) {
-    val animationScope = rememberCoroutineScope()
-    val interactiveHighlight = remember(animationScope) {
-        InteractiveHighlight(animationScope = animationScope)
-    }
+    val buttonMotion = rememberLiquidGlassButtonMotion(
+        pressLift = 4.dp,
+        maxTravel = 14.dp,
+        dragResponse = 0.28f,
+        stretchAmount = 0.08f,
+        glowIntensity = 0.22f,
+    )
     val buttonShape = remember(shape, cornerRadius) {
         shape ?: if (cornerRadius >= 24.dp) Capsule() else RoundedRectangle(cornerRadius)
     }
@@ -137,6 +153,9 @@ fun LiquidButton(
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = { buttonShape },
+                layerBlock = if (isInteractive) {
+                    { with(buttonMotion) { applyTransform() } }
+                } else null,
                 effects = {
                     vibrancy()
                     blur(2.dp.toPx())
@@ -151,18 +170,25 @@ fun LiquidButton(
                 }
             )
             .height(48.dp)
-            .clickable(
-                interactionSource = null,
-                indication = indication,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick
-            )
+            .clip(buttonShape)
             .then(
-                if (isInteractive && enabled) {
-                    Modifier.then(interactiveHighlight.modifier).then(interactiveHighlight.gestureModifier)
-                } else {
+                if (isInteractive) {
                     Modifier
+                        .then(buttonMotion.highlightModifier { buttonShape })
+                        .liquidGlassButtonInput(
+                            motion = buttonMotion,
+                            enabled = enabled,
+                            consumesDrag = consumesDrag,
+                            onClick = onClick
+                        )
+                } else {
+                    Modifier.clickable(
+                        interactionSource = null,
+                        indication = indication,
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = onClick
+                    )
                 }
             )
             .padding(contentPadding),
@@ -198,7 +224,7 @@ fun LiquidSecondaryButton(
         cornerRadius = cornerRadius,
         contentPadding = contentPadding,
         enabled = enabled,
-        isInteractive = false,
+        isInteractive = true,
         hazeState = hazeState,
         content = content
     )
@@ -223,7 +249,7 @@ fun LiquidDangerButton(
     cornerRadius = cornerRadius,
     contentPadding = contentPadding,
     enabled = enabled,
-    isInteractive = false,
+    isInteractive = true,
     hazeState = hazeState,
     content = content
 )
@@ -265,7 +291,7 @@ fun LiquidDialogButton(
         shape = Capsule(),
         contentPadding = PaddingValues(horizontal = 16.dp),
         enabled = enabled,
-        isInteractive = false,
+        isInteractive = true,
         hazeState = null,
         content = content
     )
@@ -322,28 +348,30 @@ fun LiquidIconButton(
     iconSize: Dp = 19.dp,
     shape: Shape = CircleShape,
     hazeState: HazeState? = null,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    consumesDrag: Boolean = true
 ) {
     val isDark = ThemeState.isDark
-    val haptic = LocalHapticFeedback.current
-    var isPressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.88f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 400f),
-        label = "liquid_icon_btn_scale"
+    val buttonMotion = rememberLiquidGlassButtonMotion(
+        pressLift = 4.dp,
+        maxTravel = 13.dp,
+        dragResponse = 0.28f,
+        stretchAmount = 0.085f,
+        glowIntensity = 0.22f,
     )
 
     Box(
         modifier = modifier
             .size(size)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
                 alpha = if (enabled) 1f else 0.4f
             }
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = { shape },
+                layerBlock = {
+                    with(buttonMotion) { applyTransform() }
+                },
                 effects = {
                     vibrancy()
                     blur(2.dp.toPx())
@@ -366,23 +394,14 @@ fun LiquidIconButton(
                 shape = shape
             )
             .clip(shape)
-            .pointerInput(enabled) {
-                detectTapGestures(
-                    onPress = {
-                        if (enabled) {
-                            isPressed = true
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            tryAwaitRelease()
-                            isPressed = false
-                        }
-                    },
-                    onTap = {
-                        if (enabled) {
-                            onClick()
-                        }
-                    }
-                )
-            },
+            .then(buttonMotion.highlightModifier { shape })
+            .liquidGlassButtonInput(
+                motion = buttonMotion,
+                enabled = enabled,
+                consumesDrag = consumesDrag,
+                contentDescription = contentDescription,
+                onClick = onClick
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -407,10 +426,13 @@ fun LiquidTransparentIconButton(
     enabled: Boolean = true
 ) {
     val isDark = ThemeState.isDark
-    val animationScope = rememberCoroutineScope()
-    val interactiveHighlight = remember(animationScope) {
-        InteractiveHighlight(animationScope = animationScope)
-    }
+    val buttonMotion = rememberLiquidGlassButtonMotion(
+        pressLift = 4.dp,
+        maxTravel = 12.dp,
+        dragResponse = 0.28f,
+        stretchAmount = 0.085f,
+        glowIntensity = 0.20f,
+    )
 
     Box(
         modifier = modifier
@@ -419,6 +441,9 @@ fun LiquidTransparentIconButton(
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = { CircleShape },
+                layerBlock = {
+                    with(buttonMotion) { applyTransform() }
+                },
                 effects = {
                     vibrancy()
                     blur(2.dp.toPx())
@@ -438,14 +463,14 @@ fun LiquidTransparentIconButton(
                 shape = CircleShape
             )
             .clip(CircleShape)
-            .then(if (enabled) interactiveHighlight.modifier else Modifier)
-            .clickable(
-                interactionSource = null,
-                indication = null,
+            .then(buttonMotion.highlightModifier { CircleShape })
+            .liquidGlassButtonInput(
+                motion = buttonMotion,
                 enabled = enabled,
+                consumesDrag = true,
+                contentDescription = contentDescription,
                 onClick = onClick
-            )
-            .then(if (enabled) interactiveHighlight.gestureModifier else Modifier),
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -537,16 +562,12 @@ fun LiquidGlassIconButton(
     if (!isVisible) return
 
     val isDark = ThemeState.isDark
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.88f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "glass_icon_btn_scale"
+    val buttonMotion = rememberLiquidGlassButtonMotion(
+        pressLift = 4.dp,
+        maxTravel = 14.dp,
+        dragResponse = 0.28f,
+        stretchAmount = 0.085f,
+        glowIntensity = 0.22f,
     )
 
     val fillTop = if (isDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.72f)
@@ -558,9 +579,14 @@ fun LiquidGlassIconButton(
     Box(
         modifier = modifier
             .size(size)
+            .onGloballyPositioned { coordinates ->
+                if (coordinates.isAttached) {
+                    onPositioned?.invoke(coordinates.boundsInRoot())
+                }
+            }
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                with(buttonMotion) { applyTransform() }
+                alpha = if (enabled) 1f else 0.4f
             }
             .clip(CircleShape)
             .background(
@@ -575,15 +601,14 @@ fun LiquidGlassIconButton(
                 ),
                 shape = CircleShape
             )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
+            .then(buttonMotion.highlightModifier { CircleShape })
+            .liquidGlassButtonInput(
+                motion = buttonMotion,
                 enabled = enabled,
+                consumesDrag = true,
+                contentDescription = contentDescription,
                 onClick = onClick
-            )
-            .onGloballyPositioned { coordinates ->
-                onPositioned?.invoke(coordinates.boundsInRoot())
-            },
+            ),
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -623,16 +648,12 @@ fun LiquidBackCircleButton(
     size: Dp = 38.dp
 ) {
     val isDark = ThemeState.isDark
-    val haptic = LocalHapticFeedback.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.88f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "back_circle_scale"
+    val buttonMotion = rememberLiquidGlassButtonMotion(
+        pressLift = 4.dp,
+        maxTravel = 12.dp,
+        dragResponse = 0.28f,
+        stretchAmount = 0.085f,
+        glowIntensity = 0.22f,
     )
     val surfaceColor = if (isDark) Color(0xFF1E1E22).copy(alpha = 0.62f) else Color.White.copy(alpha = 0.78f)
     val borderBrush = remember(isDark) {
@@ -645,13 +666,12 @@ fun LiquidBackCircleButton(
     Box(
         modifier = modifier
             .size(size)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = { CircleShape },
+                layerBlock = {
+                    with(buttonMotion) { applyTransform() }
+                },
                 effects = {
                     vibrancy()
                     blur(14.dp.toPx())
@@ -660,15 +680,13 @@ fun LiquidBackCircleButton(
                 onDrawSurface = { drawRect(surfaceColor) }
             )
             .clip(CircleShape)
+            .then(buttonMotion.highlightModifier { CircleShape })
             .border(0.8.dp, borderBrush, CircleShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onClick()
-                }
+            .liquidGlassButtonInput(
+                motion = buttonMotion,
+                consumesDrag = true,
+                contentDescription = contentDescription,
+                onClick = onClick
             ),
         contentAlignment = Alignment.Center
     ) {
@@ -677,6 +695,138 @@ fun LiquidBackCircleButton(
             contentDescription = contentDescription,
             tint = if (isDark) Color.White else Color(0xFF1C1C1E),
             modifier = Modifier.size(19.dp)
+        )
+    }
+}
+
+/**
+ * Floating iOS 26/27 Liquid Glass toolbar capsule pill (used for "Today" jump actions).
+ */
+@Composable
+fun LiquidHeaderTextPillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    backdrop: Backdrop = LocalBackdrop.current,
+    liquidBackdrop: LiquidGlassBackdrop = LocalLiquidGlassBackdrop.current ?: remember(backdrop) { backdrop.toLiquidGlassBackdrop() },
+    textColor: Color? = null,
+    height: Dp = 40.dp,
+    horizontalPadding: Dp = 14.dp
+) {
+    val isDark = ThemeState.isDark
+    val density = LocalDensity.current
+    val resolvedColor = textColor ?: if (isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+    val buttonMotion = rememberLiquidGlassButtonMotion(
+        pressLift = 3.5.dp,
+        maxTravel = 11.dp,
+        dragResponse = 0.26f,
+        stretchAmount = 0.08f,
+        glowIntensity = 0.20f,
+    )
+
+    Box(
+        modifier = modifier
+            .height(height)
+            .drawLiquidGlass(
+                backdrop = liquidBackdrop,
+                shape = { LiquidCapsule() },
+                specular = if (LiquidGlass.supportsRefraction) null else {
+                    { ios27FallbackSpecular(!isDark) }
+                },
+                depthShadow = { ios27FloatingChromeDepthShadow(!isDark) },
+                layerBlock = {
+                    with(buttonMotion) { applyTransform() }
+                },
+                effects = {
+                    applyIos27FloatingChromeGlass(
+                        density = density,
+                        isLightTheme = !isDark,
+                    )
+                },
+                onDrawSurface = if (LiquidGlass.supportsRefraction) null else {
+                    { drawRect(ios27FallbackSurfaceColor(!isDark)) }
+                }
+            )
+            .then(buttonMotion.highlightModifier { CircleShape })
+            .liquidGlassButtonInput(
+                motion = buttonMotion,
+                consumesDrag = true,
+                contentDescription = text,
+                onClick = onClick
+            )
+            .padding(horizontal = horizontalPadding),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = InterFontFamily,
+            color = resolvedColor,
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * Floating iOS 26/27 circular Liquid Glass Flow AI button (`✦`) matching iOS HomeView toolbar orb.
+ */
+@Composable
+fun LiquidFlowAiOrbButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    backdrop: Backdrop = LocalBackdrop.current,
+    liquidBackdrop: LiquidGlassBackdrop = LocalLiquidGlassBackdrop.current ?: remember(backdrop) { backdrop.toLiquidGlassBackdrop() },
+    size: Dp = 44.dp
+) {
+    val isDark = ThemeState.isDark
+    val density = LocalDensity.current
+    val sparkleTint = if (isDark) Color(0xFF19A8FF) else Color(0xFF007AFF)
+    val buttonMotion = rememberLiquidGlassButtonMotion(
+        pressLift = 4.dp,
+        maxTravel = 12.dp,
+        dragResponse = 0.28f,
+        stretchAmount = 0.085f,
+        glowIntensity = 0.22f,
+    )
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .drawLiquidGlass(
+                backdrop = liquidBackdrop,
+                shape = { LiquidCapsule() },
+                specular = if (LiquidGlass.supportsRefraction) null else {
+                    { ios27FallbackSpecular(!isDark) }
+                },
+                depthShadow = { ios27FloatingChromeDepthShadow(!isDark) },
+                layerBlock = {
+                    with(buttonMotion) { applyTransform() }
+                },
+                effects = {
+                    applyIos27FloatingChromeGlass(
+                        density = density,
+                        isLightTheme = !isDark,
+                    )
+                },
+                onDrawSurface = if (LiquidGlass.supportsRefraction) null else {
+                    { drawRect(ios27FallbackSurfaceColor(!isDark)) }
+                }
+            )
+            .then(buttonMotion.highlightModifier { CircleShape })
+            .liquidGlassButtonInput(
+                motion = buttonMotion,
+                consumesDrag = true,
+                contentDescription = "Open Flow AI",
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = ImageVector.vectorResource(R.drawable.ic_settings_sparkles),
+            contentDescription = "Open Flow AI",
+            tint = sparkleTint,
+            modifier = Modifier.size(width = 18.dp, height = 23.dp)
         )
     }
 }

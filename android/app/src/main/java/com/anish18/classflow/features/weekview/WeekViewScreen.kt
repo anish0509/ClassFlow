@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -63,6 +64,17 @@ import com.anish18.classflow.core.data.model.Task
 import com.anish18.classflow.features.tasks.ExamDetailsLiquidDialog
 import com.anish18.classflow.features.holiday.AddHolidayLiquidDialog
 import com.anish18.classflow.core.designsystem.components.*
+import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenu
+import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuItem
+import com.anish18.classflow.core.designsystem.glass.agsl.components.liquidMenuAnchor
+import com.anish18.classflow.core.designsystem.glass.agsl.components.liquidMenuItemReveal
+import com.anish18.classflow.core.designsystem.glass.agsl.drawLiquidGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.applyIos27FloatingChromeGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackSpecular
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackSurfaceColor
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FloatingChromeDepthShadow
+import com.anish18.classflow.core.designsystem.glass.agsl.shapes.LiquidCapsule
 import com.anish18.classflow.core.designsystem.icons.AppIcons
 import com.anish18.classflow.core.designsystem.theme.*
 import dev.chrisbanes.haze.HazeState
@@ -102,8 +114,6 @@ fun WeekViewScreen(
     viewModel: WeekViewViewModel = hiltViewModel(),
     onCourseClick: (String) -> Unit = {}
 ) {
-    val context = LocalContext.current
-    val view = LocalView.current
     var gridBounds by remember { mutableStateOf<Rect?>(null) }
 
     val activeSemester by viewModel.activeSemester.collectAsState()
@@ -178,14 +188,22 @@ fun WeekViewScreen(
     val screenBackdrop = LocalBackdrop.current
     val weekContentBackdrop = rememberLayerBackdrop()
     val combinedBackdrop = rememberCombinedBackdrop(screenBackdrop, weekContentBackdrop)
+    val combinedLiquidBackdrop = remember(combinedBackdrop) { combinedBackdrop.toLiquidGlassBackdrop() }
 
-    val hourHeight = 50.dp
+    val hourHeight = if (currentViewMode == ScheduleViewMode.DAY_1) 66.dp else 50.dp
     val startHour = 0
     val totalHours = 24
 
     val verticalScrollState = rememberScrollState()
     val localHazeState = remember { HazeState() }
-    var selectedClassContext by remember { mutableStateOf<Pair<ClassSession, String>?>(null) }
+    var selectedClassForMenu by remember { mutableStateOf<Pair<ClassSession, String>?>(null) }
+    var selectedBlockBounds by remember { mutableStateOf<Rect?>(null) }
+    var selectedBlockShowAnchorSeed by remember { mutableStateOf(false) }
+    var activeBlockKey by remember { mutableStateOf<String?>(null) }
+    var isAttendanceOriginHidden by remember { mutableStateOf(false) }
+    var showAttendanceMenu by remember { mutableStateOf(false) }
+    var selectedClassForShift by remember { mutableStateOf<Pair<ClassSession, LocalDate>?>(null) }
+    var showShiftModal by remember { mutableStateOf(false) }
     var selectedTaskForDetail by remember { mutableStateOf<Task?>(null) }
     var selectedExamForDetail by remember { mutableStateOf<Exam?>(null) }
     var holidayToEdit by remember { mutableStateOf<Holiday?>(null) }
@@ -243,6 +261,15 @@ fun WeekViewScreen(
     LaunchedEffect(earliestHour) {
         val scrollPx = with(density) { (earliestHour.toFloat() * hourHeight.toPx()).toInt() }
         verticalScrollState.scrollTo(scrollPx)
+    }
+
+    var lastScaledHourHeight by remember { mutableStateOf(hourHeight) }
+    LaunchedEffect(hourHeight) {
+        if (lastScaledHourHeight != hourHeight && verticalScrollState.value > 0) {
+            val ratio = hourHeight.value / lastScaledHourHeight.value
+            verticalScrollState.scrollTo((verticalScrollState.value * ratio).toInt())
+        }
+        lastScaledHourHeight = hourHeight
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -389,8 +416,13 @@ fun WeekViewScreen(
                                             }
                                             currentViewMode = ScheduleViewMode.DAY_1
                                         },
-                                        onClassClick = { session, dateStr ->
-                                            selectedClassContext = session to dateStr
+                                        onClassClick = { session, dateStr, bounds ->
+                                            selectedClassForMenu = session to dateStr
+                                            selectedBlockBounds = bounds
+                                            selectedBlockShowAnchorSeed = false
+                                            activeBlockKey = null
+                                            isAttendanceOriginHidden = false
+                                            showAttendanceMenu = true
                                         },
                                         onTaskClick = { task ->
                                             selectedTaskForDetail = task
@@ -722,9 +754,7 @@ fun WeekViewScreen(
                                         }
 
                                         val placedItems = remember(dayGridItems) { layoutWeekDayItems(dayGridItems) }
-                                        val dayHolidays = holidays.filter { it.date == dateStr }
-                                        val isHolidayDay = dayHolidays.isNotEmpty()
-                                        val isAcademicHolidayDay = dayHolidays.any { it.isAcademic }
+                                        val isAcademicHolidayDay = holidays.any { it.date == dateStr && it.isAcademic }
 
                                         placedItems.forEach { placed ->
                                             val startOffsetMin = (placed.item.startMin - startHour * 60).coerceAtLeast(0)
@@ -748,85 +778,294 @@ fun WeekViewScreen(
                                                     }
                                                     val attendanceRecord = attendance.find { it.classId == session.id && it.date == dateStr }
                                                     val shiftedInRecord = attendance.find { it.classId == session.id && it.shiftedToDate == dateStr && it.status == "shifted" }
-                                                    val isShiftedAway = attendanceRecord?.status == "shifted"
+                                                    val attendanceStatus = attendanceRecord?.status?.lowercase()
+                                                    val isPresent = attendanceStatus == "present" || attendanceStatus == "attended"
+                                                    val isAbsent = attendanceStatus == "absent"
+                                                    val isCancelled = attendanceStatus == "cancelled"
+                                                    val isShiftedAway = attendanceStatus == "shifted"
                                                     val isShiftedIn = shiftedInRecord != null
-                                                    val dimmed = isAcademicHolidayDay || isShiftedAway
+                                                    val isSuspended = isAcademicHolidayDay || isCancelled || isShiftedAway
                                                     val blockTint = if (isShiftedIn || isShiftedAway) NeonPurple else courseColor
-                                                    val fillAlpha = if (dimmed) 0.14f else 0.28f
-                                                    val borderCol = when {
-                                                        isAcademicHolidayDay -> NeonOrange.copy(alpha = 0.55f)
-                                                        isHolidayDay -> NeonGreen.copy(alpha = 0.55f)
-                                                        isShiftedAway || isShiftedIn -> NeonPurple.copy(alpha = 0.65f)
-                                                        else -> blockTint.copy(alpha = if (isDark) 0.45f else 0.40f)
+                                                    val fillAlpha = when {
+                                                        isSuspended -> if (isDark) 0.13f else 0.10f
+                                                        else -> if (isDark) 0.35f else 0.22f
+                                                    }
+                                                    val topSheenAlpha = when {
+                                                        isSuspended -> if (isDark) 0.04f else 0.16f
+                                                        else -> if (isDark) 0.12f else 0.28f
+                                                    }
+                                                    val rimBorderColor = when {
+                                                        isShiftedIn || isShiftedAway -> NeonPurple.copy(alpha = 0.72f)
+                                                        isCancelled -> NeonOrange.copy(alpha = 0.36f)
+                                                        isAcademicHolidayDay -> NeonOrange.copy(alpha = 0.42f)
+                                                        isDark -> Color.White.copy(alpha = 0.20f)
+                                                        else -> Color.Black.copy(alpha = 0.12f)
+                                                    }
+                                                    val rimBorderWidth = if (isShiftedIn || isShiftedAway) 1.dp else 0.7.dp
+                                                    val statusBadge: Pair<ImageVector, Color>? = when {
+                                                        isAcademicHolidayDay -> Icons.Default.WbSunny to NeonGreen
+                                                        isPresent -> Icons.Default.CheckCircle to Color(0xFF34C759)
+                                                        isAbsent -> Icons.Default.Cancel to Color(0xFFFF453A)
+                                                        isCancelled -> Icons.Default.DoNotDisturbOn to Color(0xFFFF9F0A)
+                                                        isShiftedIn || isShiftedAway -> Icons.Default.EventRepeat to NeonPurple
+                                                        else -> null
                                                     }
 
-                                                    Row(
+                                                    val blockKey = "${session.id}_${dateStr}_${session.startTime}"
+                                                    var blockBounds by remember(blockKey) { mutableStateOf<Rect?>(null) }
+                                                    var badgeBounds by remember(blockKey) { mutableStateOf<Rect?>(null) }
+                                                    val blockShape = RoundedCornerShape(cornerRadius)
+                                                    val isExpandedSingleDay = numDays == 1 && placed.laneCount == 1
+                                                    val isOriginBadgeHidden = isExpandedSingleDay && isAttendanceOriginHidden && activeBlockKey == blockKey
+
+                                                    Box(
                                                         modifier = Modifier
                                                             .offset(x = leftOffset, y = cardY)
                                                             .width(colWidth)
                                                             .height(cardHeight)
-                                                            .clip(RoundedCornerShape(cornerRadius))
-                                                            .background(blockTint.copy(alpha = fillAlpha))
-                                                            .border(0.8.dp, borderCol, RoundedCornerShape(cornerRadius))
-                                                            .clickable { selectedClassContext = session to dateStr }
-                                                            .then(if (dimmed) Modifier.graphicsLayer(alpha = 0.55f) else Modifier),
-                                                        verticalAlignment = Alignment.Top
-                                                    ) {
-                                                        if (!isCompactBlock) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .padding(start = 5.dp, top = 6.dp, bottom = 6.dp)
-                                                                    .width(3.5.dp)
-                                                                    .fillMaxHeight()
-                                                                    .clip(RoundedCornerShape(2.dp))
-                                                                    .background(blockTint)
-                                                            )
-                                                        }
-                                                        Column(
-                                                            modifier = Modifier
-                                                                .weight(1f)
-                                                                .fillMaxHeight()
-                                                                .padding(if (isCompactBlock) 4.dp else if (numDays == 3) 6.dp else 8.dp),
-                                                            verticalArrangement = Arrangement.spacedBy(if (isCompactBlock) 1.5.dp else 2.dp)
-                                                        ) {
-                                                            val titleText = if (numDays == 1) {
-                                                                associatedCourse?.name?.takeIf { it.isNotBlank() } ?: associatedCourse?.shortName ?: "Class"
-                                                            } else {
-                                                                associatedCourse?.shortName?.takeIf { it.isNotBlank() } ?: "CLASS"
+                                                            .onGloballyPositioned { coords ->
+                                                                val b = coords.boundsInWindow()
+                                                                if (b != Rect.Zero) blockBounds = b
                                                             }
-                                                            Text(
-                                                                text = titleText,
-                                                                color = TextPrimary,
-                                                                fontSize = if (isCompactBlock) 10.sp else 11.5.sp,
-                                                                lineHeight = if (isCompactBlock) 11.sp else 13.sp,
-                                                                fontWeight = FontWeight.Bold,
-                                                                textDecoration = if (dimmed) TextDecoration.LineThrough else TextDecoration.None,
-                                                                maxLines = if (isCompactBlock) 1 else 2,
-                                                                overflow = TextOverflow.Ellipsis
+                                                            .clip(blockShape)
+                                                            .background(blockTint.copy(alpha = fillAlpha))
+                                                            .background(
+                                                                Brush.verticalGradient(
+                                                                    colors = listOf(
+                                                                        Color.White.copy(alpha = topSheenAlpha),
+                                                                        Color.Transparent
+                                                                    )
+                                                                )
                                                             )
-                                                            val classRoom = session.room?.takeIf { it.isNotBlank() } ?: associatedCourse?.room?.takeIf { it.isNotBlank() }
-                                                            if (!isCompactBlock && cardHeight >= 36.dp) {
-                                                                val meta = buildString {
-                                                                    append("${session.startTime}–${session.endTime}")
-                                                                    if (!classRoom.isNullOrBlank()) append(" • $classRoom")
+                                                            .border(rimBorderWidth, rimBorderColor, blockShape)
+                                                            .clickable {
+                                                                selectedClassForMenu = session to dateStr
+                                                                val useBadgeSeed = isExpandedSingleDay && badgeBounds != null
+                                                                selectedBlockBounds = if (useBadgeSeed) badgeBounds else blockBounds
+                                                                selectedBlockShowAnchorSeed = false
+                                                                activeBlockKey = blockKey
+                                                                isAttendanceOriginHidden = false
+                                                                showAttendanceMenu = true
+                                                            }
+                                                    ) {
+                                                        val titleColor = if (isSuspended) {
+                                                            TextPrimary.copy(alpha = if (isCancelled) 0.85f else 0.56f)
+                                                        } else {
+                                                            if (isDark) Color.White else Color(0xFF111113)
+                                                        }
+                                                        val subtitleColor = if (isSuspended) {
+                                                            TextPrimary.copy(alpha = if (isCancelled) 0.62f else 0.44f)
+                                                        } else {
+                                                            if (isDark) Color.White.copy(alpha = 0.78f) else Color(0xFF1C1C1E).copy(alpha = 0.78f)
+                                                        }
+                                                        val classRoom = session.room?.takeIf { it.isNotBlank() }
+                                                            ?: associatedCourse?.room?.takeIf { it.isNotBlank() }
+
+                                                        if (isExpandedSingleDay) {
+                                                            val metaText = buildString {
+                                                                append("${session.startTime.take(5)} – ${session.endTime.take(5)}")
+                                                                if (!classRoom.isNullOrBlank()) append("  •  $classRoom")
+                                                            }
+                                                            val expandedPillLabel = when {
+                                                                isAcademicHolidayDay -> "HOLIDAY"
+                                                                isPresent -> "PRESENT"
+                                                                isAbsent -> "ABSENT"
+                                                                isCancelled -> "CANCELLED"
+                                                                isShiftedIn || isShiftedAway -> "SHIFTED"
+                                                                else -> "MARK"
+                                                            }
+                                                            val expandedPillBg = when {
+                                                                isPresent -> Color(0xFF34C759).copy(alpha = 0.22f)
+                                                                isAbsent -> Color(0xFFFF453A).copy(alpha = 0.22f)
+                                                                isCancelled -> Color(0xFFFF9F0A).copy(alpha = 0.20f)
+                                                                isShiftedIn || isShiftedAway -> NeonPurple.copy(alpha = 0.22f)
+                                                                else -> if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+                                                            }
+                                                            val expandedPillTextCol = when {
+                                                                isPresent -> Color(0xFF34C759)
+                                                                isAbsent -> Color(0xFFFF453A)
+                                                                isCancelled -> Color(0xFFFF9F0A)
+                                                                isShiftedIn || isShiftedAway -> NeonPurple
+                                                                else -> if (isDark) Color.White.copy(alpha = 0.88f) else Color(0xFF1C1C1E)
+                                                            }
+
+                                                            Row(
+                                                                modifier = Modifier
+                                                                    .fillMaxSize()
+                                                                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                            ) {
+                                                                Column(
+                                                                    modifier = Modifier.weight(1f),
+                                                                    verticalArrangement = Arrangement.Center
+                                                                ) {
+                                                                    Text(
+                                                                        text = associatedCourse?.name?.takeIf { it.isNotBlank() }
+                                                                            ?: associatedCourse?.shortName ?: "Class",
+                                                                        color = titleColor,
+                                                                        fontSize = 13.5.sp,
+                                                                        lineHeight = 15.5.sp,
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis
+                                                                    )
+                                                                    if (cardHeight >= 36.dp) {
+                                                                        Spacer(Modifier.height(2.dp))
+                                                                        Text(
+                                                                            text = metaText,
+                                                                            color = subtitleColor,
+                                                                            fontSize = 11.sp,
+                                                                            lineHeight = 13.sp,
+                                                                            fontWeight = FontWeight.Medium,
+                                                                            maxLines = 1,
+                                                                            overflow = TextOverflow.Ellipsis
+                                                                        )
+                                                                    }
                                                                 }
-                                                                Text(
-                                                                    text = meta,
-                                                                    color = TextPrimary.copy(alpha = 0.80f),
-                                                                    fontSize = 10.sp,
-                                                                    fontWeight = FontWeight.SemiBold,
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis
-                                                                )
-                                                            } else if (!classRoom.isNullOrBlank() && cardHeight >= 30.dp) {
-                                                                Text(
-                                                                    text = classRoom,
-                                                                    color = TextPrimary.copy(alpha = 0.78f),
-                                                                    fontSize = 8.5.sp,
-                                                                    fontWeight = FontWeight.Medium,
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis
-                                                                )
+
+                                                                Row(
+                                                                    modifier = Modifier
+                                                                        .onGloballyPositioned { coords ->
+                                                                            val b = coords.boundsInWindow()
+                                                                            if (b != Rect.Zero) badgeBounds = b
+                                                                        }
+                                                                        .graphicsLayer {
+                                                                            alpha = if (isOriginBadgeHidden) 0f else 1f
+                                                                        }
+                                                                        .clip(CircleShape)
+                                                                        .background(expandedPillBg)
+                                                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                                ) {
+                                                                    statusBadge?.let { (badgeIcon, badgeColor) ->
+                                                                        Icon(
+                                                                            imageVector = badgeIcon,
+                                                                            contentDescription = null,
+                                                                            tint = badgeColor,
+                                                                            modifier = Modifier.size(12.dp)
+                                                                        )
+                                                                    }
+                                                                    Text(
+                                                                        text = expandedPillLabel,
+                                                                        color = expandedPillTextCol,
+                                                                        fontSize = 10.sp,
+                                                                        lineHeight = 12.sp,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        letterSpacing = 0.25.sp,
+                                                                        maxLines = 1
+                                                                    )
+                                                                    if (expandedPillLabel == "MARK") {
+                                                                        Icon(
+                                                                            imageVector = Icons.Default.KeyboardArrowDown,
+                                                                            contentDescription = null,
+                                                                            tint = expandedPillTextCol.copy(alpha = 0.85f),
+                                                                            modifier = Modifier.size(12.dp)
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+                                                        } else {
+                                                            Column(
+                                                                modifier = Modifier
+                                                                    .fillMaxSize()
+                                                                    .padding(if (isCompactBlock) 4.dp else 6.dp),
+                                                                verticalArrangement = Arrangement.spacedBy(if (isCompactBlock) 1.5.dp else 2.dp)
+                                                            ) {
+                                                                val titleText = associatedCourse?.shortName?.takeIf { it.isNotBlank() } ?: "CLASS"
+                                                                if (isCompactBlock) {
+                                                                    Text(
+                                                                        text = titleText,
+                                                                        color = titleColor,
+                                                                        fontSize = 10.sp,
+                                                                        lineHeight = 11.5.sp,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis
+                                                                    )
+                                                                    if ((!classRoom.isNullOrBlank() && cardHeight >= 30.dp) || statusBadge != null) {
+                                                                        Row(
+                                                                            modifier = Modifier.fillMaxWidth(),
+                                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                                            verticalAlignment = Alignment.CenterVertically
+                                                                        ) {
+                                                                            if (!classRoom.isNullOrBlank() && cardHeight >= 30.dp) {
+                                                                                Text(
+                                                                                    text = classRoom,
+                                                                                    color = subtitleColor,
+                                                                                    fontSize = 8.5.sp,
+                                                                                    fontWeight = FontWeight.Medium,
+                                                                                    maxLines = 1,
+                                                                                    overflow = TextOverflow.Ellipsis,
+                                                                                    modifier = Modifier.weight(1f)
+                                                                                )
+                                                                            } else {
+                                                                                Spacer(modifier = Modifier.weight(1f))
+                                                                            }
+                                                                            statusBadge?.let { (badgeIcon, badgeColor) ->
+                                                                                Icon(
+                                                                                    imageVector = badgeIcon,
+                                                                                    contentDescription = null,
+                                                                                    tint = badgeColor,
+                                                                                    modifier = Modifier
+                                                                                        .padding(start = 2.dp)
+                                                                                        .size(10.dp)
+                                                                                )
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                } else {
+                                                                    Row(
+                                                                        modifier = Modifier.fillMaxWidth(),
+                                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                                        verticalAlignment = Alignment.CenterVertically
+                                                                    ) {
+                                                                        Text(
+                                                                            text = titleText,
+                                                                            color = titleColor,
+                                                                            fontSize = 11.sp,
+                                                                            lineHeight = 13.sp,
+                                                                            fontWeight = FontWeight.Bold,
+                                                                            maxLines = 1,
+                                                                            overflow = TextOverflow.Ellipsis,
+                                                                            modifier = Modifier.weight(1f)
+                                                                        )
+                                                                        statusBadge?.let { (badgeIcon, badgeColor) ->
+                                                                            Icon(
+                                                                                imageVector = badgeIcon,
+                                                                                contentDescription = null,
+                                                                                tint = badgeColor,
+                                                                                modifier = Modifier
+                                                                                    .padding(start = 2.dp)
+                                                                                    .size(12.dp)
+                                                                            )
+                                                                        }
+                                                                    }
+                                                                    if (cardHeight >= 36.dp) {
+                                                                        val meta = buildString {
+                                                                            append("${session.startTime.take(5)}–${session.endTime.take(5)}")
+                                                                            if (!classRoom.isNullOrBlank()) append(" • $classRoom")
+                                                                        }
+                                                                        Text(
+                                                                            text = meta,
+                                                                            color = subtitleColor,
+                                                                            fontSize = 9.5.sp,
+                                                                            fontWeight = FontWeight.SemiBold,
+                                                                            maxLines = 1,
+                                                                            overflow = TextOverflow.Ellipsis
+                                                                        )
+                                                                    } else if (!classRoom.isNullOrBlank() && cardHeight >= 30.dp) {
+                                                                        Text(
+                                                                            text = classRoom,
+                                                                            color = subtitleColor,
+                                                                            fontSize = 8.5.sp,
+                                                                            fontWeight = FontWeight.Medium,
+                                                                            maxLines = 1,
+                                                                            overflow = TextOverflow.Ellipsis
+                                                                        )
+                                                                    }
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -835,39 +1074,44 @@ fun WeekViewScreen(
                                                 is WeekGridItem.ExamItem -> {
                                                     val exam = gridItem.exam
                                                     val examCourse = courses.find { it.id == exam.courseId }
-                                                    val examAccent = if (exam.isCompleted) NeonGreen else NeonOrange
+                                                    val examAccent = if (exam.isCompleted) NeonGreen else NeonPink
+                                                    val examFillAlpha = if (exam.isCompleted) {
+                                                        if (isDark) 0.13f else 0.10f
+                                                    } else {
+                                                        if (isDark) 0.35f else 0.22f
+                                                    }
+                                                    val examBorder = if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.12f)
+                                                    val examShape = RoundedCornerShape(cornerRadius)
                                                     Row(
                                                         modifier = Modifier
                                                             .offset(x = leftOffset, y = cardY)
                                                             .width(colWidth)
                                                             .height(cardHeight)
-                                                            .clip(RoundedCornerShape(cornerRadius))
-                                                            .background(examAccent.copy(alpha = if (exam.isCompleted) 0.14f else 0.28f))
-                                                            .border(0.9.dp, examAccent.copy(alpha = 0.65f), RoundedCornerShape(cornerRadius))
+                                                            .clip(examShape)
+                                                            .background(examAccent.copy(alpha = examFillAlpha))
+                                                            .background(
+                                                                Brush.verticalGradient(
+                                                                    colors = listOf(
+                                                                        Color.White.copy(alpha = if (isDark) 0.11f else 0.26f),
+                                                                        Color.Transparent
+                                                                    )
+                                                                )
+                                                            )
+                                                            .border(0.7.dp, examBorder, examShape)
                                                             .clickable { selectedExamForDetail = exam },
                                                         verticalAlignment = Alignment.Top
                                                     ) {
-                                                        if (!isCompactBlock) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .padding(start = 5.dp, top = 6.dp, bottom = 6.dp)
-                                                                    .width(3.5.dp)
-                                                                    .fillMaxHeight()
-                                                                    .clip(RoundedCornerShape(2.dp))
-                                                                    .background(examAccent)
-                                                            )
-                                                        }
                                                         Column(
                                                             modifier = Modifier
                                                                 .weight(1f)
                                                                 .fillMaxHeight()
-                                                                .padding(if (isCompactBlock) 4.dp else 6.dp),
+                                                                .padding(if (isCompactBlock) 4.5.dp else 8.dp),
                                                             verticalArrangement = Arrangement.spacedBy(2.dp)
                                                         ) {
                                                             Text(
                                                                 text = if (isCompactBlock) (examCourse?.shortName ?: "EXAM") else "${examCourse?.shortName?.let { "$it: " } ?: ""}${exam.title}",
-                                                                color = TextPrimary,
-                                                                fontSize = if (isCompactBlock) 9.5.sp else 11.sp,
+                                                                color = if (isDark) Color.White else Color(0xFF111113),
+                                                                fontSize = if (isCompactBlock) 9.5.sp else 12.sp,
                                                                 fontWeight = FontWeight.Bold,
                                                                 textDecoration = if (exam.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
                                                                 maxLines = if (isCompactBlock) 1 else 2,
@@ -1038,540 +1282,304 @@ fun WeekViewScreen(
             ScheduleViewMode.MONTH -> monthPagerState.currentPage != 5000
         }
 
-        val weekHeaderPillShape = remember { Capsule() }
-        val weekPillTint = if (isDark) Color(0xFF1C1C1E).copy(alpha = 0.56f) else Color.White.copy(alpha = 0.74f)
-        val weekPillBorder = Brush.linearGradient(
-            if (isDark) listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f))
-            else listOf(Color.White.copy(alpha = 0.92f), Color.Black.copy(alpha = 0.08f))
-        )
+        val menuSurfaceTint = ios27FallbackSurfaceColor(!isDark)
 
         LiquidHeader(
             title = headerTitle,
+            titleFontSize = if (isNotCurrentPeriod) 25.sp else null,
             hazeState = localHazeState,
             backdrop = combinedBackdrop,
             actions = {
                 if (isNotCurrentPeriod) {
-                    Box(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .drawBackdrop(
-                                backdrop = combinedBackdrop,
-                                shape = { weekHeaderPillShape },
-                                effects = {
-                                    vibrancy()
-                                    blur(14f.dp.toPx())
-                                    lens(7f.dp.toPx(), 14f.dp.toPx())
-                                },
-                                highlight = { Highlight.Plain },
-                                onDrawSurface = { drawRect(weekPillTint) }
-                            )
-                            .clip(weekHeaderPillShape)
-                            .border(0.8.dp, weekPillBorder, weekHeaderPillShape)
-                            .clickable {
-                                coroutineScope.launch {
-                                    val springSpec = spring<Float>(
-                                        dampingRatio = Spring.DampingRatioLowBouncy,
-                                        stiffness = Spring.StiffnessMediumLow
-                                    )
-                                    when (currentViewMode) {
-                                        ScheduleViewMode.DAY_1 -> dayPagerState.animateScrollToPage(5000, animationSpec = springSpec)
-                                        ScheduleViewMode.DAY_3 -> {
-                                            threeDayBaseDate = LocalDate.now()
-                                            focusedDate = LocalDate.now()
-                                            threeDayPagerState.animateScrollToPage(5000, animationSpec = springSpec)
-                                        }
-                                        ScheduleViewMode.WEEK -> weekPagerState.animateScrollToPage(5000, animationSpec = springSpec)
-                                        ScheduleViewMode.MONTH -> monthPagerState.animateScrollToPage(5000, animationSpec = springSpec)
+                    LiquidHeaderTextPillButton(
+                        text = "Today",
+                        liquidBackdrop = combinedLiquidBackdrop,
+                        height = 40.dp,
+                        horizontalPadding = 13.dp,
+                        onClick = {
+                            coroutineScope.launch {
+                                val springSpec = spring<Float>(
+                                    dampingRatio = Spring.DampingRatioLowBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                                when (currentViewMode) {
+                                    ScheduleViewMode.DAY_1 -> dayPagerState.animateScrollToPage(5000, animationSpec = springSpec)
+                                    ScheduleViewMode.DAY_3 -> {
+                                        threeDayBaseDate = LocalDate.now()
+                                        focusedDate = LocalDate.now()
+                                        threeDayPagerState.animateScrollToPage(5000, animationSpec = springSpec)
                                     }
+                                    ScheduleViewMode.WEEK -> weekPagerState.animateScrollToPage(5000, animationSpec = springSpec)
+                                    ScheduleViewMode.MONTH -> monthPagerState.animateScrollToPage(5000, animationSpec = springSpec)
                                 }
                             }
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Today",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = InterFontFamily,
-                            color = if (isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
-                        )
-                    }
+                        }
+                    )
                 }
 
-                // View Mode Selector Pill — iOS 26/27 Liquid Glass capsule `[📅 Week ⌄]`
+                // View Mode Selector Pill — iOS 26/27 Floating Chrome Liquid Glass `[📅 Week ⌄]`
+                val viewPillMotion = rememberLiquidGlassButtonMotion(
+                    pressLift = 3.5.dp,
+                    maxTravel = 11.dp,
+                    dragResponse = 0.26f,
+                    stretchAmount = 0.08f,
+                    glowIntensity = 0.20f,
+                )
                 Box(
                     modifier = Modifier
-                        .height(34.dp)
-                        .onGloballyPositioned { coords -> viewMenuAnchorBounds = coords.boundsInWindow() }
-                        .drawBackdrop(
-                            backdrop = combinedBackdrop,
-                            shape = { weekHeaderPillShape },
-                            effects = {
-                                vibrancy()
-                                blur(14f.dp.toPx())
-                                lens(7f.dp.toPx(), 14f.dp.toPx())
-                            },
-                            highlight = { Highlight.Plain },
-                            onDrawSurface = { drawRect(weekPillTint) }
-                        )
-                        .clip(weekHeaderPillShape)
-                        .border(0.8.dp, weekPillBorder, weekHeaderPillShape)
-                        .clickable {
-                            isViewMenuEffectActive = true
-                            showViewModeMenu = true
+                        .height(40.dp)
+                        .liquidMenuAnchor { bounds ->
+                            if (bounds != Rect.Zero) viewMenuAnchorBounds = bounds
                         }
+                        .drawLiquidGlass(
+                            backdrop = combinedLiquidBackdrop,
+                            shape = { LiquidCapsule() },
+                            specular = if (LiquidGlass.supportsRefraction) null else {
+                                { ios27FallbackSpecular(!isDark) }
+                            },
+                            depthShadow = { ios27FloatingChromeDepthShadow(!isDark) },
+                            layerBlock = {
+                                with(viewPillMotion) { applyTransform() }
+                                alpha = if (isViewMenuEffectActive) 0f else 1f
+                            },
+                            effects = {
+                                applyIos27FloatingChromeGlass(
+                                    density = density,
+                                    isLightTheme = !isDark,
+                                )
+                            },
+                            onDrawSurface = if (LiquidGlass.supportsRefraction) null else {
+                                { drawRect(menuSurfaceTint) }
+                            }
+                        )
+                        .then(
+                            if (!isViewMenuEffectActive) {
+                                viewPillMotion.highlightModifier { CircleShape }
+                            } else Modifier
+                        )
+                        .liquidGlassButtonInput(
+                            motion = viewPillMotion,
+                            enabled = !isViewMenuEffectActive,
+                            consumesDrag = true,
+                            contentDescription = "Switch View Mode",
+                            onClick = {
+                                showViewModeMenu = true
+                            }
+                        )
                         .padding(horizontal = 11.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = currentViewIcon,
-                            contentDescription = "Switch View Mode",
-                            tint = if (isDark) Color.White else Color(0xFF0B0F16),
-                            modifier = Modifier.size(14.5.dp)
-                        )
-                        Text(
-                            text = currentViewMode.title,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = InterFontFamily,
-                            color = if (isDark) Color.White else Color(0xFF0B0F16)
-                        )
-                        Icon(
-                            imageVector = Icons.Default.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = TextSecondary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
+                    WeekViewModePillContent(
+                        icon = currentViewIcon,
+                        isDark = isDark
+                    )
                 }
             }
         )
 
-        // View Mode Context Menu
-        LiquidContextMenu(
-            visible = showViewModeMenu,
-            onDismissRequest = { showViewModeMenu = false },
-            onDismissFinished = { isViewMenuEffectActive = false },
-            items = listOf(
-                ScheduleViewMode.DAY_1 to "1 Day",
-                ScheduleViewMode.DAY_3 to "3 Days",
-                ScheduleViewMode.WEEK to "Week",
-                ScheduleViewMode.MONTH to "Month"
-            ),
-            leadingIcons = mapOf(
-                ScheduleViewMode.DAY_1 to Icons.Default.CalendarToday,
-                ScheduleViewMode.DAY_3 to AppIcons.Columns,
-                ScheduleViewMode.WEEK to AppIcons.Calendar,
-                ScheduleViewMode.MONTH to Icons.Default.CalendarMonth
-            ),
-            selectedItem = currentViewMode,
-            onItemSelected = { selectedMode ->
-                if (selectedMode != currentViewMode) {
-                    if (selectedMode == ScheduleViewMode.DAY_3) {
-                        threeDayBaseDate = focusedDate
-                        coroutineScope.launch {
-                            threeDayPagerState.scrollToPage(5000)
-                        }
-                    } else {
-                        val targetPage = getPageForDate(selectedMode, focusedDate)
-                        coroutineScope.launch {
-                            when (selectedMode) {
-                                ScheduleViewMode.DAY_1 -> dayPagerState.scrollToPage(targetPage)
-                                ScheduleViewMode.DAY_3 -> threeDayPagerState.scrollToPage(targetPage)
-                                ScheduleViewMode.WEEK -> weekPagerState.scrollToPage(targetPage)
-                                ScheduleViewMode.MONTH -> monthPagerState.scrollToPage(targetPage)
-                            }
-                        }
-                    }
-                    currentViewMode = selectedMode
-                }
-                showViewModeMenu = false
-            },
-            originContent = {
-                Icon(
-                    imageVector = currentViewIcon,
-                    contentDescription = null,
-                    tint = if (isDark) Color.White else Color(0xFF0B0F16),
-                    modifier = Modifier.size(20.dp)
+        // View Mode Morphing Liquid Glass Menu (morphs directly out of `[📅 Week ⌄]`)
+        viewMenuAnchorBounds?.let { anchor ->
+            val menuAccent = if (isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+            val menuBorderTint = if (isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.08f)
+            val menuItemStyle = remember {
+                androidx.compose.ui.text.TextStyle(fontSize = 15.5.sp, fontFamily = InterFontFamily)
+            }
+            val modeOptions = remember {
+                listOf(
+                    Triple(ScheduleViewMode.DAY_1, "1 Day", Icons.Default.CalendarToday),
+                    Triple(ScheduleViewMode.DAY_3, "3 Days", AppIcons.Columns),
+                    Triple(ScheduleViewMode.WEEK, "Week", AppIcons.Calendar),
+                    Triple(ScheduleViewMode.MONTH, "Month", Icons.Default.CalendarMonth)
                 )
-            },
-            anchorBounds = viewMenuAnchorBounds,
-            backdrop = combinedBackdrop,
-            width = 160.dp
-        )
-
-        CompositionLocalProvider(
-            LocalBackdrop provides screenBackdrop
-        ) {
-        // ---------------------------------------------------------------------------
-        // Premium Glass Dialog for Class Details with 1-Tap Attendance
-        // ---------------------------------------------------------------------------
-        selectedClassContext?.let { (activeClass, activeDateStr) ->
-            val associatedCourse = courses.find { it.id == activeClass.courseId }
-            val courseColor = try {
-                Color(android.graphics.Color.parseColor(associatedCourse?.color))
-            } catch (e: Exception) {
-                WaterBlue
             }
-            val attendanceRecord = attendance.find { it.classId == activeClass.id && it.date == activeDateStr }
-            val isPresent = attendanceRecord?.status.equals("present", ignoreCase = true) || attendanceRecord?.status.equals("attended", ignoreCase = true)
-            val isAbsent = attendanceRecord?.status.equals("absent", ignoreCase = true)
-            val isShifted = attendanceRecord?.status.equals("shifted", ignoreCase = true)
-
-            val holidayOnDate = holidays.find { it.date == activeDateStr }
-            val isAcademicHolidayOnDate = holidayOnDate?.isAcademic == true
-
-            LiquidDialog(
-                visible = true,
-                onDismissRequest = { selectedClassContext = null },
-                title = associatedCourse?.name?.takeIf { it.isNotBlank() } ?: "Class Session",
-                backdrop = combinedBackdrop
+            LiquidGlassMenu(
+                expanded = showViewModeMenu,
+                onDismissRequest = { showViewModeMenu = false },
+                anchorBounds = anchor,
+                backdrop = combinedLiquidBackdrop,
+                width = 182.dp,
+                cornerRadius = 28.dp,
+                anchorCornerRadius = 20.dp,
+                anchorSurfaceColor = menuSurfaceTint,
+                anchorBorderColor = menuBorderTint,
+                anchorContent = {
+                    WeekViewModePillContent(
+                        icon = currentViewIcon,
+                        isDark = isDark
+                    )
+                },
+                onOriginVisibilityChanged = { hidden ->
+                    isViewMenuEffectActive = hidden
+                },
+                onCollapseFinished = {
+                    isViewMenuEffectActive = false
+                }
             ) {
-                val isDarkDialog = ThemeState.isDark
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (holidayOnDate != null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background((if (isAcademicHolidayOnDate) NeonOrange else WaterBlue).copy(alpha = 0.14f))
-                                .border(1.dp, (if (isAcademicHolidayOnDate) NeonOrange else WaterBlue).copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                                .padding(horizontal = 12.dp, vertical = 9.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(if (isAcademicHolidayOnDate) "🏖️" else "🎉", fontSize = 16.sp)
-                                    Column {
-                                        Text(
-                                            text = holidayOnDate.reason,
-                                            color = if (isAcademicHolidayOnDate) NeonOrange else WaterBlue,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = if (isAcademicHolidayOnDate) "Academic Holiday • Classes Suspended" else "Occasion / Festival",
-                                            color = TextSecondary,
-                                            fontSize = 10.5.sp
-                                        )
+                modeOptions.forEachIndexed { idx, (selectedMode, label, modeIcon) ->
+                    val isSelected = (selectedMode == currentViewMode)
+                    LiquidGlassMenuItem(
+                        text = label,
+                        selected = isSelected,
+                        textStyle = menuItemStyle,
+                        selectedColor = menuAccent,
+                        modifier = Modifier.liquidMenuItemReveal(idx),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = modeIcon,
+                                contentDescription = null,
+                                tint = if (isSelected) menuAccent else if (isDark) Color.White.copy(alpha = 0.88f) else Color(0xFF1C1C1E),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            if (selectedMode != currentViewMode) {
+                                if (selectedMode == ScheduleViewMode.DAY_3) {
+                                    threeDayBaseDate = focusedDate
+                                    coroutineScope.launch {
+                                        threeDayPagerState.scrollToPage(5000)
+                                    }
+                                } else {
+                                    val targetPage = getPageForDate(selectedMode, focusedDate)
+                                    coroutineScope.launch {
+                                        when (selectedMode) {
+                                            ScheduleViewMode.DAY_1 -> dayPagerState.scrollToPage(targetPage)
+                                            ScheduleViewMode.DAY_3 -> threeDayPagerState.scrollToPage(targetPage)
+                                            ScheduleViewMode.WEEK -> weekPagerState.scrollToPage(targetPage)
+                                            ScheduleViewMode.MONTH -> monthPagerState.scrollToPage(targetPage)
+                                        }
                                     }
                                 }
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(if (ThemeState.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f))
-                                            .clickable {
-                                                holidayToEdit = holidayOnDate
-                                                showHolidayDialog = true
-                                                selectedClassContext = null
-                                            }
-                                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = "Edit",
-                                            color = TextPrimary,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(WarnSalmon.copy(alpha = 0.15f))
-                                            .clickable {
-                                                pendingDeleteHoliday = holidayOnDate
-                                                selectedClassContext = null
-                                            }
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = "Delete",
-                                            color = WarnSalmon,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
+                                currentViewMode = selectedMode
                             }
+                            showViewModeMenu = false
                         }
-                    }
-
-                    // Subtitle & Status Badge Bar
-                    val isNonWeekly = activeClass.repeatMode != "weekly" || activeClass.isExtra
-                    val repeatLabel = if (activeClass.repeatMode == "once" || activeClass.isExtra) "✦ Extra Class" else "✦ ${activeClass.repeatMode.replaceFirstChar { it.uppercase() }}"
-                    val courseSub = if (isNonWeekly) repeatLabel else (associatedCourse?.shortName?.takeIf { it.isNotBlank() } ?: activeClass.dayOfWeek.replaceFirstChar { it.uppercase() })
-
-                    val (statusBadgeText, statusBadgeColor) = when {
-                        isAcademicHolidayOnDate -> "HOLIDAY" to NeonOrange
-                        isPresent -> "PRESENT" to Color(0xFF30D158)
-                        isAbsent -> "ABSENT" to Color(0xFFFF453A)
-                        isShifted -> "SHIFTED" to NeonPurple
-                        else -> "UNMARKED" to TextSecondary
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "$courseSub • $activeDateStr",
-                            color = if (isNonWeekly) Color(0xFF30B0C7) else TextSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(statusBadgeColor.copy(alpha = 0.16f))
-                                .border(1.dp, statusBadgeColor.copy(alpha = 0.35f), CircleShape)
-                                .padding(horizontal = 9.dp, vertical = 3.5.dp)
-                        ) {
-                            Text(
-                                text = statusBadgeText,
-                                color = statusBadgeColor,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    // Info Chips Grid
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            // Pill 1: Time
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(CircleShape)
-                                    .background(if (isDarkDialog) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.035f))
-                                    .border(1.dp, if (isDarkDialog) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f), CircleShape)
-                                    .padding(horizontal = 14.dp, vertical = 9.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Schedule,
-                                        contentDescription = null,
-                                        tint = if (isDarkDialog) Color.White else Color.Black,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "${activeClass.startTime} – ${activeClass.endTime}",
-                                        color = TextPrimary,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-
-                            // Pill 2: Classroom
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(CircleShape)
-                                    .background(if (isDarkDialog) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.035f))
-                                    .border(1.dp, if (isDarkDialog) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f), CircleShape)
-                                    .padding(horizontal = 14.dp, vertical = 9.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Room,
-                                        contentDescription = null,
-                                        tint = if (isDarkDialog) Color.White else Color.Black,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    val roomStr = activeClass.room?.takeIf { it.isNotBlank() } ?: associatedCourse?.room?.takeIf { it.isNotBlank() } ?: "Not set"
-                                    Text(
-                                        text = roomStr,
-                                        color = TextPrimary,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            // Pill 3: Day of Week
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(CircleShape)
-                                    .background(if (isDarkDialog) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.035f))
-                                    .border(1.dp, if (isDarkDialog) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f), CircleShape)
-                                    .padding(horizontal = 14.dp, vertical = 9.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CalendarToday,
-                                        contentDescription = null,
-                                        tint = if (isDarkDialog) Color.White else Color.Black,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    val formattedDay = activeClass.dayOfWeek.replaceFirstChar { it.uppercase() }
-                                    Text(
-                                        text = formattedDay,
-                                        color = TextPrimary,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-
-                            // Pill 4: Instructor / Credits
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(CircleShape)
-                                    .background(if (isDarkDialog) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.035f))
-                                    .border(1.dp, if (isDarkDialog) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f), CircleShape)
-                                    .padding(horizontal = 14.dp, vertical = 9.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Person,
-                                        contentDescription = null,
-                                        tint = if (isDarkDialog) Color.White else Color.Black,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    val profStr = associatedCourse?.professor?.takeIf { it.isNotBlank() } ?: "${associatedCourse?.credits ?: 3} Credits"
-                                    Text(
-                                        text = profStr,
-                                        color = TextPrimary,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 1-Tap Attendance Quick Action Buttons
-                    if (!isAcademicHolidayOnDate) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            LiquidDialogButton(
-                                text = if (isPresent) "✓ Present" else "Mark Present",
-                                onClick = {
-                                    viewModel.markAttendance(activeClass, activeDateStr, "present")
-                                },
-                                isPrimary = isPresent,
-                                accentColor = Color(0xFF30D158),
-                                modifier = Modifier.weight(1f)
-                            )
-                            LiquidDialogButton(
-                                text = if (isAbsent) "✕ Absent" else "Mark Absent",
-                                onClick = {
-                                    viewModel.markAttendance(activeClass, activeDateStr, "absent")
-                                },
-                                isPrimary = isAbsent,
-                                accentColor = Color(0xFFFF453A),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isDarkDialog) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.035f))
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Classes are suspended for this holiday",
-                                color = TextSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-
-                    // Action Buttons Row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (activeClass.repeatMode == "once" || activeClass.isExtra) {
-                            LiquidDialogButton(
-                                text = "Delete Class",
-                                onClick = {
-                                    pendingDeleteClass = activeClass
-                                    selectedClassContext = null
-                                },
-                                accentColor = NeonRed,
-                                modifier = Modifier.weight(1.1f)
-                            )
-                        }
-                        LiquidDialogButton(
-                            text = "Cancel",
-                            onClick = { selectedClassContext = null },
-                            modifier = Modifier.weight(1f)
-                        )
-                        LiquidDialogButton(
-                            text = "View Course",
-                            onClick = {
-                                val cId = activeClass.courseId
-                                selectedClassContext = null
-                                onCourseClick(cId)
-                            },
-                            isPrimary = true,
-                            accentColor = courseColor,
-                            modifier = Modifier.weight(1.3f)
-                        )
-                    }
+                    )
                 }
             }
         }
+
+        CompositionLocalProvider(
+            LocalBackdrop provides combinedBackdrop,
+            LocalLiquidGlassBackdrop provides combinedLiquidBackdrop
+        ) {
+        // ---------------------------------------------------------------------------
+        // iOS Morphing Attendance Context Menu + Shift Class Sheet
+        // ---------------------------------------------------------------------------
+        val menuPair = selectedClassForMenu
+        val menuSession = menuPair?.first
+        val menuDateStr = menuPair?.second ?: LocalDate.now().toString()
+        val menuDate = remember(menuDateStr) {
+            try { LocalDate.parse(menuDateStr) } catch (_: Exception) { LocalDate.now() }
+        }
+        val menuAttendanceRecord = remember(attendance, menuSession?.id, menuDateStr) {
+            if (menuSession != null) attendance.find { it.classId == menuSession.id && it.date == menuDateStr } else null
+        }
+        val menuShiftedInRecord = remember(attendance, menuSession?.id, menuDateStr) {
+            if (menuSession != null) attendance.find { it.classId == menuSession.id && it.shiftedToDate == menuDateStr && it.status == "shifted" } else null
+        }
+        val menuCourse = remember(courses, menuSession?.courseId) {
+            courses.find { it.id == menuSession?.courseId }
+        }
+        val menuSessionTime = menuSession?.let { "${it.startTime.take(5)}–${it.endTime.take(5)}" } ?: ""
+
+        AttendanceDialog(
+            currentStatus = menuAttendanceRecord?.status,
+            isFuture = menuDate.isAfter(LocalDate.now()),
+            visible = showAttendanceMenu && menuSession != null,
+            anchorBounds = selectedBlockBounds,
+            hazeState = localHazeState,
+            courseName = menuCourse?.shortName?.ifBlank { menuCourse.name } ?: menuCourse?.name,
+            courseColorHex = menuCourse?.color,
+            sessionTime = menuSessionTime,
+            sessionRoom = menuSession?.room,
+            isExtraClass = menuSession != null && (menuSession.isExtra || menuSession.repeatMode == "once"),
+            isShiftedIn = menuShiftedInRecord != null,
+            showAnchorContent = selectedBlockShowAnchorSeed,
+            onDeleteExtraClass = {
+                showAttendanceMenu = false
+                if (menuSession != null) pendingDeleteClass = menuSession
+            },
+            backdrop = combinedBackdrop,
+            modifier = Modifier.zIndex(9999f),
+            onDismissRequest = {
+                showAttendanceMenu = false
+            },
+            onOriginVisibilityChanged = { hidden ->
+                isAttendanceOriginHidden = hidden
+            },
+            onDismissFinished = {
+                isAttendanceOriginHidden = false
+                activeBlockKey = null
+                selectedClassForMenu = null
+                selectedBlockBounds = null
+            },
+            onMarkAttendance = { status ->
+                if (menuSession != null) {
+                    viewModel.markAttendance(menuSession, menuDateStr, status)
+                    showAttendanceMenu = false
+                }
+            },
+            onClearAttendance = {
+                if (menuSession != null) {
+                    viewModel.removeAttendance(menuSession.id, menuDateStr)
+                    showAttendanceMenu = false
+                }
+            },
+            onShiftClick = {
+                if (menuSession != null) {
+                    selectedClassForShift = menuSession to menuDate
+                    showShiftModal = true
+                    showAttendanceMenu = false
+                }
+            },
+            onRestoreShift = {
+                if (menuSession != null) {
+                    viewModel.restoreShiftClassSession(menuSession, menuDate)
+                    showAttendanceMenu = false
+                }
+            },
+            onCourseDetailsClick = {
+                val cId = menuSession?.courseId
+                showAttendanceMenu = false
+                if (!cId.isNullOrBlank()) {
+                    onCourseClick(cId)
+                }
+            }
+        )
+
+        val shiftPair = selectedClassForShift
+        val shiftSession = shiftPair?.first
+        val shiftOriginalDate = shiftPair?.second ?: LocalDate.now()
+        val shiftCourse = remember(courses, shiftSession?.courseId) {
+            courses.find { it.id == shiftSession?.courseId }
+        }
+        val isShiftSessionAlreadyShifted = remember(attendance, shiftSession?.id, shiftOriginalDate) {
+            shiftSession != null && attendance.any {
+                it.classId == shiftSession.id &&
+                    it.status == "shifted" &&
+                    (it.date == shiftOriginalDate.toString() || it.shiftedToDate == shiftOriginalDate.toString())
+            }
+        }
+        ShiftClassLiquidDialog(
+            visible = showShiftModal && shiftSession != null,
+            classSession = shiftSession,
+            course = shiftCourse,
+            initialDate = shiftOriginalDate,
+            existingClasses = classes,
+            courses = courses,
+            isAlreadyShifted = isShiftSessionAlreadyShifted,
+            onRestoreOriginal = {
+                if (shiftSession != null) {
+                    viewModel.restoreShiftClassSession(shiftSession, shiftOriginalDate)
+                }
+            },
+            onDismissRequest = { showShiftModal = false },
+            onConfirmShift = { newDate, start, end, room ->
+                if (shiftSession != null) {
+                    viewModel.shiftClassSession(shiftSession, shiftOriginalDate, newDate, start, end, room)
+                }
+            }
+        )
 
         // ---------------------------------------------------------------------------
         // Exam Details Glass Dialog
@@ -2038,5 +2046,30 @@ private fun saveAndShare(context: Context, bitmap: Bitmap) {
     } catch (e: Exception) {
         android.util.Log.e("WeekViewScreen", "Failed saving or sharing screenshot", e)
         Toast.makeText(context, "Failed to share schedule image", Toast.LENGTH_SHORT).show()
+    }
+}
+
+@Composable
+private fun WeekViewModePillContent(
+    icon: ImageVector,
+    isDark: Boolean
+) {
+    val contentTint = if (isDark) Color.White.copy(alpha = 0.94f) else Color(0xFF1C1C1E)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentTint,
+            modifier = Modifier.size(16.5.dp)
+        )
+        Icon(
+            imageVector = Icons.Default.KeyboardArrowDown,
+            contentDescription = null,
+            tint = if (isDark) Color.White.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.55f),
+            modifier = Modifier.size(14.dp)
+        )
     }
 }

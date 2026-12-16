@@ -35,7 +35,8 @@ class CourseDetailsViewModel @Inject constructor(
     private val _toastMessage = MutableSharedFlow<String>()
     val toastMessage = _toastMessage.asSharedFlow()
 
-    val courseId: String = savedStateHandle.get<String>("courseId") ?: ""
+    private val courseIdFlow = MutableStateFlow(savedStateHandle.get<String>("courseId") ?: "")
+    val courseId: String get() = courseIdFlow.value
 
     private val _course = MutableStateFlow<Course?>(null)
     val course: StateFlow<Course?> = _course.asStateFlow()
@@ -43,29 +44,34 @@ class CourseDetailsViewModel @Inject constructor(
     private val _courseSemester = MutableStateFlow<Semester?>(null)
     val courseSemester: StateFlow<Semester?> = _courseSemester.asStateFlow()
 
-    val classes: StateFlow<List<ClassSession>> = repository.activeClassesFlow
-        .map { list -> list.filter { it.courseId == courseId } }
+    val classes: StateFlow<List<ClassSession>> = combine(
+        repository.activeClassesFlow,
+        courseIdFlow
+    ) { list, id -> list.filter { it.courseId == id } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val allClasses: StateFlow<List<ClassSession>> = repository.activeClassesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val attendance: StateFlow<List<Attendance>> = repository.getAttendanceForCourseFlow(courseId)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val attendance: StateFlow<List<Attendance>> = courseIdFlow.flatMapLatest { id ->
+        if (id.isBlank()) flowOf(emptyList()) else repository.getAttendanceForCourseFlow(id)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val attachments: StateFlow<List<com.anish18.classflow.core.data.model.CourseAttachment>> = repository.getAttachmentsForCourseFlow(courseId)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val attachments: StateFlow<List<com.anish18.classflow.core.data.model.CourseAttachment>> = courseIdFlow.flatMapLatest { id ->
+        if (id.isBlank()) flowOf(emptyList()) else repository.getAttachmentsForCourseFlow(id)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val tasks: StateFlow<List<com.anish18.classflow.core.data.model.Task>> = repository.allTasksFlow
-        .map { list ->
-            list.filter { it.courseId == courseId }
-                .sortedWith(
-                    compareBy<com.anish18.classflow.core.data.model.Task> {
-                        it.status.equals("completed", ignoreCase = true)
-                    }.thenBy { it.dueDate ?: "9999-99-99" }
-                )
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val tasks: StateFlow<List<com.anish18.classflow.core.data.model.Task>> = combine(
+        repository.allTasksFlow,
+        courseIdFlow
+    ) { list, id ->
+        list.filter { it.courseId == id }
+            .sortedWith(
+                compareBy<com.anish18.classflow.core.data.model.Task> {
+                    it.status.equals("completed", ignoreCase = true)
+                }.thenBy { it.dueDate ?: "9999-99-99" }
+            )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val activeSemester: StateFlow<Semester?> = repository.activeSemesterFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -73,18 +79,40 @@ class CourseDetailsViewModel @Inject constructor(
     val holidays: StateFlow<List<com.anish18.classflow.core.data.model.Holiday>> = repository.allHolidaysFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val courseExams: StateFlow<List<Exam>> = activeSemester.flatMapLatest { sem ->
-        if (sem == null) flowOf(emptyList())
-        else examRepository.getExamsForSemester(sem.id).map { list -> list.filter { it.courseId == courseId } }
+    val courseExams: StateFlow<List<Exam>> = combine(
+        activeSemester,
+        courseIdFlow
+    ) { sem, id -> sem to id }.flatMapLatest { (sem, id) ->
+        if (sem == null || id.isBlank()) flowOf(emptyList())
+        else examRepository.getExamsForSemester(sem.id).map { list -> list.filter { it.courseId == id } }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val syllabusTopics: StateFlow<List<com.anish18.classflow.core.data.model.SyllabusTopic>> =
+        courseIdFlow.flatMapLatest { id ->
+            if (id.isBlank()) flowOf(emptyList())
+            else repository.getSyllabusTopicsForCourseFlow(id)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
         viewModelScope.launch {
-            val c = repository.getCourseById(courseId)
-            _course.value = c
-            if (c != null) {
-                _courseSemester.value = repository.getSemesterById(c.semesterId)
+            courseIdFlow.collectLatest { id ->
+                if (id.isBlank()) {
+                    _course.value = null
+                    _courseSemester.value = null
+                } else {
+                    val c = repository.getCourseById(id)
+                    _course.value = c
+                    _courseSemester.value = c?.let { repository.getSemesterById(it.semesterId) }
+                }
             }
+        }
+    }
+
+    fun setCourseId(id: String) {
+        if (id.isNotBlank() && courseIdFlow.value != id) {
+            _course.value = null
+            _courseSemester.value = null
+            courseIdFlow.value = id
         }
     }
 
@@ -555,6 +583,92 @@ class CourseDetailsViewModel @Inject constructor(
                 repository.updateCourse(updated)
                 _course.value = updated
             }
+        }
+    }
+
+    fun addSyllabusTopic(
+        unitTitle: String,
+        topicTitle: String,
+        linkedExamId: String?,
+        estimatedMinutes: Int = 45
+    ) {
+        val cleanTopic = topicTitle.trim()
+        if (cleanTopic.isEmpty() || courseId.isBlank()) return
+        val cleanUnit = unitTitle.trim().ifBlank { "Unit 1" }
+        viewModelScope.launch {
+            val nextOrder = (syllabusTopics.value.maxOfOrNull { it.sortOrder } ?: -1) + 1
+            repository.insertSyllabusTopic(
+                com.anish18.classflow.core.data.model.SyllabusTopic(
+                    courseId = courseId,
+                    unitTitle = cleanUnit,
+                    topicTitle = cleanTopic,
+                    linkedExamId = linkedExamId,
+                    estimatedMinutes = estimatedMinutes.coerceIn(15, 180),
+                    sortOrder = nextOrder
+                )
+            )
+        }
+    }
+
+    fun toggleSyllabusTopic(topic: com.anish18.classflow.core.data.model.SyllabusTopic) {
+        viewModelScope.launch {
+            repository.updateSyllabusTopic(topic.copy(isCompleted = !topic.isCompleted))
+        }
+    }
+
+    fun linkSyllabusTopicToExam(
+        topic: com.anish18.classflow.core.data.model.SyllabusTopic,
+        examId: String?
+    ) {
+        viewModelScope.launch {
+            repository.updateSyllabusTopic(topic.copy(linkedExamId = examId))
+        }
+    }
+
+    fun deleteSyllabusTopic(topic: com.anish18.classflow.core.data.model.SyllabusTopic) {
+        viewModelScope.launch {
+            repository.deleteSyllabusTopic(topic)
+        }
+    }
+
+    fun generateStudyPlan(targetExamId: String? = null) {
+        val currentCourse = _course.value ?: return
+        viewModelScope.launch {
+            val allClasses = repository.activeClassesFlow.first()
+            val attendance = repository.allAttendanceFlow.first()
+            val tasksSnapshot = repository.allTasksFlow.first()
+            val holidaysSnapshot = repository.allHolidaysFlow.first()
+            val topics = repository.getSyllabusTopicsForCourse(currentCourse.id)
+
+            val generated = com.anish18.classflow.core.data.util.RevisionPlanScheduler.planRevisionTasks(
+                today = java.time.LocalDate.now(),
+                nowTime = java.time.LocalTime.now(),
+                course = currentCourse,
+                topics = topics,
+                courseExams = courseExams.value,
+                allClasses = allClasses,
+                allAttendance = attendance,
+                existingTasks = tasksSnapshot,
+                holidays = holidaysSnapshot,
+                targetExamId = targetExamId
+            )
+
+            if (generated.isEmpty()) {
+                val msg = if (topics.none { !it.isCompleted }) {
+                    "Add uncompleted topics first to build a study plan"
+                } else {
+                    "Study plan is already up to date in your Tasks"
+                }
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+
+            generated.forEach { repository.insertTask(it) }
+            Toast.makeText(
+                context,
+                "Scheduled ${generated.size} revision block${if (generated.size == 1) "" else "s"} into free timetable gaps",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 }

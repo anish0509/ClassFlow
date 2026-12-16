@@ -7,7 +7,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
@@ -49,19 +48,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -76,9 +67,10 @@ import com.adamglin.phosphoricons.Bold
 import com.adamglin.phosphoricons.bold.MagnifyingGlass
 import com.adamglin.phosphoricons.bold.X
 import com.adamglin.phosphoricons.bold.XCircle
+import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlass
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.glass.agsl.drawLiquidGlass
-import com.anish18.classflow.core.designsystem.glass.agsl.effects.applyLiquidGlassEffects
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.applyIos27RegularGlass
 import com.anish18.classflow.core.designsystem.glass.agsl.specular.LiquidSpecular
 import com.anish18.classflow.core.designsystem.glass.agsl.depth.LiquidDepthShadow
 import com.anish18.classflow.core.designsystem.glass.agsl.depth.LiquidDepthInset
@@ -102,12 +94,12 @@ fun BoxScope.LiquidSearchMenu(
     modifier: Modifier = Modifier,
     backdrop: Backdrop = LocalBackdrop.current,
     liquidBackdrop: LiquidGlassBackdrop = LocalLiquidGlassBackdrop.current ?: remember(backdrop) { backdrop.toLiquidGlassBackdrop() },
-    buttonSize: Dp = 60.dp,
+    buttonSize: Dp = 62.dp,
     barHeight: Dp = 52.dp,
     panelGap: Dp = 12.dp,
+    showButton: Boolean = true,
     onButtonPositioned: ((Rect) -> Unit)? = null
 ) {
-    val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
     val screenWidth = configuration.screenWidthDp.dp
@@ -187,6 +179,8 @@ fun BoxScope.LiquidSearchMenu(
     val currentRightPadding = lerp(20.dp, 16.dp, progressClamped)
     val groupHeight = buttonSize + barHeight + panelGap + 32.dp + (animatedPanelRise - basePanelRise).coerceAtLeast(0.dp)
 
+    if (!showButton && !isOpen && progress <= 0.005f) return
+
     if (isOpen || progress > 0.005f) {
         BackHandler(onBack = onDismiss)
     }
@@ -236,17 +230,20 @@ fun BoxScope.LiquidSearchMenu(
                         backdrop = effectiveLiquidGlassBackdrop,
                         shape = { LiquidCapsule() },
                         effects = {
-                            applyLiquidGlassEffects(
+                            applyIos27RegularGlass(
                                 density = density,
-                                adaptiveLuminance = false,
-                                luminance = if (!isDark) 0.7f else 0.25f,
-                                blurRadiusPx = with(density) { 22.dp.toPx() },
-                                refractionHeightPx = with(density) { 14.dp.toPx() },
-                                refractionAmountPx = with(density) { 20.dp.toPx() },
-                                useVibrancy = true
+                                isLightTheme = !isDark,
+                                tint = if (isDark) Color(0xFF1C1C20) else Color.White,
+                                tintAmount = 0.80f,
+                                frostDp = 16.dp,
+                                refractionHeightDp = 16.dp,
+                                refractionAmountDp = 32.dp,
+                                lightIntensity = 0.55f,
                             )
                         },
-                        specular = { LiquidSpecular.Default },
+                        specular = if (LiquidGlass.supportsRefraction) null else {
+                            { LiquidSpecular.Default }
+                        },
                         depthShadow = {
                             LiquidDepthShadow(
                                 radius = 20.dp,
@@ -262,13 +259,15 @@ fun BoxScope.LiquidSearchMenu(
                                 alpha = 0.45f
                             )
                         },
-                        onDrawSurface = {
-                            val containerColor = if (!isDark) {
-                                Color.White.copy(alpha = 0.90f)
-                            } else {
-                                Color(0xFF1C1C20).copy(alpha = 0.90f)
+                        onDrawSurface = if (LiquidGlass.supportsRefraction) null else {
+                            {
+                                val containerColor = if (!isDark) {
+                                    Color.White.copy(alpha = 0.90f)
+                                } else {
+                                    Color(0xFF1C1C20).copy(alpha = 0.90f)
+                                }
+                                drawRect(containerColor)
                             }
-                            drawRect(containerColor)
                         }
                     )
                     .clickable(
@@ -370,82 +369,30 @@ fun BoxScope.LiquidSearchMenu(
             }
         }
 
-        // Floating Action Button — STRICTLY FIXED at bottom right (never moves with keyboard or typebox)
-        Box(
-            modifier = Modifier
-                .padding(end = 16.dp, bottom = 14.dp)
-                .size(buttonSize)
-                .onGloballyPositioned { coordinates ->
-                    onButtonPositioned?.invoke(coordinates.boundsInWindow())
-                }
-                .drawLiquidGlass(
-                    backdrop = effectiveLiquidGlassBackdrop,
-                    shape = { LiquidCapsule() },
-                    specular = {
-                        LiquidSpecular.Default.copy(
-                            width = 0.70.dp,
-                            blurRadius = 0.28.dp,
-                            alpha = if (!isDark) 0.58f else 0.34f
-                        )
-                    },
-                    depthShadow = {
-                        LiquidDepthShadow(
-                            radius = 16.dp,
-                            offset = DpOffset(0.dp, 6.dp),
-                            color = Color.Black.copy(alpha = if (!isDark) 0.10f else 0.40f)
-                        )
-                    },
-                    effects = {
-                        applyLiquidGlassEffects(
-                            density = density,
-                            adaptiveLuminance = false,
-                            luminance = if (!isDark) 0.72f else 0.28f,
-                            blurRadiusPx = with(density) { 2.0.dp.toPx() },
-                            refractionHeightPx = with(density) { 10.5.dp.toPx() },
-                            refractionAmountPx = with(density) { 22.dp.toPx() },
-                            depthEffect = true,
-                            useVibrancy = true
-                        )
-                    },
-                    onDrawSurface = {
-                        val containerColor = if (!isDark) {
-                            Color(0xFFFAFAFC).copy(alpha = 0.42f)
-                        } else {
-                            Color(0xFF17171C).copy(alpha = 0.24f)
+        if (showButton) {
+            LiquidFloatingActionOrb(
+                onClick = onToggleOpen,
+                contentDescription = if (isOpen) "Close Search" else "Open Search",
+                buttonSize = buttonSize,
+                backdrop = backdrop,
+                liquidBackdrop = effectiveLiquidGlassBackdrop,
+                onButtonPositioned = onButtonPositioned,
+                modifier = Modifier.padding(end = 16.dp, bottom = 14.dp)
+            ) {
+                Icon(
+                    imageVector = if (isOpen) PhosphorIcons.Bold.X else PhosphorIcons.Bold.MagnifyingGlass,
+                    contentDescription = null,
+                    tint = if (isDark) Color(0xFFFFFFFF) else Color(0xFF000000),
+                    modifier = Modifier
+                        .size(24.dp)
+                        .graphicsLayer {
+                            rotationZ = iconRotation
+                            val s = 1f - 0.06f * progress
+                            scaleX = s
+                            scaleY = s
                         }
-                        drawRect(containerColor)
-                    }
                 )
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onPress = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            tryAwaitRelease()
-                        },
-                        onTap = {
-                            onToggleOpen()
-                        }
-                    )
-                }
-                .semantics {
-                    role = Role.Button
-                    contentDescription = if (isOpen) "Close Search" else "Open Search"
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = if (isOpen) PhosphorIcons.Bold.X else PhosphorIcons.Bold.MagnifyingGlass,
-                contentDescription = null,
-                tint = if (isDark) Color(0xFFFFFFFF) else Color(0xFF000000),
-                modifier = Modifier
-                    .size(24.dp)
-                    .graphicsLayer {
-                        rotationZ = iconRotation
-                        val s = 1f - 0.06f * progress
-                        scaleX = s
-                        scaleY = s
-                    }
-            )
+            }
         }
     }
 }

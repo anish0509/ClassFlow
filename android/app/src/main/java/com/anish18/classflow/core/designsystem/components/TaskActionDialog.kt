@@ -79,7 +79,7 @@ fun TaskActionDialog(
         anchorBounds = effectiveAnchor,
         backdrop = liquidBackdrop,
         width = 214.dp,
-        cornerRadius = 28.dp,
+        cornerRadius = 34.dp,
         anchorSurfaceColor = pillTint.copy(alpha = if (isCompleted) 0.16f else 0.12f),
         anchorBorderColor = pillTint.copy(alpha = 0.32f),
         anchorContent = {
@@ -216,7 +216,7 @@ fun ExamActionDialog(
         anchorBounds = effectiveAnchor,
         backdrop = liquidBackdrop,
         width = 214.dp,
-        cornerRadius = 28.dp,
+        cornerRadius = 34.dp,
         anchorSurfaceColor = pillTint.copy(alpha = if (isCompleted) 0.16f else 0.12f),
         anchorBorderColor = pillTint.copy(alpha = 0.32f),
         anchorContent = {

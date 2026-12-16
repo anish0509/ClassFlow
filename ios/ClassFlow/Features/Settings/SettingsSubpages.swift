@@ -258,6 +258,26 @@ struct NotificationsSettingsView: View {
                             .padding(.horizontal, 14)
                             .padding(.vertical, 10)
                         }
+
+                        SettingsDivider()
+
+                        Toggle(isOn: Binding(
+                            get: { store.liveActivityEnabled },
+                            set: { newValue in
+                                ThemeManager.shared.triggerHaptic()
+                                store.setLiveActivityEnabled(newValue)
+                            }
+                        )) {
+                            HStack(spacing: 12) {
+                                SettingsIconBadge(systemImage: "timer", color: .green)
+                                Text("Live Activity Countdown")
+                                    .font(.system(size: 16, weight: .medium))
+                            }
+                        }
+                        .tint(.blue)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .accessibilityIdentifier("settingsLiveActivityToggle")
                     }
                 }
 
@@ -710,50 +730,17 @@ private struct WidgetPreviewGlassContainerModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let isDark = colorScheme == .dark
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         content
             .background {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: isDark
-                                    ? [Color(red: 0.05, green: 0.07, blue: 0.13), Color(red: 0.09, green: 0.11, blue: 0.19)]
-                                    : [Color(red: 0.94, green: 0.96, blue: 1.00), Color(red: 0.89, green: 0.93, blue: 0.99)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
+                shape
+                    .fill(isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.04))
+                    .overlay(
+                        shape.strokeBorder(
+                            isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.08),
+                            lineWidth: 0.75
                         )
-                    RadialGradient(
-                        colors: [primaryTint.opacity(isDark ? 0.24 : 0.18), .clear],
-                        center: .topLeading,
-                        startRadius: 4,
-                        endRadius: 200
                     )
-                    RadialGradient(
-                        colors: [secondaryTint.opacity(isDark ? 0.18 : 0.12), .clear],
-                        center: .bottomTrailing,
-                        startRadius: 8,
-                        endRadius: 210
-                    )
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(.ultraThinMaterial)
-                        .opacity(isDark ? 0.56 : 0.65)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: isDark
-                                    ? [Color.white.opacity(0.32), Color.white.opacity(0.08), primaryTint.opacity(0.22)]
-                                    : [Color.white.opacity(0.95), Color.black.opacity(0.06), primaryTint.opacity(0.16)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 0.9
-                        )
-                )
-                .shadow(color: CFTheme.shadow(colorScheme), radius: 14, x: 0, y: 6)
             }
     }
 }
@@ -765,31 +752,10 @@ private struct WidgetPreviewGlassRowModifier: ViewModifier {
     func body(content: Content) -> some View {
         let isDark = colorScheme == .dark
         content
-            .background {
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(isDark ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Color.white.opacity(0.72)))
-                    .overlay {
-                        LinearGradient(
-                            colors: [accent.opacity(isDark ? 0.11 : 0.08), Color.clear],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 13, style: .continuous)
-                            .strokeBorder(
-                                LinearGradient(
-                                    colors: isDark
-                                        ? [Color.white.opacity(0.24), Color.white.opacity(0.06)]
-                                        : [Color.white.opacity(0.92), Color.black.opacity(0.06)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 0.7
-                            )
-                    }
-            }
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.04))
+            )
     }
 }
 

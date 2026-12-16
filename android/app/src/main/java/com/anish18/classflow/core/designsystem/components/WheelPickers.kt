@@ -507,7 +507,19 @@ fun WheelDatePickerInline(
     var selectedDayIndex   by remember { mutableStateOf(initialDate.dayOfMonth - 1) }
     var selectedYearIndex  by remember { mutableStateOf(years.indexOf(initialDate.year.toString()).coerceAtLeast(0)) }
 
+    LaunchedEffect(initialDate) {
+        val targetYearIdx = years.indexOf(initialDate.year.toString()).coerceAtLeast(0)
+        if (selectedMonthIndex != initialDate.monthValue - 1) selectedMonthIndex = initialDate.monthValue - 1
+        if (selectedDayIndex != initialDate.dayOfMonth - 1) selectedDayIndex = initialDate.dayOfMonth - 1
+        if (selectedYearIndex != targetYearIdx) selectedYearIndex = targetYearIdx
+    }
+
+    var didInitDate by remember { mutableStateOf(false) }
     LaunchedEffect(selectedMonthIndex, selectedDayIndex, selectedYearIndex) {
+        if (!didInitDate) {
+            didInitDate = true
+            return@LaunchedEffect
+        }
         val year  = years[selectedYearIndex].toInt()
         val month = selectedMonthIndex + 1
         val max   = java.time.YearMonth.of(year, month).lengthOfMonth()
@@ -574,7 +586,12 @@ fun WheelTimePickerInline(
     var selectedMinuteIndex by remember { mutableStateOf(initialMinute) }
     var selectedAmPmIndex   by remember { mutableStateOf(if (initialIsPm) 1 else 0) }
 
+    var didInitTime by remember { mutableStateOf(false) }
     LaunchedEffect(selectedHourIndex, selectedMinuteIndex, selectedAmPmIndex) {
+        if (!didInitTime) {
+            didInitTime = true
+            return@LaunchedEffect
+        }
         val hour24 = when {
             selectedAmPmIndex == 0 -> if (selectedHourIndex == 0) 0  else selectedHourIndex
             else                   -> if (selectedHourIndex == 0) 12 else selectedHourIndex + 12

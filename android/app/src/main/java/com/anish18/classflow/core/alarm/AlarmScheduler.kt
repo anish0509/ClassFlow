@@ -9,6 +9,7 @@ import com.anish18.classflow.core.data.model.ClassSession
 import com.anish18.classflow.core.data.model.Course
 import com.anish18.classflow.core.data.model.Exam
 import com.anish18.classflow.core.data.model.Task
+import com.anish18.classflow.core.data.model.isActiveOnDate
 import java.util.Calendar
 import android.media.AudioManager
 import android.os.Handler
@@ -47,27 +48,19 @@ object AlarmScheduler {
     private fun examAlarmId(examId: Long): Int =
         (examId % 2_000_000).toInt() + 12_000_000
 
-    fun scheduleExactAlarm(
+    private fun liveClassStartId(sessionId: String): Int =
+        Math.abs(sessionId.hashCode() % 1_000_000) + 15_000_000
+
+    private fun liveClassEndId(sessionId: String): Int =
+        Math.abs(sessionId.hashCode() % 1_000_000) + 16_000_000
+
+    private fun scheduleBroadcastAlarm(
         context: Context,
         id: Int,
-        title: String,
-        message: String,
         timeInMillis: Long,
-        courseId: String? = null,
-        classId: String? = null,
-        isRecurring: Boolean = false
+        intent: Intent
     ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(context, NotificationReceiver::class.java).apply {
-            putExtra("id", id)
-            putExtra("title", title)
-            putExtra("message", message)
-            putExtra("exact_time_ms", timeInMillis)
-            putExtra("is_recurring", isRecurring)
-            if (courseId != null) putExtra("courseId", courseId)
-            if (classId != null) putExtra("classId", classId)
-        }
-
         val pendingIntent = PendingIntent.getBroadcast(
             context,
             id,
@@ -103,7 +96,7 @@ object AlarmScheduler {
                     pendingIntent
                 )
             }
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
             alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 timeInMillis,
@@ -112,6 +105,28 @@ object AlarmScheduler {
         } catch (e: Exception) {
             e.printStackTrace()
         }
+    }
+
+    fun scheduleExactAlarm(
+        context: Context,
+        id: Int,
+        title: String,
+        message: String,
+        timeInMillis: Long,
+        courseId: String? = null,
+        classId: String? = null,
+        isRecurring: Boolean = false
+    ) {
+        val intent = Intent(context, NotificationReceiver::class.java).apply {
+            putExtra("id", id)
+            putExtra("title", title)
+            putExtra("message", message)
+            putExtra("exact_time_ms", timeInMillis)
+            putExtra("is_recurring", isRecurring)
+            if (courseId != null) putExtra("courseId", courseId)
+            if (classId != null) putExtra("classId", classId)
+        }
+        scheduleBroadcastAlarm(context, id, timeInMillis, intent)
     }
 
     fun cancelReminder(context: Context, id: Int) {
@@ -134,56 +149,81 @@ object AlarmScheduler {
         action: String,
         timeInMillis: Long
     ) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, NotificationReceiver::class.java).apply {
             putExtra("id", id)
             putExtra("study_mode_action", action)
             putExtra("exact_time_ms", timeInMillis)
         }
+        scheduleBroadcastAlarm(context, id, timeInMillis, intent)
+    }
 
+    fun scheduleLiveClassTriggers(
+        context: Context,
+        classes: List<ClassSession>,
+        enabled: Boolean
+    ) {
+        classes.forEach { session ->
+            cancelLiveClassAlarm(context, liveClassStartId(session.id))
+            cancelLiveClassAlarm(context, liveClassEndId(session.id))
+        }
+
+        if (!enabled) {
+            NotificationHelper.dismissLiveOngoingClassNotification(context)
+            return
+        }
+
+        val today = java.time.LocalDate.now()
+        val zone = java.time.ZoneId.systemDefault()
+        val nowMs = System.currentTimeMillis()
+
+        classes.forEach { session ->
+            val startMin = parseTimeToMinutes(session.startTime) ?: return@forEach
+            val endMin = parseTimeToMinutes(session.endTime) ?: return@forEach
+            if (endMin <= startMin) return@forEach
+
+            var scheduledStart = false
+            var scheduledEnd = false
+            for (dayOffset in 0..6) {
+                if (scheduledStart && scheduledEnd) break
+                val date = today.plusDays(dayOffset.toLong())
+                if (!session.isActiveOnDate(date)) continue
+
+                val startMs = date.atTime(startMin / 60, startMin % 60)
+                    .atZone(zone).toInstant().toEpochMilli()
+                val endMs = date.atTime(endMin / 60, endMin % 60)
+                    .atZone(zone).toInstant().toEpochMilli()
+
+                if (!scheduledStart && startMs > nowMs) {
+                    val startIntent = Intent(context, NotificationReceiver::class.java).apply {
+                        action = NotificationHelper.ACTION_UPDATE_LIVE_CLASS
+                    }
+                    scheduleBroadcastAlarm(context, liveClassStartId(session.id), startMs, startIntent)
+                    scheduledStart = true
+                }
+                if (!scheduledEnd && endMs > nowMs) {
+                    val endIntent = Intent(context, NotificationReceiver::class.java).apply {
+                        action = NotificationHelper.ACTION_UPDATE_LIVE_CLASS
+                    }
+                    scheduleBroadcastAlarm(context, liveClassEndId(session.id), endMs, endIntent)
+                    scheduledEnd = true
+                }
+            }
+        }
+    }
+
+    private fun cancelLiveClassAlarm(context: Context, id: Int) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, NotificationReceiver::class.java).apply {
+            action = NotificationHelper.ACTION_UPDATE_LIVE_CLASS
+        }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
             id,
             intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
         )
-
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                if (alarmManager.canScheduleExactAlarms()) {
-                    alarmManager.setExactAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        timeInMillis,
-                        pendingIntent
-                    )
-                } else {
-                    alarmManager.setAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        timeInMillis,
-                        pendingIntent
-                    )
-                }
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    timeInMillis,
-                    pendingIntent
-                )
-            } else {
-                alarmManager.setExact(
-                    AlarmManager.RTC_WAKEUP,
-                    timeInMillis,
-                    pendingIntent
-                )
-            }
-        } catch (e: SecurityException) {
-            alarmManager.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                timeInMillis,
-                pendingIntent
-            )
-        } catch (e: Exception) {
-            e.printStackTrace()
+        if (pendingIntent != null) {
+            alarmManager.cancel(pendingIntent)
         }
     }
 
@@ -669,6 +709,8 @@ object AlarmScheduler {
         cancelReminder(context, classAlarmId(sessionId))
         cancelStudyModeAlarm(context, studyMuteId(sessionId))
         cancelStudyModeAlarm(context, studyUnmuteId(sessionId))
+        cancelLiveClassAlarm(context, liveClassStartId(sessionId))
+        cancelLiveClassAlarm(context, liveClassEndId(sessionId))
     }
 
     fun cancelTaskAlarm(context: Context, taskId: String) {

@@ -1,0 +1,375 @@
+package com.anish18.classflow.core.designsystem.components
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.fastCoerceIn
+import androidx.compose.ui.util.fastFirstOrNull
+import com.anish18.classflow.core.designsystem.glass.engine.RuntimeShader
+import com.anish18.classflow.core.designsystem.glass.engine.asComposeShader
+import com.anish18.classflow.core.designsystem.glass.engine.isRuntimeShaderSupported
+import com.anish18.classflow.core.designsystem.theme.ThemeState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import org.intellij.lang.annotations.Language
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.tanh
+
+@Language("AGSL")
+private const val BUTTON_ILLUMINATION_SHADER = """
+uniform float2 size;
+layout(color) uniform half4 color;
+uniform float radius;
+uniform float2 position;
+
+half4 main(float2 coord) {
+    float intensity = smoothstep(radius, radius * 0.35, distance(coord, position));
+    return color * intensity;
+}"""
+
+private val ButtonPressSpring = spring(dampingRatio = 0.54f, stiffness = 420f, visibilityThreshold = 0.001f)
+private val ButtonReleaseSpring = spring(dampingRatio = 0.45f, stiffness = 310f, visibilityThreshold = 0.001f)
+private val ButtonPositionReleaseSpring = spring(
+    dampingRatio = 0.46f,
+    stiffness = 320f,
+    visibilityThreshold = Offset.VisibilityThreshold
+)
+
+/**
+ * Shared iOS 26/27 interactive Liquid Glass button motion & illumination state.
+ *
+ * Drives three synchronized tactile effects on press, hold, and drag:
+ * 1. Optical glass swell (`pressProgress`) on touch down.
+ * 2. Elastic rubber-band translation (`dragOffset`) & volume-conserving directional jelly stretch.
+ * 3. Live AGSL radial fingertip illumination clipped accurately to the button's [Shape].
+ */
+@Stable
+class LiquidGlassButtonMotion(
+    private val scope: CoroutineScope,
+    private val haptic: HapticFeedback,
+    private val isDarkProvider: () -> Boolean,
+    private val pressLiftPx: Float,
+    private val maxTravelPx: Float,
+    private val dragResponse: Float,
+    private val stretchAmount: Float,
+    private val glowIntensity: Float,
+    private val hapticOnPress: Boolean,
+    private val cancelMarginPx: Float,
+) {
+    private val pressProgressAnim = Animatable(0f, 0.001f)
+    private val dragOffsetAnim = Animatable(Offset.Zero, Offset.VectorConverter, Offset.VisibilityThreshold)
+
+    private var pointerPos by mutableStateOf(Offset.Zero)
+    private var elementSize = Size.Zero
+    private var draggedOut by mutableStateOf(false)
+
+    private val illuminationShader: RuntimeShader? =
+        if (isRuntimeShaderSupported()) RuntimeShader(BUTTON_ILLUMINATION_SHADER) else null
+
+    val pressProgress: Float get() = pressProgressAnim.value
+    val dragDelta: Offset get() = dragOffsetAnim.value
+
+    /**
+     * Applies iOS Liquid Glass swell, rubber-band finger follow, and directional jelly stretch
+     * inside any `drawLiquidGlass`, `drawBackdrop`, or `graphicsLayer` `layerBlock`.
+     */
+    fun GraphicsLayerScope.applyTransform(extraScale: Float = 1f) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) {
+            scaleX = extraScale
+            scaleY = extraScale
+            return
+        }
+
+        val minDim = min(w, h)
+        val progress = pressProgressAnim.value.coerceIn(0f, 1.35f)
+        val swellRatio = min(pressLiftPx / minDim, 0.14f)
+        val activeMultiplier = if (draggedOut) 0.45f else 1f
+        val baseScale = (1f + swellRatio * progress * activeMultiplier) * extraScale
+
+        val travelCap = min(maxTravelPx, minDim * 0.48f).coerceAtLeast(1f)
+        val delta = dragOffsetAnim.value
+        val tx = travelCap * tanh(dragResponse * delta.x / travelCap)
+        val ty = travelCap * tanh(dragResponse * delta.y / travelCap)
+        translationX = tx
+        translationY = ty
+
+        val pull = (hypot(tx, ty) / travelCap).coerceIn(0f, 1.15f)
+        if (pull > 0.004f && stretchAmount > 0f) {
+            val angle = atan2(ty, tx)
+            val cos2 = cos(angle).let { it * it }
+            val sin2 = sin(angle).let { it * it }
+            val stretchTerm = stretchAmount * pull
+            scaleX = (baseScale + stretchTerm * (cos2 - 0.42f * sin2)).coerceAtLeast(0.75f)
+            scaleY = (baseScale + stretchTerm * (sin2 - 0.42f * cos2)).coerceAtLeast(0.75f)
+        } else {
+            scaleX = baseScale
+            scaleY = baseScale
+        }
+    }
+
+    /**
+     * Draws fingertip-tracking AGSL spotlight (or radial fallback wash) clipped cleanly to [shape].
+     */
+    fun highlightModifier(shape: () -> Shape): Modifier = Modifier.drawWithContent {
+        drawContent()
+        elementSize = size
+        val rawProgress = pressProgressAnim.value
+        val dimFactor = if (draggedOut) 0.35f else 1f
+        val progress = rawProgress * dimFactor
+        if (progress <= 0.002f) return@drawWithContent
+
+        val clipPath = outlineToPath(shape().createOutline(size, layoutDirection, this))
+        val isDark = isDarkProvider()
+        val washAlpha = if (isDark) 0.045f else 0.12f
+        val radialAlpha = glowIntensity * (if (isDark) 0.85f else 0.78f) * progress
+        val litPos = Offset(
+            pointerPos.x.fastCoerceIn(0f, size.width.coerceAtLeast(1f)),
+            pointerPos.y.fastCoerceIn(0f, size.height.coerceAtLeast(1f))
+        )
+        val lightRadius = (size.minDimension * 1.45f).coerceAtLeast(1f)
+
+        clipPath(clipPath) {
+            drawRect(Color.White.copy(alpha = washAlpha * progress), blendMode = BlendMode.Plus)
+            val shader = illuminationShader
+            if (shader != null && isRuntimeShaderSupported()) {
+                shader.setFloatUniform("size", size.width, size.height)
+                shader.setColorUniform("color", Color.White.copy(alpha = radialAlpha))
+                shader.setFloatUniform("radius", lightRadius)
+                shader.setFloatUniform("position", litPos.x, litPos.y)
+                drawRect(ShaderBrush(shader.asComposeShader()), blendMode = BlendMode.Plus)
+            } else {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = radialAlpha),
+                            Color.Transparent
+                        ),
+                        center = litPos,
+                        radius = lightRadius
+                    ),
+                    blendMode = BlendMode.Plus
+                )
+            }
+        }
+    }
+
+    internal fun onPressDown(position: Offset) {
+        pointerPos = position
+        draggedOut = false
+        if (hapticOnPress) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+        scope.launch {
+            launch { pressProgressAnim.animateTo(1f, ButtonPressSpring) }
+            launch { dragOffsetAnim.snapTo(Offset.Zero) }
+        }
+    }
+
+    internal fun onDragMove(position: Offset, delta: Offset, canCancelOutside: Boolean) {
+        pointerPos = position
+        if (canCancelOutside && elementSize.width > 0f && elementSize.height > 0f) {
+            val outside = position.x < -cancelMarginPx ||
+                position.y < -cancelMarginPx ||
+                position.x > elementSize.width + cancelMarginPx ||
+                position.y > elementSize.height + cancelMarginPx
+            if (outside != draggedOut) draggedOut = outside
+        }
+        scope.launch {
+            dragOffsetAnim.snapTo(delta)
+        }
+    }
+
+    internal fun release() {
+        draggedOut = false
+        scope.launch {
+            launch { pressProgressAnim.animateTo(0f, ButtonReleaseSpring) }
+            launch { dragOffsetAnim.animateTo(Offset.Zero, ButtonPositionReleaseSpring) }
+        }
+    }
+
+    internal fun isReleaseInside(position: Offset): Boolean {
+        val w = elementSize.width
+        val h = elementSize.height
+        if (w <= 0f || h <= 0f) return true
+        return position.x >= -cancelMarginPx &&
+            position.y >= -cancelMarginPx &&
+            position.x <= w + cancelMarginPx &&
+            position.y <= h + cancelMarginPx
+    }
+}
+
+@Composable
+fun rememberLiquidGlassButtonMotion(
+    pressLift: Dp = 4.dp,
+    maxTravel: Dp = 14.dp,
+    dragResponse: Float = 0.28f,
+    stretchAmount: Float = 0.085f,
+    glowIntensity: Float = 0.22f,
+    hapticOnPress: Boolean = true,
+    cancelMargin: Dp = 36.dp,
+): LiquidGlassButtonMotion {
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val isDark = ThemeState.isDark
+    val isDarkState = rememberUpdatedState(isDark)
+    val pressLiftPx = with(density) { pressLift.toPx() }
+    val maxTravelPx = with(density) { maxTravel.toPx() }
+    val cancelMarginPx = with(density) { cancelMargin.toPx() }
+
+    return remember(scope, haptic, density, pressLiftPx, maxTravelPx, dragResponse, stretchAmount, glowIntensity, hapticOnPress, cancelMarginPx) {
+        LiquidGlassButtonMotion(
+            scope = scope,
+            haptic = haptic,
+            isDarkProvider = { isDarkState.value },
+            pressLiftPx = pressLiftPx,
+            maxTravelPx = maxTravelPx,
+            dragResponse = dragResponse,
+            stretchAmount = stretchAmount,
+            glowIntensity = glowIntensity,
+            hapticOnPress = hapticOnPress,
+            cancelMarginPx = cancelMarginPx,
+        )
+    }
+}
+
+/**
+ * Attaches unified tap + hold + rubber-band drag gesture & accessibility semantics to a glass button.
+ *
+ * When [consumesDrag] is true (floating orbs, header actions, dialog buttons), dragging past
+ * `touchSlop` keeps full finger tracking without leaking stray drags underneath and supports
+ * drag-outside cancel like UIKit buttons. Set [consumesDrag] = false inside scrollable lists so
+ * vertical scrolling yields cleanly to the parent scroll container.
+ */
+fun Modifier.liquidGlassButtonInput(
+    motion: LiquidGlassButtonMotion,
+    enabled: Boolean = true,
+    consumesDrag: Boolean = true,
+    contentDescription: String? = null,
+    onClick: () -> Unit,
+): Modifier = composed {
+    val latestEnabled by rememberUpdatedState(enabled)
+    val latestConsumesDrag by rememberUpdatedState(consumesDrag)
+    val latestOnClick by rememberUpdatedState(onClick)
+
+    this
+        .semantics(mergeDescendants = true) {
+            role = Role.Button
+            if (contentDescription != null) {
+                this.contentDescription = contentDescription
+            }
+            if (!latestEnabled) disabled()
+            this.onClick(label = contentDescription) {
+                if (latestEnabled) {
+                    latestOnClick()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        .pointerInput(motion) {
+            val touchSlop = viewConfiguration.touchSlop
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
+                if (!latestEnabled) return@awaitEachGesture
+
+                val pointerId = down.id
+                val startPos = down.position
+                var crossedSlop = false
+                motion.onPressDown(startPos)
+
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    val change = event.changes.fastFirstOrNull { it.id == pointerId }
+                    if (change == null) {
+                        motion.release()
+                        break
+                    }
+
+                    if (!latestConsumesDrag && change.isConsumed) {
+                        motion.release()
+                        break
+                    }
+
+                    if (change.changedToUpIgnoreConsumed()) {
+                        val shouldClick = !change.isConsumed && motion.isReleaseInside(change.position)
+                        if (shouldClick) {
+                            change.consume()
+                            motion.release()
+                            latestOnClick()
+                        } else {
+                            motion.release()
+                        }
+                        break
+                    }
+
+                    val totalDelta = change.position - startPos
+                    if (!crossedSlop && totalDelta.getDistance() > touchSlop) {
+                        crossedSlop = true
+                    }
+                    if (crossedSlop && latestConsumesDrag) {
+                        change.consume()
+                    }
+                    motion.onDragMove(
+                        position = change.position,
+                        delta = totalDelta,
+                        canCancelOutside = latestConsumesDrag
+                    )
+                }
+            }
+        }
+}
+
+private fun outlineToPath(outline: Outline): Path = when (outline) {
+    is Outline.Rectangle -> Path().apply { addRect(outline.rect) }
+    is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
+    is Outline.Generic -> outline.path
+}

@@ -23,13 +23,16 @@ import com.anish18.classflow.core.designsystem.glass.agsl.isAGSLShaderSupported
  * @param refractionHeight Height of the curved refraction zone at the shape edge.
  * @param refractionAmount Horizontal displacement strength at the edge.
  * @param depthEffect When true, refraction follows surface normals for a deeper lens look.
- * @param chromaticAberration Dispersion strength in `[0, 1]`; splits RGB channels when above zero.
+ * @param chromaticAberration Signed RGB dispersion in `[-1, 1]`; splits RGB channels when non-zero.
  */
 fun LiquidGlassEffectProvider.liquidLens(
     @FloatRange(from = 0.0) refractionHeight: Float,
     @FloatRange(from = 0.0) refractionAmount: Float,
     depthEffect: Boolean = false,
-    @FloatRange(from = 0.0, to = 1.0) chromaticAberration: Float = 0f
+    @FloatRange(from = -1.0, to = 1.0) chromaticAberration: Float = 0f,
+    fitToShape: Boolean = true,
+    @FloatRange(from = 0.25, to = 1.0) backdropScale: Float = 1f,
+    outwardLens: Boolean = false,
 ) {
     if (!isAGSLShaderSupported()) return
     if (refractionHeight <= 0f || refractionAmount <= 0f) return
@@ -42,7 +45,7 @@ fun LiquidGlassEffectProvider.liquidLens(
     val cornerRadii = cornerRadii
     val effect =
         if (cornerRadii != null) {
-            val useDispersion = chromaticAberration > 0f
+            val useDispersion = kotlin.math.abs(chromaticAberration) > 0.001f
             val shader =
                 if (!useDispersion) {
                     obtainAGSLShader(
@@ -60,8 +63,10 @@ fun LiquidGlassEffectProvider.liquidLens(
                 setFloatUniform("offset", -padding, -padding)
                 setFloatUniform("cornerRadii", cornerRadii)
                 setFloatUniform("refractionHeight", refractionHeight)
-                setFloatUniform("refractionAmount", -refractionAmount)
+                setFloatUniform("refractionAmount", if (outwardLens) refractionAmount else -refractionAmount)
                 setFloatUniform("depthEffect", if (depthEffect) 1f else 0f)
+                setFloatUniform("fitToShape", if (fitToShape) 1f else 0f)
+                setFloatUniform("backdropScale", backdropScale.coerceIn(0.25f, 1f))
                 if (useDispersion) {
                     setFloatUniform("chromaticAberration", chromaticAberration)
                 }
@@ -73,7 +78,7 @@ fun LiquidGlassEffectProvider.liquidLens(
     effect(effect)
 }
 
-private val LiquidGlassEffectProvider.cornerRadii: FloatArray?
+internal val LiquidGlassEffectProvider.cornerRadii: FloatArray?
     get() {
         if (!size.isSpecified) return null
         return when (val shape = shape) {

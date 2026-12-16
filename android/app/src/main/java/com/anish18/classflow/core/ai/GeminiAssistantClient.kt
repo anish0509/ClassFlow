@@ -57,7 +57,9 @@ class GeminiAssistantClient @Inject constructor(
     suspend fun process(
         userText: String,
         history: List<ChatMessage>,
-        imageBitmap: Bitmap? = null
+        imageBitmap: Bitmap? = null,
+        extraImages: List<Bitmap> = emptyList(),
+        documentName: String? = null
     ): AssistantResponse {
         val apiKey = appSettings.geminiApiKey.value?.trim()
             ?: throw IllegalStateException("Gemini API key is not configured.")
@@ -254,8 +256,10 @@ class GeminiAssistantClient @Inject constructor(
             |     - MASS HOLIDAY RANGE DECLARATION:
             |       When college declares holidays across a date range: "College closed from Thursday to Sunday for Tech Fest", "Holidays from Oct 15 to Oct 18":
             |       Call `declareHolidayRange(startDate=..., endDate=..., reason=...)`.
-            |     - MULTIMODAL TIMETABLE & EXAM SCANNING:
-            |       If the student attaches a photo or document screenshot of a timetable or exam routine, parse every class, day, time, and room, then schedule them or summarize accurately!
+            |     - MULTIMODAL TIMETABLE & SYLLABUS SCANNING:
+            |       If the student attaches a photo or PDF of a timetable, exam routine, OR course syllabus:
+            |       • For timetables/exams: parse every class/exam and schedule them.
+            |       • For syllabi: extract clear Unit/Topic entries and call `saveSyllabusTopics(courseName=..., topicsJson=..., examTitle=...)`, and if they ask for a revision/study plan, also call `generateRevisionPlan(courseName=..., examTitle=...)`!
             |
             |3. TIMETABLE & DATA QUERIES:
             |   • For queries like "What's my schedule today?", "When is my next class?", "When am I free?", "Show attendance", call the corresponding query tool.
@@ -297,10 +301,19 @@ class GeminiAssistantClient @Inject constructor(
         val chat = model.startChat(chatHistory)
 
         // ── 3. Send User Message & Handle Function Calling ────────────────────
-        val response = if (imageBitmap != null) {
+        val allBitmaps = buildList {
+            if (imageBitmap != null) add(imageBitmap)
+            addAll(extraImages.take(5))
+        }
+        val response = if (allBitmaps.isNotEmpty()) {
+            val defaultPrompt = if (!documentName.isNullOrBlank()) {
+                "Analyze this syllabus/schedule document ($documentName). Extract syllabus units & topics or classes and save them for the relevant course."
+            } else {
+                "Here is an image of my timetable or syllabus. Please analyze and help extract or schedule it."
+            }
             val userContent = content(role = "user") {
-                image(imageBitmap)
-                text(userText.ifBlank { "Here is an image of my timetable or academic schedule. Please analyze and help schedule or interpret it." })
+                allBitmaps.forEach { image(it) }
+                text(userText.ifBlank { defaultPrompt })
             }
             chat.sendMessage(userContent)
         } else {
@@ -700,6 +713,31 @@ class GeminiAssistantClient @Inject constructor(
                 ToolExecutionResult(card, json, fallback)
             }
 
+            "saveSyllabusTopics" -> {
+                val course = args["courseName"] ?: ""
+                val topicsJson = args["topicsJson"] ?: "[]"
+                val examTitle = args["examTitle"]
+                val card = executor.saveSyllabusTopics(course, topicsJson, examTitle)
+                val json = JSONObject().apply {
+                    put("status", "success")
+                    put("action", card.action)
+                    put("detail", card.detail)
+                }
+                ToolExecutionResult(card, json, "${card.action}: ${card.detail}")
+            }
+
+            "generateRevisionPlan" -> {
+                val course = args["courseName"] ?: ""
+                val examTitle = args["examTitle"]
+                val card = executor.generateRevisionPlan(course, examTitle)
+                val json = JSONObject().apply {
+                    put("status", "success")
+                    put("action", card.action)
+                    put("detail", card.detail)
+                }
+                ToolExecutionResult(card, json, "${card.action}: ${card.detail}")
+            }
+
             else -> {
                 val json = JSONObject().apply { put("status", "completed") }
                 ToolExecutionResult(null, json, "Action completed.")
@@ -726,6 +764,8 @@ class GeminiAssistantClient @Inject constructor(
         "reportClassCancelled" -> listOf("Pending tasks", "Today's schedule", "When am I free?")
         "swapClasses" -> listOf("Revert back", "Today's schedule", "Tomorrow's classes")
         "declareHolidayRange" -> listOf("Revert back", "Today's schedule", "Show attendance")
+        "saveSyllabusTopics" -> listOf("Generate revision plan", "Pending tasks", "Upcoming exams")
+        "generateRevisionPlan" -> listOf("Pending tasks", "Today's schedule", "When am I free?")
         else -> listOf("Today's schedule", "Show attendance", "Stats overview")
     }
 }

@@ -34,9 +34,7 @@ public func handleIncomingURL(_ url: URL) {
         }
     } else if host == "add" {
         if path == "/menu" {
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.64, blendDuration: 0.15)) {
-                nav.showingActionMenu = true
-            }
+            nav.showingActionMenu = true
         } else {
             nav.showingActionMenu = false
             if path == "/class" { nav.activeSheet = .addClass }
@@ -47,10 +45,13 @@ public func handleIncomingURL(_ url: URL) {
             else if path == "/holiday" { nav.activeSheet = .addHoliday }
         }
     } else if host == "dismiss" {
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
-            nav.showingActionMenu = false
-        }
+        nav.showingActionMenu = false
         nav.activeSheet = nil
+    } else if host == "sync" {
+        if let endpoint = LanSyncCrypto.parsePairingURI(url.absoluteString) {
+            nav.pendingLanSyncEndpoint = endpoint
+            nav.selectTab(3)
+        }
     }
 }
 

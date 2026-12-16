@@ -68,7 +68,7 @@ fun AppBottomBar(
     }
 
     val isDark = ThemeState.isDark
-    val systemBlue = if (isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+    val systemBlue = if (isDark) Color(0xFF0099FF) else Color(0xFF007AFF)
 
     val localLiquidBackdrop = LocalLiquidGlassBackdrop.current
     val effectiveBackdrop = liquidBackdrop
@@ -118,7 +118,7 @@ private fun RowScope.IosTabItem(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(25.dp),
             tint = tabContentColor
         )
         Text(

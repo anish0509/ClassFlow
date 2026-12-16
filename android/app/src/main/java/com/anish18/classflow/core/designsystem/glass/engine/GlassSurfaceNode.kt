@@ -282,9 +282,11 @@ internal class GlassSurfaceNode(
         val mergeRadius = effectScope.mergeRadius
         if (mergeRadius <= 0f) return leaveGroup()
 
+        if (!coordinates.isAttached || !groupCoordinates.isAttached) return leaveGroup()
         val topLeft = try {
             groupCoordinates.localPositionOf(coordinates)
         } catch (_: RuntimeException) {
+            if (!coordinates.isAttached || !groupCoordinates.isAttached) return leaveGroup()
             coordinates.positionInWindow() - groupCoordinates.positionInWindow()
         }
 

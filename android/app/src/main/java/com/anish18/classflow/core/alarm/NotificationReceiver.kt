@@ -5,6 +5,18 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.util.Log
+import androidx.core.app.NotificationManagerCompat
+import androidx.glance.appwidget.updateAll
+import com.anish18.classflow.core.data.database.TimetableDatabase
+import com.anish18.classflow.core.data.model.Attendance
+import com.anish18.classflow.core.data.model.AttendanceStatus
+import com.anish18.classflow.core.widgets.ClassesWidget
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.util.UUID
 
 /**
  * Receives alarm broadcasts for class reminders, task reminders,
@@ -20,6 +32,77 @@ import android.util.Log
 class NotificationReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+
+        // ── 0A. One-Tap Notification Attendance Action ────────────────────────
+        if (intent.action == NotificationHelper.ACTION_MARK_ATTENDANCE) {
+            val notificationId = intent.getIntExtra(NotificationHelper.EXTRA_NOTIFICATION_ID, 0)
+            val classId = intent.getStringExtra(NotificationHelper.EXTRA_CLASS_ID)
+            val courseId = intent.getStringExtra(NotificationHelper.EXTRA_COURSE_ID)
+            val status = intent.getStringExtra(NotificationHelper.EXTRA_STATUS)
+            if (classId.isNullOrBlank() || status.isNullOrBlank()) return
+
+            val pendingResult = goAsync()
+            CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+                try {
+                    val db = TimetableDatabase.getInstance(context)
+                    val resolvedCourseId = courseId?.takeIf { it.isNotBlank() }
+                        ?: db.classSessionDao().getClassById(classId)?.courseId
+                    if (resolvedCourseId != null) {
+                        val todayStr = LocalDate.now().toString()
+                        val existing = db.attendanceDao().getAttendanceForClassAndDate(classId, todayStr)
+                        val nowStr = System.currentTimeMillis().toString()
+                        val record = existing?.copy(
+                            status = status,
+                            markedAt = nowStr
+                        ) ?: Attendance(
+                            id = UUID.randomUUID().toString(),
+                            classId = classId,
+                            courseId = resolvedCourseId,
+                            date = todayStr,
+                            status = status,
+                            markedAt = nowStr
+                        )
+                        db.attendanceDao().upsertAttendance(record)
+
+                        if (notificationId != 0 && notificationId != NotificationHelper.LIVE_CLASS_NOTIFICATION_ID) {
+                            NotificationManagerCompat.from(context).cancel(notificationId)
+                        }
+                        LiveClassNotificationUpdater.update(context)
+                        ClassesWidget().updateAll(context)
+                    }
+                } catch (e: Exception) {
+                    Log.e("NotificationReceiver", "Failed one-tap attendance action", e)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+            return
+        }
+
+        // ── 0B. Live Ongoing Class Boundary Refresh ─────────────────────────
+        if (intent.action == NotificationHelper.ACTION_UPDATE_LIVE_CLASS) {
+            val pendingResult = goAsync()
+            CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+                try {
+                    LiveClassNotificationUpdater.update(context)
+                    val prefs = context.getSharedPreferences("classflow_prefs", Context.MODE_PRIVATE)
+                    val liveEnabled = prefs.getBoolean("live_class_notification_enabled", true)
+                    val db = TimetableDatabase.getInstance(context)
+                    val activeSemester = db.semesterDao().getActiveSemester()
+                    val classes = if (activeSemester != null) {
+                        db.classSessionDao().getClassesBySemester(activeSemester.id)
+                    } else {
+                        emptyList()
+                    }
+                    AlarmScheduler.scheduleLiveClassTriggers(context, classes, liveEnabled)
+                } catch (e: Exception) {
+                    Log.e("NotificationReceiver", "Failed refreshing live class notification", e)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+            return
+        }
 
         // ── 1. Daily Digest ───────────────────────────────────────────────────
         if (intent.getBooleanExtra("daily_digest", false)) {
@@ -122,16 +205,74 @@ class NotificationReceiver : BroadcastReceiver() {
         val classId     = intent.getStringExtra("classId")
         val isRecurring = intent.getBooleanExtra("is_recurring", false)
 
-        // Show the notification immediately — all info is already in the Intent extras.
-        // No database access needed at fire time.
+        if (!classId.isNullOrBlank()) {
+            val pendingResult = goAsync()
+            CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+                try {
+                    val todayStr = LocalDate.now().toString()
+                    val db = TimetableDatabase.getInstance(context)
+                    val isHoliday = db.holidayDao().getHolidaysByDate(todayStr).any { it.isAcademic }
+                    val existingStatus = db.attendanceDao().getAttendanceForClassAndDate(classId, todayStr)?.status
+                    val skipReminder = isHoliday ||
+                        AttendanceStatus.isCancelled(existingStatus) ||
+                        AttendanceStatus.isHoliday(existingStatus) ||
+                        AttendanceStatus.isShifted(existingStatus)
+
+                    if (!skipReminder) {
+                        NotificationHelper.showNotification(
+                            context = context,
+                            id = id,
+                            title = title,
+                            message = message,
+                            classId = classId,
+                            courseId = courseId
+                        )
+                        Log.d("NotificationReceiver", "Class notification shown: id=$id classId=$classId")
+                    } else {
+                        Log.d("NotificationReceiver", "Skipped class reminder for holiday/cancelled classId=$classId")
+                    }
+                } catch (e: Exception) {
+                    NotificationHelper.showNotification(
+                        context = context,
+                        id = id,
+                        title = title,
+                        message = message,
+                        classId = classId,
+                        courseId = courseId
+                    )
+                } finally {
+                    rescheduleIfRecurring(context, id, title, message, exactTimeMs, courseId, classId, isRecurring)
+                    pendingResult.finish()
+                }
+            }
+            return
+        }
+
+        // Non-class notification (task / exam) — show immediately with no DB access needed.
         NotificationHelper.showNotification(context, id, title, message)
         Log.d("NotificationReceiver", "Notification shown: id=$id title='$title' isRecurring=$isRecurring")
+        rescheduleIfRecurring(context, id, title, message, exactTimeMs, courseId, classId, isRecurring)
+    }
 
-        // Reschedule for next week ONLY if this alarm is explicitly marked as recurring (e.g. weekly classes)
+    private fun rescheduleIfRecurring(
+        context: Context,
+        id: Int,
+        title: String,
+        message: String,
+        exactTimeMs: Long,
+        courseId: String?,
+        classId: String?,
+        isRecurring: Boolean
+    ) {
         if (isRecurring && exactTimeMs > 0L) {
+            var nextTimeMs = exactTimeMs + WEEK_MS
+            val nowMs = System.currentTimeMillis()
+            while (nextTimeMs <= nowMs) {
+                nextTimeMs += WEEK_MS
+            }
             AlarmScheduler.scheduleExactAlarm(
                 context, id, title, message,
-                exactTimeMs + WEEK_MS,
+                nextTimeMs,
                 courseId, classId,
                 isRecurring = true
             )

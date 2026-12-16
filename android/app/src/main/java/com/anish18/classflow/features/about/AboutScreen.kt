@@ -44,9 +44,15 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.anish18.classflow.features.settings.SettingsViewModel
 import androidx.compose.ui.util.fastCoerceAtMost
 import androidx.compose.ui.util.lerp
-import com.anish18.classflow.core.designsystem.components.LiquidHeader
+import com.anish18.classflow.core.designsystem.components.CupertinoTopAppBar
+import com.anish18.classflow.core.designsystem.components.rememberScrollEdgeProgress
+import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
+import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberLayerBackdrop
+import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.layerBackdrop
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
 import com.anish18.classflow.core.designsystem.components.LocalHazeState
+import com.anish18.classflow.core.designsystem.components.liquidGlassButtonInput
+import com.anish18.classflow.core.designsystem.components.rememberLiquidGlassButtonMotion
 import com.anish18.classflow.core.designsystem.theme.*
 import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.interaction.InteractiveHighlight
@@ -98,6 +104,11 @@ fun AboutScreen(
     var logoTapCount by remember { mutableStateOf(0) }
     var toastMessage by remember { mutableStateOf<String?>(null) }
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val scrollState = rememberScrollState()
+    val scrollEdgeProgress = rememberScrollEdgeProgress(scrollState)
+    val screenBackdrop = LocalBackdrop.current
+    val contentBackdrop = rememberLayerBackdrop()
+    val combinedBackdrop = rememberCombinedBackdrop(screenBackdrop, contentBackdrop)
 
     LaunchedEffect(toastMessage) {
         if (toastMessage != null) {
@@ -114,10 +125,11 @@ fun AboutScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .layerBackdrop(contentBackdrop)
+                    .verticalScroll(scrollState)
                     .haze(hazeState)
                     .padding(
-                        top = statusBarHeight + 64.dp,
+                        top = statusBarHeight + 58.dp,
                         bottom = 32.dp,
                         start = 16.dp,
                         end = 16.dp
@@ -403,11 +415,12 @@ fun AboutScreen(
             }
 
             // Top Header overlay matching iOS AboutView
-            LiquidHeader(
+            CupertinoTopAppBar(
                 title = "About ClassFlow",
-                centerTitle = true,
-                hazeState = hazeState,
-                onBack = onBack
+                scrollEdgeProgress = scrollEdgeProgress,
+                onBack = onBack,
+                backdrop = combinedBackdrop,
+                modifier = Modifier.align(Alignment.TopCenter)
             )
         }
     }
@@ -428,10 +441,14 @@ private fun AboutCapsuleLiquidButton(
     backdrop: Backdrop = LocalBackdrop.current
 ) {
     val isDark = ThemeState.isDark
-    val animationScope = rememberCoroutineScope()
-    val interactiveHighlight = remember(animationScope) {
-        InteractiveHighlight(animationScope = animationScope)
-    }
+    val cardShape = remember { RoundedCornerShape(20.dp) }
+    val buttonMotion = rememberLiquidGlassButtonMotion(
+        pressLift = 4.dp,
+        maxTravel = 12.dp,
+        dragResponse = 0.24f,
+        stretchAmount = 0.055f,
+        glowIntensity = 0.18f,
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -445,22 +462,7 @@ private fun AboutCapsuleLiquidButton(
                 },
                 highlight = { null },
                 layerBlock = {
-                    val width = size.width
-                    val height = size.height
-
-                    val progress = interactiveHighlight.pressProgress
-                    val scale = lerp(1f, 1f + 3.5f.dp.toPx() / size.height, progress)
-
-                    val maxOffset = size.minDimension
-                    val initialDerivative = 0.05f
-                    val offset = interactiveHighlight.offset
-                    translationX = maxOffset * tanh(initialDerivative * offset.x / maxOffset)
-                    translationY = maxOffset * tanh(initialDerivative * offset.y / maxOffset)
-
-                    val maxDragScale = 3.5f.dp.toPx() / size.height
-                    val offsetAngle = atan2(offset.y, offset.x)
-                    scaleX = scale + maxDragScale * abs(cos(offsetAngle) * offset.x / size.maxDimension) * (width / height).fastCoerceAtMost(1f)
-                    scaleY = scale + maxDragScale * abs(sin(offsetAngle) * offset.y / size.maxDimension) * (height / width).fastCoerceAtMost(1f)
+                    with(buttonMotion) { applyTransform() }
                 },
                 onDrawSurface = {
                     if (isDark) {
@@ -475,16 +477,16 @@ private fun AboutCapsuleLiquidButton(
             .border(
                 0.75.dp,
                 if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.07f),
-                RoundedCornerShape(20.dp)
+                cardShape
             )
-            .clickable(
-                interactionSource = null,
-                indication = null,
-                role = Role.Button,
+            .clip(cardShape)
+            .then(buttonMotion.highlightModifier { cardShape })
+            .liquidGlassButtonInput(
+                motion = buttonMotion,
+                consumesDrag = false,
+                contentDescription = title,
                 onClick = onClick
             )
-            .then(interactiveHighlight.modifier)
-            .then(interactiveHighlight.gestureModifier)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

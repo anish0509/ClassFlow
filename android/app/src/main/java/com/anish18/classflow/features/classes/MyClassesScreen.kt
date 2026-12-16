@@ -62,6 +62,7 @@ import com.anish18.classflow.core.designsystem.components.LocalBackdrop
 import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.components.CupertinoTopAppBar
+import com.anish18.classflow.core.designsystem.components.rememberInlineLargeTitleState
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberLayerBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.layerBackdrop
@@ -110,27 +111,9 @@ fun MyClassesScreen(
     val combinedBackdrop = rememberCombinedBackdrop(screenBackdrop, classesContentBackdrop)
 
     val listState = rememberLazyListState()
-    val density = LocalDensity.current
-    val scrollOffset by remember {
-        derivedStateOf {
-            if (listState.firstVisibleItemIndex == 0) {
-                listState.firstVisibleItemScrollOffset.toFloat()
-            } else {
-                with(density) { 48.dp.toPx() }
-            }
-        }
-    }
-    val scrollEdgeProgress by animateFloatAsState(
-        targetValue = (scrollOffset / with(density) { 24.dp.toPx() }).coerceIn(0f, 1f),
-        animationSpec = spring(dampingRatio = 1f, stiffness = 600f),
-        label = "TopScrollEdge"
-    )
-    val navTitleVisible by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex == 0 &&
-                listState.firstVisibleItemScrollOffset < with(density) { 36.dp.toPx() }
-        }
-    }
+    val headerState = rememberInlineLargeTitleState(listState)
+    val scrollEdgeProgress = headerState.scrollEdgeProgress
+    val navTitleVisible = headerState.navTitleVisible
 
     Box(modifier = Modifier.fillMaxSize()) {
         val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -162,7 +145,8 @@ fun MyClassesScreen(
                         fontWeight = FontWeight.Bold,
                         fontFamily = InterFontFamily,
                         color = TextPrimary,
-                        letterSpacing = (-0.5).sp
+                        letterSpacing = (-0.5).sp,
+                        modifier = Modifier.graphicsLayer { alpha = headerState.largeTitleAlpha }
                     )
                 }
             }

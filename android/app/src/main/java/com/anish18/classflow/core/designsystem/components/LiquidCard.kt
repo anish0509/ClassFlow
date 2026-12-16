@@ -66,7 +66,9 @@ fun LiquidCard(
     )
 
     val actualSurfaceColor = if (surfaceColor.isSpecified) surfaceColor
-    else if (!isDark) Color.White else Color.White.copy(alpha = 0.065f)
+    else if (!isDark) Color.White
+    else if (ThemeState.wallpaperType == "default") Color(0xFF202022)
+    else Color(0xFF1F1F22).copy(alpha = 0.74f)
 
     val tintAccent = when {
         colorTag != null && colorTag.isSpecified && colorTag != Color.Transparent -> colorTag

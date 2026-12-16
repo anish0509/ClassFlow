@@ -1,0 +1,136 @@
+uniform shader content;
+
+uniform float2 size;
+uniform float2 offset;
+uniform float4 cornerRadii;
+
+uniform float3 emissionColor;
+uniform float emissionAlpha;
+uniform float transmittance;
+uniform float luminanceLift;
+uniform float chromaGain;
+uniform float saturation;
+uniform float vibrancy;
+
+uniform float4 tintColor;
+uniform float4 toneLow;
+uniform float4 toneHigh;
+uniform float toneGammaLum;
+
+uniform float2 lightDir;
+uniform float lightIntensity;
+uniform float highlightWidth;
+uniform float3 glintParams;
+uniform float glintBleed;
+uniform float highlightOppositeStrength;
+uniform float rimWrap;
+uniform float edgeIridescence;
+uniform float contourAlpha;
+uniform float contourWidth;
+uniform float contourDirectionality;
+uniform float bevelShadowStrength;
+uniform float bevelShadowDepth;
+
+const float3 LUMA_WEIGHTS = float3(0.2126, 0.7152, 0.0722);
+const float GLINT_PEAK = 0.252;
+const float GLINT_BLEED = 0.21;
+const float GLINT_BLEED_REACH = 4.0;
+
+float3 ios27TintTone(float3 tintRgb, float lum) {
+    float y = clamp(lum, 0.0001, 1.0);
+    float lo = toneLow.x + toneLow.y * pow(clamp(y / max(toneLow.z, 0.0001), 0.0001, 1.0), toneLow.w);
+    float hi = toneHigh.x + toneHigh.y * pow(clamp(y / max(toneHigh.z, 0.0001), 0.0001, 1.0), toneHigh.w);
+    float gamma = 1.0 + toneGammaLum * (1.0 - y);
+    return clamp(float3(lo) + (float3(hi) - lo) * pow(max(tintRgb, float3(0.0001)), float3(gamma)), 0.0, 1.0);
+}
+
+half4 main(float2 coord) {
+    half4 sampled = content.eval(coord);
+    float3 bg = sampled.a > 0.001
+        ? clamp(float3(sampled.rgb) / float(sampled.a), 0.0, 1.0)
+        : float3(0.0);
+
+    float2 halfSize = size * 0.5;
+    float2 centeredCoord = (coord + offset) - halfSize;
+    float radius = glassCornerRadiusAt(centeredCoord, cornerRadii);
+    float signedEdgeDistance = -glassSdRoundRect(centeredCoord, halfSize, radius);
+    float inward = max(signedEdgeDistance, 0.0);
+
+    // 1. Measured iOS 27 color transfer (emission + lifted luminance transmission + chroma)
+    float backdropLum = clamp(dot(bg, LUMA_WEIGHTS), 0.0, 1.0);
+    float transmittedLum = clamp(backdropLum * (1.0 + luminanceLift * (1.0 - backdropLum)), 0.0, 1.0);
+    float3 neutralTransmission =
+        float3(transmittedLum * transmittance) +
+        (bg - float3(backdropLum)) * (chromaGain * saturation);
+    float3 neutralBase = clamp(emissionColor * emissionAlpha + neutralTransmission, 0.0, 1.0);
+
+    if (vibrancy > 0.0) {
+        float chroma = max(max(neutralBase.r, neutralBase.g), neutralBase.b) -
+            min(min(neutralBase.r, neutralBase.g), neutralBase.b);
+        neutralBase = clamp(neutralBase + float3(chroma * vibrancy), 0.0, 1.0);
+    }
+
+    float3 baseColor = neutralBase;
+    float3 transmittedColor = neutralTransmission;
+    if (tintColor.a >= 0.001) {
+        float3 mappedTint = ios27TintTone(tintColor.rgb, backdropLum);
+        baseColor = mix(neutralBase, mappedTint, tintColor.a);
+        transmittedColor = neutralTransmission * (1.0 - tintColor.a);
+    }
+
+    // 2. Glint, contour border, and inner bevel shadow near silhouette
+    float glintWidth = max(highlightWidth, 0.001);
+    float rimReach = max(glintWidth * GLINT_BLEED_REACH, max(contourWidth + 1.0, bevelShadowDepth * 1.5));
+    if (inward >= rimReach) {
+        return half4(half3(baseColor), 1.0);
+    }
+
+    float halfMinor = max(min(halfSize.x, halfSize.y), 0.001);
+    float gradRadius = min(radius * 1.5, halfMinor);
+    float2 normalXY = glassGradSdRoundRect(centeredCoord, halfSize, gradRadius);
+
+    // Tangency: 0 along light axis (glint sits here), 1 perpendicular to light (dark contour sits here)
+    float tangency = abs(dot(normalXY, float2(-lightDir.y, lightDir.x)));
+    float axisAlignment = clamp(1.0 - tangency, 0.0, 1.0);
+    float verticalWrap = clamp(abs(normalXY.y) * 0.88 + abs(normalXY.x) * 0.18, 0.0, 1.0);
+    float finalAlignment = mix(axisAlignment, max(axisAlignment, verticalWrap), clamp(rimWrap, 0.0, 1.0));
+    float lightFacing = dot(normalXY, -lightDir);
+
+    // Subtle dark edge contour anchored cleanly along the inner silhouette perimeter
+    float edgeMask = 1.0 - smoothstep(0.0, max(contourWidth, 0.001), inward);
+    float dirContour = mix(1.0, tangency, clamp(contourDirectionality, 0.0, 1.0));
+    float edgeAbsorption = clamp(edgeMask * contourAlpha * dirContour, 0.0, 1.0);
+
+    float3 result = baseColor * (1.0 - edgeAbsorption);
+
+    // Faint inner bevel shadow along lit wall
+    if (bevelShadowStrength >= 0.001) {
+        float bevelBand = 1.0 - smoothstep(0.0, max(bevelShadowDepth, 0.001), inward);
+        float bevelDir = smoothstep(0.0, 1.0, lightFacing * 0.5 + 0.5);
+        float bevelShadow = clamp(bevelBand * bevelDir * bevelShadowStrength, 0.0, 1.0);
+        result = max(result - max(transmittedColor, float3(0.0)) * (1.0 - edgeAbsorption) * bevelShadow, float3(0.0));
+    }
+
+    // Chroma-recolored glint: boosts underlying glass chroma rather than stamping flat white
+    float glintProfile =
+        clamp(1.0 - inward / glintWidth, 0.0, 1.0) +
+        glintBleed * clamp(1.0 - inward / (glintWidth * GLINT_BLEED_REACH), 0.0, 1.0);
+    float returnWeight = lightFacing >= 0.0 ? 1.0 : clamp(highlightOppositeStrength, 0.0, 1.0);
+    float glint = clamp(max(lightIntensity, 0.0) * GLINT_PEAK * finalAlignment * returnWeight * glintProfile, 0.0, 1.0);
+
+    float resultLum = dot(result, LUMA_WEIGHTS);
+    float3 glintTarget = float3(1.0) * glintParams.x +
+        result * glintParams.y +
+        (result - float3(resultLum)) * glintParams.z;
+    result = clamp(mix(result, glintTarget, glint), float3(0.0), float3(1.0));
+
+    if (edgeIridescence > 0.001) {
+        float rimBand = 1.0 - smoothstep(0.0, max(glintWidth * 1.85, 1.0), inward);
+        float phase = normalXY.x * 3.8 + normalXY.y * 2.5;
+        float3 rainbow = 0.5 + 0.5 * cos(phase + float3(0.0, 2.094, 4.188));
+        float rimEnergy = rimBand * edgeIridescence * (0.35 + 0.65 * finalAlignment);
+        result = clamp(result + rainbow * rimEnergy * 0.24, float3(0.0), float3(1.0));
+    }
+
+    return half4(half3(result), 1.0);
+}

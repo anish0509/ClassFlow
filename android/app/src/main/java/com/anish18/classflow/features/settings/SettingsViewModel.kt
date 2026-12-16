@@ -37,7 +37,20 @@ data class MinifiedBackupData(
     val att: List<Attendance>,
     val tsk: List<Task>,
     val hol: List<Holiday>? = emptyList(),
-    val exm: List<Exam>? = emptyList()
+    val exm: List<Exam>? = emptyList(),
+    val syl: List<SyllabusTopic>? = emptyList()
+)
+
+data class LanSyncUiState(
+    val isHosting: Boolean = false,
+    val isReceiving: Boolean = false,
+    val host: String = "",
+    val port: Int = 0,
+    val syncCode: String = "",
+    val pairingUri: String = "",
+    val statusMessage: String? = null,
+    val errorMessage: String? = null,
+    val pendingEnvelope: com.anish18.classflow.core.sync.LanSyncEnvelope? = null
 )
 
 data class UnifiedBackupPayload(
@@ -88,6 +101,15 @@ class SettingsViewModel @Inject constructor(
     val taskReminderEnabled: StateFlow<Boolean> = appSettings.taskReminderEnabled
     val taskReminderBuffer: StateFlow<Int> = appSettings.taskReminderBuffer
     val examReminderEnabled: StateFlow<Boolean> = appSettings.examReminderEnabled
+    val liveClassNotificationEnabled: StateFlow<Boolean> = appSettings.liveClassNotificationEnabled
+    val autoBackupEnabled: StateFlow<Boolean> = appSettings.autoBackupEnabled
+    val autoBackupFolderUri: StateFlow<String?> = appSettings.autoBackupFolderUri
+    val lastAutoBackupAt: StateFlow<Long> = appSettings.lastAutoBackupAt
+
+    private val _lanSyncState = kotlinx.coroutines.flow.MutableStateFlow(LanSyncUiState())
+    val lanSyncState: StateFlow<LanSyncUiState> = _lanSyncState
+    private var activeLanServer: com.anish18.classflow.core.sync.LanSyncServerSession? = null
+    private var activeLanJob: kotlinx.coroutines.Job? = null
 
     val morningDigestEnabled: StateFlow<Boolean> = appSettings.morningDigestEnabled
     val morningDigestTime: StateFlow<String> = appSettings.morningDigestTime
@@ -276,6 +298,17 @@ class SettingsViewModel @Inject constructor(
         appSettings.setExamReminderEnabled(enabled)
     }
 
+    fun setLiveClassNotificationEnabled(enabled: Boolean) {
+        appSettings.setLiveClassNotificationEnabled(enabled)
+        viewModelScope.launch(ioDispatcher) {
+            val classes = repository.activeClassesFlow.first()
+            com.anish18.classflow.core.alarm.AlarmScheduler.scheduleLiveClassTriggers(
+                appContext, classes, enabled
+            )
+            com.anish18.classflow.core.alarm.LiveClassNotificationUpdater.update(appContext)
+        }
+    }
+
     fun setShowTasksOnTimetable(show: Boolean) {
         appSettings.setShowTasksOnTimetable(show)
     }
@@ -304,6 +337,9 @@ class SettingsViewModel @Inject constructor(
     fun updateSemester(semester: Semester) {
         viewModelScope.launch {
             repository.updateSemester(semester)
+            if (semester.isActive) {
+                repository.setActiveSemester(semester.id)
+            }
         }
     }
 
@@ -452,93 +488,204 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    private fun getNormalizedJsonString(element: com.google.gson.JsonElement): String {
-        return when {
-            element.isJsonObject -> {
-                val obj = element.asJsonObject
-                val sortedKeys = obj.keySet().sorted()
-                val sb = java.lang.StringBuilder()
-                sb.append("{")
-                sortedKeys.forEachIndexed { index, key ->
-                    sb.append("\"").append(key).append("\":")
-                    sb.append(getNormalizedJsonString(obj.get(key)))
-                    if (index < sortedKeys.size - 1) {
-                        sb.append(",")
-                    }
-                }
-                sb.append("}")
-                sb.toString()
-            }
-            element.isJsonArray -> {
-                val arr = element.asJsonArray
-                val sb = java.lang.StringBuilder()
-                sb.append("[")
-                for (i in 0 until arr.size()) {
-                    sb.append(getNormalizedJsonString(arr.get(i)))
-                    if (i < arr.size() - 1) {
-                        sb.append(",")
-                    }
-                }
-                sb.append("]")
-                sb.toString()
-            }
-            element.isJsonPrimitive -> {
-                val primitive = element.asJsonPrimitive
-                when {
-                    primitive.isString -> "\"${primitive.asString}\""
-                    primitive.isBoolean -> primitive.asBoolean.toString()
-                    primitive.isNumber -> {
-                        val num = primitive.asNumber
-                        if (num.toDouble() == num.toLong().toDouble()) {
-                            num.toLong().toString()
-                        } else {
-                            num.toString()
-                        }
-                    }
-                    else -> primitive.toString()
-                }
-            }
-            else -> "null"
-        }
-    }
+    private fun getNormalizedJsonString(element: com.google.gson.JsonElement): String =
+        com.anish18.classflow.core.sync.AutoBackupManager.normalizedJsonString(element)
 
-    private fun calculateSha256(content: String): String {
-        return try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            val hashBytes = digest.digest(content.toByteArray(Charsets.UTF_8))
-            hashBytes.joinToString("") { "%02x".format(it) }
-        } catch (e: Exception) {
-            ""
-        }
+    private fun calculateSha256(content: String): String =
+        com.anish18.classflow.core.sync.AutoBackupManager.sha256Hex(content)
+
+    private suspend fun buildUnifiedBackupJson(): String = withContext(ioDispatcher) {
+        com.anish18.classflow.core.sync.AutoBackupManager.buildUnifiedBackupJson(
+            semesters = repository.allSemestersFlow.first(),
+            courses = repository.allCoursesFlow.first(),
+            classes = repository.allClassesFlow.first(),
+            attendance = repository.allAttendanceFlow.first(),
+            tasks = repository.allTasksFlow.first(),
+            holidays = repository.allHolidaysFlow.first(),
+            exams = examRepository.getAllExamsFlow().first(),
+            syllabusTopics = repository.getAllSyllabusTopics()
+        )
     }
 
     fun exportBackup(onExportReady: (String) -> Unit) {
         viewModelScope.launch {
             try {
-                val finalJson = withContext(ioDispatcher) {
-                    val semesters = repository.allSemestersFlow.first()
-                    val courses = repository.allCoursesFlow.first()
-                    val classes = repository.allClassesFlow.first()
-                    val attendance = repository.allAttendanceFlow.first()
-                    val tasks = repository.allTasksFlow.first()
-                    val holidays = repository.allHolidaysFlow.first()
-                    val exams = examRepository.getAllExamsFlow().first()
-                    
-                    val minData = MinifiedBackupData(semesters, courses, classes, attendance, tasks, holidays, exams)
-                    val gson = com.google.gson.Gson()
-                    val minDataJsonTree = gson.toJsonTree(minData)
-                    val normalizedDataJson = getNormalizedJsonString(minDataJsonTree)
-                    val checksum = calculateSha256(normalizedDataJson)
-                    
-                    val metadata = BackupMetadata(exportedAt = System.currentTimeMillis())
-                    val payload = UnifiedBackupPayload(metadata, checksum, minData)
-                    gson.toJson(payload)
-                }
+                val finalJson = buildUnifiedBackupJson()
                 onExportReady(finalJson)
             } catch (e: java.lang.Exception) {
                 e.printStackTrace()
             }
         }
+    }
+
+    fun setAutoBackupEnabled(enabled: Boolean) {
+        appSettings.setAutoBackupEnabled(enabled)
+        if (enabled) runAutoBackupNow()
+    }
+
+    fun setAutoBackupFolderUri(uri: android.net.Uri?) {
+        if (uri == null) {
+            appSettings.setAutoBackupFolderUri(null)
+            return
+        }
+        try {
+            val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            appContext.contentResolver.takePersistableUriPermission(uri, flags)
+        } catch (_: Exception) {
+        }
+        appSettings.setAutoBackupFolderUri(uri.toString())
+        runAutoBackupNow()
+    }
+
+    fun runAutoBackupNow(onComplete: ((Boolean) -> Unit)? = null) {
+        viewModelScope.launch {
+            val ok = withContext(ioDispatcher) {
+                try {
+                    val json = buildUnifiedBackupJson()
+                    val compressed = compressQrPayload(json)
+                    val file = com.anish18.classflow.core.sync.AutoBackupManager.writeBackupSnapshot(
+                        context = appContext,
+                        compressedCf1Payload = compressed,
+                        folderTreeUriStr = appSettings.autoBackupFolderUri.value
+                    )
+                    if (file != null) {
+                        appSettings.setLastAutoBackupAt(System.currentTimeMillis())
+                        true
+                    } else {
+                        false
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    false
+                }
+            }
+            onComplete?.invoke(ok)
+        }
+    }
+
+    fun startLanSendSession() {
+        stopLanSendSession()
+        viewModelScope.launch {
+            val startResult = withContext(ioDispatcher) {
+                com.anish18.classflow.core.sync.LanSyncManager.startServer()
+            }
+            startResult.onFailure { err ->
+                _lanSyncState.value = LanSyncUiState(errorMessage = err.message ?: "Could not start LAN sync server")
+                return@launch
+            }
+            val server = startResult.getOrThrow()
+            activeLanServer = server
+            _lanSyncState.value = LanSyncUiState(
+                isHosting = true,
+                host = server.host,
+                port = server.port,
+                syncCode = server.syncCode,
+                pairingUri = server.pairingUri(),
+                statusMessage = "Waiting on ${server.host}:${server.port} • Code ${server.syncCode}"
+            )
+
+            activeLanJob = launch(ioDispatcher) {
+                val envelope = runCatching {
+                    val semesters = repository.allSemestersFlow.first()
+                    val courses = repository.allCoursesFlow.first()
+                    val classes = repository.allClassesFlow.first()
+                    val tasks = repository.allTasksFlow.first()
+                    val exams = examRepository.getAllExamsFlow().first()
+                    val topics = repository.getAllSyllabusTopics()
+                    val payload = compressQrPayload(buildUnifiedBackupJson())
+                    com.anish18.classflow.core.sync.LanSyncEnvelope(
+                        senderDevice = com.anish18.classflow.core.sync.LanSyncManager.deviceDisplayName(),
+                        semestersCount = semesters.size,
+                        coursesCount = courses.size,
+                        classesCount = classes.size,
+                        tasksCount = tasks.size,
+                        examsCount = exams.size,
+                        topicsCount = topics.size,
+                        backupPayload = payload
+                    )
+                }.onFailure { err ->
+                    server.close()
+                    activeLanServer = null
+                    _lanSyncState.value = _lanSyncState.value.copy(
+                        isHosting = false,
+                        errorMessage = err.message ?: "Failed preparing encrypted backup"
+                    )
+                }.getOrNull()
+
+                if (envelope != null) {
+                    val transferResult = server.awaitSingleTransfer(envelope)
+                    server.close()
+                    activeLanServer = null
+                    transferResult.onSuccess { msg ->
+                        _lanSyncState.value = _lanSyncState.value.copy(
+                            isHosting = false,
+                            statusMessage = msg,
+                            errorMessage = null
+                        )
+                    }.onFailure { err ->
+                        if (_lanSyncState.value.isHosting) {
+                            _lanSyncState.value = _lanSyncState.value.copy(
+                                isHosting = false,
+                                errorMessage = err.message ?: "Transfer timed out"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun stopLanSendSession() {
+        activeLanJob?.cancel()
+        activeLanJob = null
+        activeLanServer?.close()
+        activeLanServer = null
+        _lanSyncState.value = _lanSyncState.value.copy(isHosting = false)
+    }
+
+    fun receiveLanSyncFromEndpoint(host: String, port: Int, syncCode: String) {
+        viewModelScope.launch {
+            _lanSyncState.value = _lanSyncState.value.copy(
+                isReceiving = true,
+                errorMessage = null,
+                statusMessage = "Connecting securely to $host:$port..."
+            )
+            val result = com.anish18.classflow.core.sync.LanSyncManager.receiveEncryptedBackup(host, port, syncCode)
+            result.onSuccess { envelope ->
+                _lanSyncState.value = _lanSyncState.value.copy(
+                    isReceiving = false,
+                    pendingEnvelope = envelope,
+                    statusMessage = "Decrypted backup from ${envelope.senderDevice}"
+                )
+            }.onFailure { err ->
+                _lanSyncState.value = _lanSyncState.value.copy(
+                    isReceiving = false,
+                    errorMessage = err.message ?: "Decryption or connection failed"
+                )
+            }
+        }
+    }
+
+    fun confirmApplyLanSync(onComplete: (Boolean) -> Unit) {
+        val envelope = _lanSyncState.value.pendingEnvelope ?: return
+        _lanSyncState.value = _lanSyncState.value.copy(pendingEnvelope = null)
+        restoreBackup(envelope.backupPayload) { ok ->
+            _lanSyncState.value = _lanSyncState.value.copy(
+                statusMessage = if (ok) "Synced data from ${envelope.senderDevice}" else null,
+                errorMessage = if (ok) null else "Failed importing synced backup"
+            )
+            onComplete(ok)
+        }
+    }
+
+    fun dismissLanSyncPreview() {
+        _lanSyncState.value = _lanSyncState.value.copy(pendingEnvelope = null, errorMessage = null, statusMessage = null)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        stopLanSendSession()
     }
 
     companion object {
@@ -658,7 +805,8 @@ class SettingsViewModel @Inject constructor(
                                 backupData.att,
                                 backupData.tsk,
                                 backupData.hol ?: emptyList(),
-                                backupData.exm ?: emptyList()
+                                backupData.exm ?: emptyList(),
+                                backupData.syl ?: emptyList()
                             )
                             true
                         } else {
@@ -857,7 +1005,7 @@ class SettingsViewModel @Inject constructor(
                         }
 
                         val attList = mutableListOf<Attendance>()
-                        parseList("attendance")?.forEach { el ->
+                        (parseList("attendances") ?: parseList("attendance"))?.forEach { el ->
                             val o = el.asJsonObject
                             attList.add(
                                 Attendance(
@@ -932,6 +1080,26 @@ class SettingsViewModel @Inject constructor(
                             }
                         }
 
+                        val syllabusList = mutableListOf<SyllabusTopic>()
+                        (parseList("syllabusTopics") ?: parseList("syl"))?.forEach { el ->
+                            val o = el.asJsonObject
+                            val cId = o.get("courseId")?.asString ?: ""
+                            if (cId.isNotBlank()) {
+                                syllabusList.add(
+                                    SyllabusTopic(
+                                        id = o.get("id")?.asString ?: UUID.randomUUID().toString(),
+                                        courseId = cId,
+                                        unitTitle = o.get("unitTitle")?.asString ?: "Unit 1",
+                                        topicTitle = o.get("topicTitle")?.asString ?: "Topic",
+                                        isCompleted = o.get("isCompleted")?.asBoolean ?: false,
+                                        linkedExamId = o.get("linkedExamId")?.takeIf { !it.isJsonNull }?.asString,
+                                        estimatedMinutes = o.get("estimatedMinutes")?.asInt ?: 45,
+                                        sortOrder = o.get("sortOrder")?.asInt ?: 0
+                                    )
+                                )
+                            }
+                        }
+
                         repository.restoreBackup(
                             semList,
                             courseList,
@@ -939,7 +1107,8 @@ class SettingsViewModel @Inject constructor(
                             attList,
                             taskList,
                             holList,
-                            examList
+                            examList,
+                            syllabusList
                         )
                         true
                     } else {

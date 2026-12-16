@@ -2,6 +2,7 @@ package com.anish18.classflow.core.widgets
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -19,6 +20,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
@@ -70,7 +72,8 @@ class TasksWidget : GlanceAppWidget() {
 
         provideContent {
             GlanceTheme {
-                UnifiedLiquidGlassTasksContent(
+                TasksWidgetContent(
+                    context = context,
                     pendingTasks = pendingTasks,
                     coursesShortNameMap = coursesShortNameMap,
                     courseColorMap = courseColorMap
@@ -80,7 +83,8 @@ class TasksWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun UnifiedLiquidGlassTasksContent(
+    private fun TasksWidgetContent(
+        context: Context,
         pendingTasks: List<Task>,
         coursesShortNameMap: Map<String, String>,
         courseColorMap: Map<String, String>
@@ -92,6 +96,11 @@ class TasksWidget : GlanceAppWidget() {
         val isNarrow = width < 185.dp
         val isShort = height < 130.dp
         val isCompact = isNarrow || isShort
+        val isMedium = !isCompact && height < 245.dp
+
+        val cornerDp = remember {
+            resolveSystemWidgetCornerDp(context)
+        }
 
         val textPrimary = ColorProvider(R.color.widget_text_primary)
         val textSecondary = ColorProvider(R.color.widget_text_secondary)
@@ -122,51 +131,92 @@ class TasksWidget : GlanceAppWidget() {
             actionParametersOf(DestinationKey to Screen.Home.route)
         )
 
-        Column(
+        val horizPad = if (isCompact) 11.dp else 14.dp
+        val vertPad = if (isCompact) 10.dp else 12.dp
+        val headerBottomPad = when {
+            isCompact -> 5.dp
+            isMedium -> 5.5.dp
+            else -> 8.dp
+        }
+        val rowBottomSpacing = when {
+            isCompact -> 4.dp
+            isMedium -> 4.5.dp
+            else -> 5.5.dp
+        }
+
+        Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .cornerRadius(26.dp)
+                .appWidgetBackground()
+                .cornerRadius(cornerDp.dp)
                 .background(ImageProvider(R.drawable.widget_glass_tasks_bg))
-                .padding(if (isCompact) 11.dp else 14.dp)
         ) {
-            // iOS 26/27 Liquid Glass Header Row
-            Row(
+            Column(
                 modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .padding(bottom = if (isCompact) 7.dp else 9.dp)
-                    .clickable(openTasksAction),
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxSize()
+                    .padding(horizontal = horizPad, vertical = vertPad)
             ) {
-                Box(
+                // Header Row
+                Row(
                     modifier = GlanceModifier
-                        .size(21.dp)
-                        .cornerRadius(11.dp)
-                        .background(ImageProvider(R.drawable.widget_header_icon_purple_bg)),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(bottom = headerBottomPad)
+                        .clickable(openTasksAction),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        provider = ImageProvider(R.drawable.ic_widget_tasks),
-                        contentDescription = null,
-                        modifier = GlanceModifier.size(12.dp)
-                    )
-                }
-                Spacer(modifier = GlanceModifier.width(6.dp))
+                    Box(
+                        modifier = GlanceModifier
+                            .size(if (isCompact || isMedium) 20.dp else 21.dp)
+                            .cornerRadius(11.dp)
+                            .background(ImageProvider(R.drawable.widget_header_icon_purple_bg)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            provider = ImageProvider(R.drawable.ic_widget_tasks),
+                            contentDescription = null,
+                            modifier = GlanceModifier.size(11.5.dp)
+                        )
+                    }
+                    Spacer(modifier = GlanceModifier.width(6.dp))
 
-                Column(modifier = GlanceModifier.defaultWeight()) {
-                    Text(
-                        text = if (isNarrow) "TASKS" else "Pending Tasks",
-                        style = TextStyle(
-                            color = if (isNarrow) textSecondary else textPrimary,
-                            fontSize = if (isNarrow) 10.5.sp else 14.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        maxLines = 1
-                    )
-                    if (!isCompact && !isNarrow && overdueCount > 0) {
+                    Column(modifier = GlanceModifier.defaultWeight()) {
                         Text(
-                            text = "$overdueCount overdue",
+                            text = if (isNarrow) "TASKS" else "Pending Tasks",
                             style = TextStyle(
-                                color = redTint,
+                                color = if (isNarrow) textSecondary else textPrimary,
+                                fontSize = if (isNarrow) 10.5.sp else 13.5.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            maxLines = 1
+                        )
+                        if (!isCompact && !isNarrow && overdueCount > 0) {
+                            Text(
+                                text = "$overdueCount overdue",
+                                style = TextStyle(
+                                    color = redTint,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = GlanceModifier
+                            .cornerRadius(12.dp)
+                            .background(ImageProvider(R.drawable.widget_pill_glass))
+                            .padding(horizontal = if (isNarrow) 7.dp else 8.5.dp, vertical = 3.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (pendingTasks.isNotEmpty()) {
+                                if (isNarrow) "${pendingTasks.size}" else "${pendingTasks.size} pending"
+                            } else {
+                                "Clear"
+                            },
+                            style = TextStyle(
+                                color = if (pendingTasks.isEmpty()) greenTint else purpleTint,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             ),
@@ -175,95 +225,74 @@ class TasksWidget : GlanceAppWidget() {
                     }
                 }
 
-                Box(
-                    modifier = GlanceModifier
-                        .cornerRadius(12.dp)
-                        .background(ImageProvider(R.drawable.widget_pill_glass))
-                        .padding(horizontal = if (isNarrow) 7.dp else 8.5.dp, vertical = 3.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (pendingTasks.isNotEmpty()) {
-                            if (isNarrow) "${pendingTasks.size}" else "${pendingTasks.size} pending"
-                        } else {
-                            "Clear"
-                        },
-                        style = TextStyle(
-                            color = if (pendingTasks.isEmpty()) greenTint else purpleTint,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        maxLines = 1
-                    )
-                }
-            }
-
-            if (pendingTasks.isEmpty()) {
-                Box(
-                    modifier = GlanceModifier
-                        .fillMaxSize()
-                        .cornerRadius(14.dp)
-                        .background(ImageProvider(R.drawable.widget_row_glass))
-                        .clickable(openTasksAction)
-                        .padding(12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            provider = ImageProvider(R.drawable.ic_widget_check_seal),
-                            contentDescription = null,
-                            modifier = GlanceModifier.size(20.dp)
-                        )
-                        Spacer(modifier = GlanceModifier.width(9.dp))
-                        Column {
-                            Text(
-                                text = "All Caught Up!",
-                                style = TextStyle(
-                                    color = textPrimary,
-                                    fontSize = if (isCompact) 12.5.sp else 13.5.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                maxLines = 1
+                if (pendingTasks.isEmpty()) {
+                    Box(
+                        modifier = GlanceModifier
+                            .fillMaxSize()
+                            .cornerRadius(15.dp)
+                            .background(ImageProvider(R.drawable.widget_row_glass))
+                            .clickable(openTasksAction)
+                            .padding(12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(
+                                provider = ImageProvider(R.drawable.ic_widget_check_seal),
+                                contentDescription = null,
+                                modifier = GlanceModifier.size(20.dp)
                             )
-                            Text(
-                                text = if (isShort) "No pending tasks" else "All tasks completed! You're caught up.",
-                                style = TextStyle(
-                                    color = textSecondary,
-                                    fontSize = 11.sp
-                                ),
-                                maxLines = 2
-                            )
+                            Spacer(modifier = GlanceModifier.width(9.dp))
+                            Column {
+                                Text(
+                                    text = "All Caught Up!",
+                                    style = TextStyle(
+                                        color = textPrimary,
+                                        fontSize = if (isCompact) 12.5.sp else 13.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = if (isShort) "No pending tasks" else "All tasks completed! You're caught up.",
+                                    style = TextStyle(
+                                        color = textSecondary,
+                                        fontSize = 11.sp
+                                    ),
+                                    maxLines = 2
+                                )
+                            }
                         }
                     }
-                }
-            } else {
-                LazyColumn(modifier = GlanceModifier.fillMaxWidth()) {
-                    items(pendingTasks) { task ->
-                        val shortCourseName = task.courseId?.let { coursesShortNameMap[it] }
-                        val hexColor = task.courseId?.let { courseColorMap[it] }
-                        val stripeColor = parseHexColor(
-                            hexColor,
-                            accentPalette[pendingTasks.indexOf(task) % accentPalette.size]
-                        )
-
-                        Box(
-                            modifier = GlanceModifier
-                                .fillMaxWidth()
-                                .padding(bottom = if (isCompact) 5.dp else 6.dp)
-                        ) {
-                            LiquidTaskGlassRow(
-                                task = task,
-                                shortCourseName = shortCourseName,
-                                stripeColor = stripeColor,
-                                textPrimary = textPrimary,
-                                textMuted = textMuted,
-                                purpleTint = purpleTint,
-                                orangeTint = orangeTint,
-                                redTint = redTint,
-                                isNarrow = isNarrow,
-                                isCompact = isCompact,
-                                openTasksAction = openTasksAction
+                } else {
+                    LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
+                        items(pendingTasks) { task ->
+                            val shortCourseName = task.courseId?.let { coursesShortNameMap[it] }
+                            val hexColor = task.courseId?.let { courseColorMap[it] }
+                            val stripeColor = parseHexColor(
+                                hexColor,
+                                accentPalette[pendingTasks.indexOf(task) % accentPalette.size]
                             )
+
+                            Box(
+                                modifier = GlanceModifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = rowBottomSpacing)
+                            ) {
+                                TaskRow(
+                                    task = task,
+                                    shortCourseName = shortCourseName,
+                                    stripeColor = stripeColor,
+                                    textPrimary = textPrimary,
+                                    textMuted = textMuted,
+                                    purpleTint = purpleTint,
+                                    orangeTint = orangeTint,
+                                    redTint = redTint,
+                                    isNarrow = isNarrow,
+                                    isCompact = isCompact,
+                                    isMedium = isMedium,
+                                    openTasksAction = openTasksAction
+                                )
+                            }
                         }
                     }
                 }
@@ -272,7 +301,7 @@ class TasksWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun LiquidTaskGlassRow(
+    private fun TaskRow(
         task: Task,
         shortCourseName: String?,
         stripeColor: Color,
@@ -283,6 +312,7 @@ class TasksWidget : GlanceAppWidget() {
         redTint: ColorProvider,
         isNarrow: Boolean,
         isCompact: Boolean,
+        isMedium: Boolean,
         openTasksAction: androidx.glance.action.Action
     ) {
         val completeAction = actionRunCallback<ToggleTaskAction>(
@@ -305,18 +335,25 @@ class TasksWidget : GlanceAppWidget() {
 
         val formattedDue = formatDueDate(task.dueDate, task.dueTime, isOverdue)
 
+        val rowVertPad = when {
+            isCompact -> 4.5.dp
+            isMedium -> 5.dp
+            else -> 7.dp
+        }
+        val stripeH = if (isCompact || isMedium) 22.dp else 26.dp
+
         Row(
             modifier = GlanceModifier
                 .fillMaxWidth()
-                .cornerRadius(14.dp)
+                .cornerRadius(15.dp)
                 .background(ImageProvider(R.drawable.widget_row_glass))
-                .padding(horizontal = 9.dp, vertical = if (isCompact) 6.5.dp else 8.dp),
+                .padding(horizontal = 9.dp, vertical = rowVertPad),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = GlanceModifier
                     .width(3.dp)
-                    .height(if (isCompact) 24.dp else 28.dp)
+                    .height(stripeH)
                     .cornerRadius(2.dp)
                     .background(if (isOverdue) Color(0xFFFF453A) else stripeColor)
             ) {}

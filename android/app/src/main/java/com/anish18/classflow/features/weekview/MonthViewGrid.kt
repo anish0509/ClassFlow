@@ -11,7 +11,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -53,7 +56,7 @@ fun MonthViewGrid(
     activeSemester: Semester?,
     showTasksOnTimetable: Boolean,
     onDateClick: (LocalDate) -> Unit,
-    onClassClick: (ClassSession, String) -> Unit,
+    onClassClick: (ClassSession, String, Rect) -> Unit,
     onTaskClick: (Task) -> Unit,
     onExamClick: (Exam) -> Unit = {},
     modifier: Modifier = Modifier
@@ -186,7 +189,7 @@ private fun MonthDayCell(
     isLastColumn: Boolean,
     isLastRow: Boolean,
     onDateClick: () -> Unit,
-    onClassClick: (ClassSession, String) -> Unit,
+    onClassClick: (ClassSession, String, Rect) -> Unit,
     onTaskClick: (Task) -> Unit,
     onExamClick: (Exam) -> Unit
 ) {
@@ -281,7 +284,7 @@ private fun MonthDayCell(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 2.5.dp, vertical = 2.dp),
+                .padding(horizontal = 1.5.dp, vertical = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Day Number Badge matching iOS CFTheme.todayBadgeFill
@@ -315,7 +318,7 @@ private fun MonthDayCell(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(1.5.dp)
             ) {
                 itemsToDisplay.forEach { event ->
                     when (event) {
@@ -328,15 +331,17 @@ private fun MonthDayCell(
                                     .height(15.dp)
                                     .clip(RoundedCornerShape(4.dp))
                                     .background(bg.copy(alpha = 0.30f))
-                                    .padding(horizontal = 3.5.dp),
+                                    .padding(horizontal = 3.dp),
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 Text(
                                     text = holiday.reason,
                                     color = TextPrimary,
                                     fontSize = 8.5.sp,
+                                    letterSpacing = (-0.2).sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
+                                    softWrap = false,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -368,32 +373,36 @@ private fun MonthDayCell(
                                 else -> if (isShifted) TextPrimary else null
                             }
 
+                            val chipBounds = remember { object { var rect = Rect.Zero } }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(15.dp)
+                                    .onGloballyPositioned { if (it.isAttached) chipBounds.rect = it.boundsInWindow() }
                                     .clip(RoundedCornerShape(4.dp))
-                                    .background(chipColor.copy(alpha = if (dimmed) 0.12f else if (isCurrentMonth) 0.30f else 0.18f))
-                                    .clickable { onClassClick(session, dateStr) }
-                                    .padding(horizontal = 3.5.dp),
+                                    .background(chipColor.copy(alpha = if (dimmed) 0.13f else if (isCurrentMonth) 0.35f else 0.20f))
+                                    .clickable { onClassClick(session, dateStr, chipBounds.rect) }
+                                    .padding(horizontal = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.5.dp)
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
                                     text = courseLabel,
                                     color = TextPrimary.copy(alpha = if (dimmed) 0.75f else 1f),
                                     fontSize = 8.5.sp,
+                                    lineHeight = 10.sp,
+                                    letterSpacing = (-0.25).sp,
                                     fontWeight = FontWeight.SemiBold,
                                     textDecoration = if (dimmed) TextDecoration.LineThrough else TextDecoration.None,
                                     maxLines = 1,
+                                    softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
+                                    modifier = Modifier.weight(1f)
                                 )
-                                Spacer(modifier = Modifier.weight(1f))
                                 if (statusDotColor != null) {
                                     Box(
                                         modifier = Modifier
-                                            .size(4.5.dp)
+                                            .size(4.dp)
                                             .clip(CircleShape)
                                             .background(statusDotColor)
                                     )
@@ -409,17 +418,19 @@ private fun MonthDayCell(
                                     .fillMaxWidth()
                                     .height(15.dp)
                                     .clip(RoundedCornerShape(4.dp))
-                                    .background(NeonPink.copy(alpha = 0.30f))
+                                    .background(NeonPink.copy(alpha = 0.32f))
                                     .clickable { onExamClick(exam) }
-                                    .padding(horizontal = 3.5.dp),
+                                    .padding(horizontal = 3.dp),
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 Text(
                                     text = examLabel,
                                     color = TextPrimary,
                                     fontSize = 8.5.sp,
+                                    letterSpacing = (-0.2).sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
+                                    softWrap = false,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -434,15 +445,17 @@ private fun MonthDayCell(
                                     .clip(RoundedCornerShape(4.dp))
                                     .background(NeonGreen.copy(alpha = 0.30f))
                                     .clickable { onTaskClick(task) }
-                                    .padding(horizontal = 3.5.dp),
+                                    .padding(horizontal = 3.dp),
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 Text(
                                     text = taskLabel,
                                     color = TextPrimary,
                                     fontSize = 8.5.sp,
+                                    letterSpacing = (-0.2).sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
+                                    softWrap = false,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }

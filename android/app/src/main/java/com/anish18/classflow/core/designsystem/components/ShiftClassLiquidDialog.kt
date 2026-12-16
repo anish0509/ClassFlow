@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -105,12 +104,18 @@ fun ShiftClassLiquidDialog(
         visible = true,
         onDismissRequest = onDismissRequest,
         title = null,
-        dialogHeight = null,
-        avoidNavBar = true
+        dialogHeight = 9999.dp,
+        topGap = 10.dp,
+        cornerRadius = 32.dp,
+        avoidNavBar = true,
+        showDragHandle = true,
+        containerColor = liquidIosSheetBackground(),
+        solidContainer = true
     ) {
         val dismissDialog = LocalLiquidDialogDismiss.current
         val haptic = LocalHapticFeedback.current
         val accentColor = parseCourseColorSafe(course?.color, NeonPurple)
+        val groupedCardColor = liquidIosGroupedCardColor()
 
         val performConfirm = {
             if (hasValidTimeRange) {
@@ -125,7 +130,6 @@ fun ShiftClassLiquidDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .wrapContentHeight()
                 .navigationBarsPadding()
         ) {
             LiquidSheetTopBar(
@@ -139,12 +143,15 @@ fun ShiftClassLiquidDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .weight(1f)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                LiquidFormSection(header = "Class to Reschedule") {
+                LiquidFormSection(
+                    header = "Class to Reschedule",
+                    containerColor = groupedCardColor
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -183,7 +190,10 @@ fun ShiftClassLiquidDialog(
                     }
                 }
 
-                LiquidFormSection(header = "New Schedule & Venue") {
+                LiquidFormSection(
+                    header = "New Schedule & Venue",
+                    containerColor = groupedCardColor
+                ) {
                     LiquidFormScheduleValueRow(
                         title = "New Date",
                         formattedValue = shiftDate.format(dateFormatter),
@@ -286,7 +296,7 @@ fun ShiftClassLiquidDialog(
                 }
 
                 if (!hasValidTimeRange) {
-                    LiquidFormSection {
+                    LiquidFormSection(containerColor = groupedCardColor) {
                         LiquidFormAlertRow(
                             message = "End time must be after start time.",
                             isError = true
@@ -294,7 +304,7 @@ fun ShiftClassLiquidDialog(
                     }
                 } else if (clashingSession != null) {
                     val clashCourse = courses.find { it.id == clashingSession.courseId }
-                    LiquidFormSection {
+                    LiquidFormSection(containerColor = groupedCardColor) {
                         LiquidFormAlertRow(
                             message = "Overlaps with ${clashCourse?.shortName ?: "existing class"} (${clashingSession.startTime}–${clashingSession.endTime}) on this date.",
                             isError = false
@@ -303,7 +313,7 @@ fun ShiftClassLiquidDialog(
                 }
 
                 if (isAlreadyShifted && onRestoreOriginal != null) {
-                    LiquidFormSection {
+                    LiquidFormSection(containerColor = groupedCardColor) {
                         LiquidFormDestructiveRow(
                             text = "Restore Original Slot",
                             icon = Icons.Default.Replay,

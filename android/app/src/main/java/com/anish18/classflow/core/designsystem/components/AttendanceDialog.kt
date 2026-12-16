@@ -25,10 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -80,11 +78,11 @@ fun AttendanceDialog(
     onCourseDetailsClick: (() -> Unit)? = null,
     onOriginVisibilityChanged: ((Boolean) -> Unit)? = null,
     onDismissFinished: (() -> Unit)? = null,
+    showAnchorContent: Boolean = true,
     modifier: Modifier = Modifier,
     backdrop: Backdrop = LocalBackdrop.current
 ) {
     val density = LocalDensity.current
-    val haptic = LocalHapticFeedback.current
     val isDark = ThemeState.isDark
     val liquidBackdrop = remember(backdrop) { backdrop.toLiquidGlassBackdrop() }
 
@@ -114,18 +112,20 @@ fun AttendanceDialog(
         anchorBounds = effectiveAnchor,
         backdrop = liquidBackdrop,
         width = 216.dp,
-        cornerRadius = 28.dp,
+        cornerRadius = 34.dp,
         anchorSurfaceColor = pillStyle.tint.copy(alpha = if (pillStyle.isEmphasized) 0.16f else 0.12f),
         anchorBorderColor = pillStyle.tint.copy(alpha = 0.32f),
-        anchorContent = {
-            TimelineActionPillContent(
-                text = pillStyle.label,
-                icon = pillStyle.icon,
-                tint = pillStyle.tint,
-                isEmphasized = pillStyle.isEmphasized,
-                showChevron = true
-            )
-        },
+        anchorContent = if (showAnchorContent) {
+            {
+                TimelineActionPillContent(
+                    text = pillStyle.label,
+                    icon = pillStyle.icon,
+                    tint = pillStyle.tint,
+                    isEmphasized = pillStyle.isEmphasized,
+                    showChevron = true
+                )
+            }
+        } else null,
         onOriginVisibilityChanged = onOriginVisibilityChanged,
         onCollapseFinished = onDismissFinished,
         modifier = modifier
@@ -170,7 +170,6 @@ fun AttendanceDialog(
                 )
             },
             onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 if (isPresent) onClearAttendance()
                 else onMarkAttendance(AttendanceStatus.PRESENT.value)
                 onDismissRequest()
@@ -193,7 +192,6 @@ fun AttendanceDialog(
                 )
             },
             onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 if (isAbsent) onClearAttendance()
                 else onMarkAttendance(AttendanceStatus.ABSENT.value)
                 onDismissRequest()
@@ -216,7 +214,6 @@ fun AttendanceDialog(
                 )
             },
             onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onShiftClick()
                 onDismissRequest()
             }
@@ -238,7 +235,6 @@ fun AttendanceDialog(
                 )
             },
             onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 if (isCancelled) onClearAttendance()
                 else onMarkAttendance(AttendanceStatus.CANCELLED.value)
                 onDismissRequest()
@@ -269,7 +265,6 @@ fun AttendanceDialog(
                     )
                 },
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onRestoreShift()
                     onDismissRequest()
                 }
@@ -289,7 +284,6 @@ fun AttendanceDialog(
                     )
                 },
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onClearAttendance()
                     onDismissRequest()
                 }
@@ -311,7 +305,6 @@ fun AttendanceDialog(
                     )
                 },
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onDeleteExtraClass()
                     onDismissRequest()
                 }
@@ -332,7 +325,6 @@ fun AttendanceDialog(
                     )
                 },
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onCourseDetailsClick()
                     onDismissRequest()
                 }

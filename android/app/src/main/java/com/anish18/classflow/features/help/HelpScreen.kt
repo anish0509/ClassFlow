@@ -34,7 +34,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.anish18.classflow.core.designsystem.components.LiquidHeader
+import com.anish18.classflow.core.designsystem.components.CupertinoTopAppBar
+import com.anish18.classflow.core.designsystem.components.rememberScrollEdgeProgress
+import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
+import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberLayerBackdrop
+import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.layerBackdrop
 import com.anish18.classflow.core.designsystem.components.LiquidIconButton
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
 import com.anish18.classflow.core.designsystem.components.LocalHazeState
@@ -210,14 +214,20 @@ fun HelpScreen(
 
     val localHazeState = remember { HazeState() }
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scrollEdgeProgress = rememberScrollEdgeProgress(listState)
+    val contentBackdrop = rememberLayerBackdrop()
+    val combinedBackdrop = rememberCombinedBackdrop(screenBackdrop, contentBackdrop)
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
+                .layerBackdrop(contentBackdrop)
                 .haze(localHazeState),
             contentPadding = PaddingValues(
-                top = statusBarHeight + 72.dp,
+                top = statusBarHeight + 58.dp,
                 bottom = 100.dp,
                 start = 16.dp,
                 end = 16.dp
@@ -414,12 +424,13 @@ fun HelpScreen(
             }
         }
 
-        // Frosted Glass Header overlay matching iOS ClassFlow Handbook
-        LiquidHeader(
-            title = "ClassFlow Handbook",
-            subtitle = "Searchable guide for every feature",
-            hazeState = localHazeState,
-            onBack = onBack
+        // Frosted Glass Header overlay matching iOS HelpView
+        CupertinoTopAppBar(
+            title = "Help & User Guide",
+            scrollEdgeProgress = scrollEdgeProgress,
+            onBack = onBack,
+            backdrop = combinedBackdrop,
+            modifier = Modifier.align(Alignment.TopCenter)
         )
     }
 }

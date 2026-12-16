@@ -15,23 +15,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.UnfoldMore
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,13 +40,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anish18.classflow.core.data.model.ClassSession
@@ -63,6 +59,7 @@ import com.anish18.classflow.core.designsystem.components.LiquidDialog
 import com.anish18.classflow.core.designsystem.components.LiquidFormAlertRow
 import com.anish18.classflow.core.designsystem.components.LiquidFormDestructiveRow
 import com.anish18.classflow.core.designsystem.components.LiquidFormDivider
+import com.anish18.classflow.core.designsystem.components.LiquidFormPickerPillContent
 import com.anish18.classflow.core.designsystem.components.LiquidFormPickerRow
 import com.anish18.classflow.core.designsystem.components.LiquidFormScheduleValueRow
 import com.anish18.classflow.core.designsystem.components.LiquidFormSection
@@ -70,14 +67,23 @@ import com.anish18.classflow.core.designsystem.components.LiquidFormTextRow
 import com.anish18.classflow.core.designsystem.components.LiquidSheetTopBar
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
 import com.anish18.classflow.core.designsystem.components.LocalLiquidDialogDismiss
+import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.components.WheelDatePickerInline
 import com.anish18.classflow.core.designsystem.components.WheelTimePickerInline
+import com.anish18.classflow.core.designsystem.components.liquidFormPickerBorderColor
+import com.anish18.classflow.core.designsystem.components.liquidFormPickerSurfaceColor
+import com.anish18.classflow.core.designsystem.components.liquidIosSheetBackground
 import com.anish18.classflow.core.designsystem.components.parseCourseColorSafe
+import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenu
+import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuDivider
+import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuHairline
+import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuItem
+import com.anish18.classflow.core.designsystem.glass.agsl.components.liquidMenuItemReveal
 import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
 import com.anish18.classflow.core.designsystem.theme.InterFontFamily
 import com.anish18.classflow.core.designsystem.theme.TextPrimary
 import com.anish18.classflow.core.designsystem.theme.TextSecondary
-import com.anish18.classflow.core.designsystem.theme.ThemeState
 import com.anish18.classflow.core.designsystem.theme.WaterBlue
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -104,8 +110,13 @@ fun AddCourseLiquidDialog(
         title = null,
         onDismissRequest = onDismissRequest,
         anchorBounds = anchorBounds,
-        dialogHeight = null,
+        dialogHeight = 9999.dp,
+        topGap = 10.dp,
+        cornerRadius = 32.dp,
         avoidNavBar = true,
+        showDragHandle = true,
+        containerColor = liquidIosSheetBackground(),
+        solidContainer = true,
         backdrop = backdrop
     ) {
         val dismissDialog = LocalLiquidDialogDismiss.current
@@ -164,7 +175,6 @@ fun AddCourseLiquidDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .wrapContentHeight()
                 .navigationBarsPadding()
         ) {
             LiquidSheetTopBar(
@@ -177,10 +187,10 @@ fun AddCourseLiquidDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .weight(1f)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 LiquidFormSection(header = "Course Details") {
                     LiquidFormTextRow(
@@ -398,13 +408,25 @@ fun AddClassLiquidDialog(
     var showEndTimePicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
+    var courseAnchorBounds by remember { mutableStateOf<Rect?>(null) }
     var repeatAnchorBounds by remember { mutableStateOf<Rect?>(null) }
     var dayAnchorBounds by remember { mutableStateOf<Rect?>(null) }
+    var isCourseOriginHidden by remember { mutableStateOf(false) }
+    var isRepeatOriginHidden by remember { mutableStateOf(false) }
+    var isDayOriginHidden by remember { mutableStateOf(false) }
 
     val startTimeFormatted = remember(startMinutes) { format24HourTimeStr(startMinutes) }
     val endTimeFormatted = remember(endMinutes) { format24HourTimeStr(endMinutes) }
     val hasValidTimeRange = endMinutes > startMinutes
     val selectedCourse = remember(selectedCourseId, courses) { courses.find { it.id == selectedCourseId } }
+    val repeatIcons = remember {
+        mapOf(
+            "weekly" to Icons.Default.Repeat,
+            "once" to Icons.Default.Event,
+            "bi-weekly" to Icons.Default.DateRange,
+            "monthly" to Icons.Default.CalendarMonth
+        )
+    }
 
     val clashingSession = remember(existingClasses, sessionToEdit, repeatMode, selectedDay, extraDate, startMinutes, endMinutes) {
         if (!hasValidTimeRange) null
@@ -443,6 +465,16 @@ fun AddClassLiquidDialog(
     val usingInlineCourse = (isCreatingNewCourse || courses.isEmpty() || selectedCourseId.isEmpty()) &&
         sessionToEdit == null &&
         onCreateCourseAndClass != null
+    val courseDisplayText = when {
+        usingInlineCourse -> "New Course..."
+        selectedCourse != null -> "${selectedCourse.shortName} • ${selectedCourse.name}"
+        else -> "Select Course"
+    }
+    val courseDotColor = if (!usingInlineCourse && selectedCourse != null) {
+        parseCourseColorSafe(selectedCourse.color)
+    } else null
+    val repeatLabel = repeatOptions.find { it.first == repeatMode }?.second ?: "Weekly"
+    val dayLabel = selectedDay.replaceFirstChar { it.uppercase() }
     val canSave = hasValidTimeRange && if (usingInlineCourse) {
         newCourseName.trim().isNotEmpty() && newCourseCode.trim().isNotEmpty()
     } else {
@@ -454,10 +486,112 @@ fun AddClassLiquidDialog(
         title = null,
         onDismissRequest = onDismissRequest,
         anchorBounds = anchorBounds,
-        dialogHeight = null,
+        dialogHeight = 9999.dp,
+        topGap = 10.dp,
+        cornerRadius = 32.dp,
         avoidNavBar = true,
+        showDragHandle = true,
+        containerColor = liquidIosSheetBackground(),
+        solidContainer = true,
         backdrop = backdrop,
         overlay = {
+            val density = LocalDensity.current
+            val screenW = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
+            val screenH = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+            val fallbackAnchor = Rect(screenW / 2f - 20f, screenH / 3f, screenW / 2f + 20f, screenH / 3f + 40f)
+            val overlayBackdrop = LocalLiquidGlassBackdrop.current ?: backdrop.toLiquidGlassBackdrop()
+            val menuItemTextStyle = remember {
+                TextStyle(fontSize = 15.5.sp, fontFamily = InterFontFamily, fontWeight = FontWeight.Normal)
+            }
+            val pickerSurfaceTint = liquidFormPickerSurfaceColor(WaterBlue)
+            val pickerBorderTint = liquidFormPickerBorderColor(WaterBlue)
+
+            if (courses.isNotEmpty()) {
+                val activeCourseAnchor = courseAnchorBounds?.takeIf { it != Rect.Zero } ?: fallbackAnchor
+                LiquidGlassMenu(
+                    expanded = showCourseDropdown,
+                    onDismissRequest = { showCourseDropdown = false },
+                    anchorBounds = activeCourseAnchor,
+                    backdrop = overlayBackdrop,
+                    width = 256.dp,
+                    cornerRadius = 30.dp,
+                    anchorSurfaceColor = pickerSurfaceTint,
+                    anchorBorderColor = pickerBorderTint,
+                    anchorContent = {
+                        LiquidFormPickerPillContent(
+                            valueText = courseDisplayText,
+                            accentColor = WaterBlue,
+                            leadingDotColor = courseDotColor
+                        )
+                    },
+                    onOriginVisibilityChanged = { hidden ->
+                        isCourseOriginHidden = hidden
+                    },
+                    onCollapseFinished = {
+                        isCourseOriginHidden = false
+                    }
+                ) {
+                    var courseIdx = 0
+                    if (sessionToEdit == null && onCreateCourseAndClass != null) {
+                        LiquidGlassMenuItem(
+                            text = "New Course...",
+                            selected = usingInlineCourse,
+                            selectedColor = WaterBlue,
+                            textStyle = menuItemTextStyle,
+                            modifier = Modifier.liquidMenuItemReveal(courseIdx++),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = null,
+                                    tint = WaterBlue,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            onClick = {
+                                selectedCourseId = ""
+                                isCreatingNewCourse = true
+                                if (roomAutoFilled) {
+                                    room = ""
+                                    roomAutoFilled = false
+                                }
+                                showCourseDropdown = false
+                            }
+                        )
+                        LiquidGlassMenuDivider(modifier = Modifier.liquidMenuItemReveal(courseIdx++))
+                    }
+                    courses.forEachIndexed { idx, c ->
+                        if (idx > 0) {
+                            LiquidGlassMenuHairline(modifier = Modifier.liquidMenuItemReveal(courseIdx++))
+                        }
+                        val isCur = !usingInlineCourse && selectedCourseId == c.id
+                        LiquidGlassMenuItem(
+                            text = "${c.shortName} • ${c.name}",
+                            selected = isCur,
+                            selectedColor = WaterBlue,
+                            textStyle = menuItemTextStyle,
+                            modifier = Modifier.liquidMenuItemReveal(courseIdx++),
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(parseCourseColorSafe(c.color))
+                                )
+                            },
+                            onClick = {
+                                selectedCourseId = c.id
+                                isCreatingNewCourse = false
+                                if (room.trim().isEmpty() || roomAutoFilled) {
+                                    room = c.room
+                                    roomAutoFilled = c.room.isNotEmpty()
+                                }
+                                showCourseDropdown = false
+                            }
+                        )
+                    }
+                }
+            }
+
             IosLiquidDropdownMenu(
                 visible = showRepeatMenu,
                 onDismissRequest = { showRepeatMenu = false },
@@ -474,8 +608,25 @@ fun AddClassLiquidDialog(
                 },
                 anchorBounds = repeatAnchorBounds,
                 backdrop = LocalBackdrop.current,
+                liquidBackdrop = overlayBackdrop,
                 accentColor = WaterBlue,
-                width = 165.dp
+                width = 196.dp,
+                cornerRadius = 30.dp,
+                leadingIcons = repeatIcons,
+                anchorSurfaceColor = pickerSurfaceTint,
+                anchorBorderColor = pickerBorderTint,
+                anchorContent = {
+                    LiquidFormPickerPillContent(
+                        valueText = repeatLabel,
+                        accentColor = WaterBlue
+                    )
+                },
+                onOriginVisibilityChanged = { hidden ->
+                    isRepeatOriginHidden = hidden
+                },
+                onDismissFinished = {
+                    isRepeatOriginHidden = false
+                }
             )
 
             IosLiquidDropdownMenu(
@@ -492,12 +643,27 @@ fun AddClassLiquidDialog(
                 },
                 anchorBounds = dayAnchorBounds,
                 backdrop = LocalBackdrop.current,
+                liquidBackdrop = overlayBackdrop,
                 accentColor = WaterBlue,
-                width = 165.dp
+                width = 192.dp,
+                cornerRadius = 30.dp,
+                anchorSurfaceColor = pickerSurfaceTint,
+                anchorBorderColor = pickerBorderTint,
+                anchorContent = {
+                    LiquidFormPickerPillContent(
+                        valueText = dayLabel,
+                        accentColor = WaterBlue
+                    )
+                },
+                onOriginVisibilityChanged = { hidden ->
+                    isDayOriginHidden = hidden
+                },
+                onDismissFinished = {
+                    isDayOriginHidden = false
+                }
             )
         }
     ) {
-        val isDark = ThemeState.isDark
         val dismissDialog = LocalLiquidDialogDismiss.current
         val haptic = LocalHapticFeedback.current
         val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.US) }
@@ -579,7 +745,6 @@ fun AddClassLiquidDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .wrapContentHeight()
                 .navigationBarsPadding()
         ) {
             LiquidSheetTopBar(
@@ -592,122 +757,28 @@ fun AddClassLiquidDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .weight(1f)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 // ── Section 1: Course (Selector or Inline "New Course...") ──
                 LiquidFormSection(header = "Course") {
                     if (courses.isNotEmpty()) {
-                        val courseDisplayText = when {
-                            usingInlineCourse -> "New Course..."
-                            selectedCourse != null -> "${selectedCourse.shortName} • ${selectedCourse.name}"
-                            else -> "Select Course"
-                        }
-                        val menuColor = if (isDark) Color(0xFF242428) else Color(0xFFFDFDFF)
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { showCourseDropdown = true }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Course",
-                                color = TextPrimary,
-                                fontSize = 15.5.sp,
-                                fontFamily = InterFontFamily
-                            )
-
-                            Box {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    if (!usingInlineCourse && selectedCourse != null) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(9.dp)
-                                                .clip(CircleShape)
-                                                .background(parseCourseColorSafe(selectedCourse.color))
-                                        )
-                                    }
-                                    Text(
-                                        text = courseDisplayText,
-                                        color = WaterBlue,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        fontFamily = InterFontFamily,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Default.UnfoldMore,
-                                        contentDescription = null,
-                                        tint = WaterBlue.copy(alpha = 0.85f),
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-
-                                MaterialTheme(
-                                    colorScheme = MaterialTheme.colorScheme.copy(surface = menuColor),
-                                    shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(18.dp))
-                                ) {
-                                    DropdownMenu(
-                                        expanded = showCourseDropdown,
-                                        onDismissRequest = { showCourseDropdown = false },
-                                        modifier = Modifier.background(menuColor)
-                                    ) {
-                                        if (sessionToEdit == null && onCreateCourseAndClass != null) {
-                                            DropdownMenuItem(
-                                                text = { Text("New Course...") },
-                                                leadingIcon = { Icon(Icons.Default.Add, null, tint = WaterBlue) },
-                                                onClick = {
-                                                    selectedCourseId = ""
-                                                    isCreatingNewCourse = true
-                                                    if (roomAutoFilled) {
-                                                        room = ""
-                                                        roomAutoFilled = false
-                                                    }
-                                                    showCourseDropdown = false
-                                                }
-                                            )
-                                            HorizontalDivider()
-                                        }
-                                        courses.forEach { c ->
-                                            val isCur = !usingInlineCourse && selectedCourseId == c.id
-                                            DropdownMenuItem(
-                                                text = { Text("${c.shortName} • ${c.name}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                                leadingIcon = {
-                                                    if (isCur) {
-                                                        Icon(Icons.Default.Check, null, tint = WaterBlue)
-                                                    } else {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(10.dp)
-                                                                .clip(CircleShape)
-                                                                .background(parseCourseColorSafe(c.color))
-                                                        )
-                                                    }
-                                                },
-                                                onClick = {
-                                                    selectedCourseId = c.id
-                                                    isCreatingNewCourse = false
-                                                    if (room.trim().isEmpty() || roomAutoFilled) {
-                                                        room = c.room
-                                                        roomAutoFilled = c.room.isNotEmpty()
-                                                    }
-                                                    showCourseDropdown = false
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
+                        LiquidFormPickerRow(
+                            title = "Course",
+                            valueText = courseDisplayText,
+                            leadingDotColor = courseDotColor,
+                            accentColor = WaterBlue,
+                            pickerHidden = isCourseOriginHidden,
+                            onPickerBoundsChanged = { courseAnchorBounds = it },
+                            onClick = {
+                                showDatePicker = false
+                                showStartTimePicker = false
+                                showEndTimePicker = false
+                                showCourseDropdown = true
                             }
-                        }
+                        )
 
                         if (!usingInlineCourse && selectedCourse != null) {
                             LiquidFormDivider()
@@ -716,7 +787,7 @@ fun AddClassLiquidDialog(
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -731,10 +802,10 @@ fun AddClassLiquidDialog(
                                         "${selectedCourse.name} • ${selectedCourse.professor}"
                                     },
                                     color = TextSecondary,
-                                    fontSize = 13.sp,
+                                    fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -747,19 +818,31 @@ fun AddClassLiquidDialog(
                         LiquidFormTextRow(
                             value = newCourseName,
                             onValueChange = { newCourseName = it },
-                            placeholder = "Course Name (e.g. Distributed Systems)"
+                            placeholder = "Course Name (e.g. Distributed Systems)",
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Words,
+                                imeAction = ImeAction.Next
+                            )
                         )
                         LiquidFormDivider()
                         LiquidFormTextRow(
                             value = newCourseCode,
                             onValueChange = { newCourseCode = it },
-                            placeholder = "Short Code (e.g. CS-401)"
+                            placeholder = "Short Code (e.g. CS-401)",
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Characters,
+                                imeAction = ImeAction.Next
+                            )
                         )
                         LiquidFormDivider()
                         LiquidFormTextRow(
                             value = newProfessor,
                             onValueChange = { newProfessor = it },
-                            placeholder = "Professor Name (optional)"
+                            placeholder = "Professor Name (optional)",
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Words,
+                                imeAction = ImeAction.Next
+                            )
                         )
                         LiquidFormDivider()
                         LiquidCourseColorSelectorRow(
@@ -773,21 +856,19 @@ fun AddClassLiquidDialog(
                 // ── Section 2: Schedule ──
                 val showWeekdayPicker = repeatMode == "weekly" || repeatMode == "bi-weekly"
                 val usesSpecificDate = repeatMode != "weekly"
-                val repeatLabel = repeatOptions.find { it.first == repeatMode }?.second ?: "Weekly"
 
                 LiquidFormSection(header = "Schedule") {
                     LiquidFormPickerRow(
                         title = "Repeat",
                         valueText = repeatLabel,
                         accentColor = WaterBlue,
+                        pickerHidden = isRepeatOriginHidden,
+                        onPickerBoundsChanged = { repeatAnchorBounds = it },
                         onClick = {
                             showDatePicker = false
                             showStartTimePicker = false
                             showEndTimePicker = false
                             showRepeatMenu = true
-                        },
-                        modifier = Modifier.onGloballyPositioned { coords ->
-                            repeatAnchorBounds = windowRectOrNull(coords)
                         }
                     )
 
@@ -795,16 +876,15 @@ fun AddClassLiquidDialog(
                         LiquidFormDivider()
                         LiquidFormPickerRow(
                             title = "Day",
-                            valueText = selectedDay.replaceFirstChar { it.uppercase() },
+                            valueText = dayLabel,
                             accentColor = WaterBlue,
+                            pickerHidden = isDayOriginHidden,
+                            onPickerBoundsChanged = { dayAnchorBounds = it },
                             onClick = {
                                 showDatePicker = false
                                 showStartTimePicker = false
                                 showEndTimePicker = false
                                 showDayMenu = true
-                            },
-                            modifier = Modifier.onGloballyPositioned { coords ->
-                                dayAnchorBounds = windowRectOrNull(coords)
                             }
                         )
                     }
@@ -903,7 +983,11 @@ fun AddClassLiquidDialog(
                                 roomAutoFilled = false
                             }
                         },
-                        placeholder = "e.g. LH-101, A13-1A"
+                        placeholder = "e.g. LH-101, A13-1A",
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Characters,
+                            imeAction = ImeAction.Next
+                        )
                     )
 
                     if (suggestedRooms.isNotEmpty()) {
@@ -944,14 +1028,22 @@ fun AddClassLiquidDialog(
                         label = "Block",
                         value = buildingBlock,
                         onValueChange = { buildingBlock = it },
-                        placeholder = "Optional (e.g. A13)"
+                        placeholder = "Optional (e.g. A13)",
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Characters,
+                            imeAction = ImeAction.Next
+                        )
                     )
                     LiquidFormDivider()
                     LiquidFormTextRow(
                         label = "Floor",
                         value = floor,
                         onValueChange = { floor = it },
-                        placeholder = "Optional (e.g. 1st)"
+                        placeholder = "Optional (e.g. 1st)",
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Done
+                        )
                     )
                 }
 
@@ -959,7 +1051,7 @@ fun AddClassLiquidDialog(
                     LiquidFormSection {
                         LiquidFormDestructiveRow(
                             text = "Delete Class Session",
-                            icon = Icons.Default.Delete,
+                            icon = Icons.Outlined.Delete,
                             onClick = { showDeleteConfirm = true }
                         )
                     }
@@ -983,9 +1075,6 @@ fun AddClassLiquidDialog(
         )
     }
 }
-
-private fun windowRectOrNull(coords: LayoutCoordinates): Rect? =
-    if (coords.isAttached) coords.boundsInWindow() else null
 
 private fun normalizeDayName(day: String): String {
     val clean = day.trim().lowercase(Locale.US)

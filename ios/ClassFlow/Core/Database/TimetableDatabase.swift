@@ -12,10 +12,11 @@ public struct DatabaseSnapshot: Codable, Equatable, Sendable {
     public var exams: [ExamItem]
     public var holidays: [HolidayItem]
     public var attachments: [CourseAttachment]?
+    public var syllabusTopics: [SyllabusTopic]?
     public var minAttendanceGoal: Int
     
     enum CodingKeys: String, CodingKey {
-        case semesters, courses, classes, attendances, tasks, exams, holidays, attachments, minAttendanceGoal
+        case semesters, courses, classes, attendances, tasks, exams, holidays, attachments, syllabusTopics, minAttendanceGoal
     }
     
     public init(
@@ -27,6 +28,7 @@ public struct DatabaseSnapshot: Codable, Equatable, Sendable {
         exams: [ExamItem],
         holidays: [HolidayItem],
         attachments: [CourseAttachment]? = nil,
+        syllabusTopics: [SyllabusTopic]? = nil,
         minAttendanceGoal: Int = 75
     ) {
         self.semesters = semesters
@@ -37,6 +39,7 @@ public struct DatabaseSnapshot: Codable, Equatable, Sendable {
         self.exams = exams
         self.holidays = holidays
         self.attachments = attachments
+        self.syllabusTopics = syllabusTopics
         self.minAttendanceGoal = minAttendanceGoal
     }
     
@@ -50,6 +53,7 @@ public struct DatabaseSnapshot: Codable, Equatable, Sendable {
         exams = try container.decodeIfPresent([ExamItem].self, forKey: .exams) ?? []
         holidays = try container.decodeIfPresent([HolidayItem].self, forKey: .holidays) ?? []
         attachments = try container.decodeIfPresent([CourseAttachment].self, forKey: .attachments)
+        syllabusTopics = try container.decodeIfPresent([SyllabusTopic].self, forKey: .syllabusTopics)
         minAttendanceGoal = try container.decodeIfPresent(Int.self, forKey: .minAttendanceGoal) ?? 75
     }
 }
@@ -101,6 +105,7 @@ public final class TimetableDatabase: @unchecked Sendable {
     public let examDao: ExamDao
     public let holidayDao: HolidayDao
     public let attachmentDao: CourseAttachmentDao
+    public let syllabusTopicDao: SyllabusTopicDao
     public let settingsDao: SettingsDao
     
     private static let legacyJSONFileName = "classflow_database.json"
@@ -131,6 +136,7 @@ public final class TimetableDatabase: @unchecked Sendable {
         self.examDao = ExamDao(engine: engine)
         self.holidayDao = HolidayDao(engine: engine)
         self.attachmentDao = CourseAttachmentDao(engine: engine)
+        self.syllabusTopicDao = SyllabusTopicDao(engine: engine)
         self.settingsDao = SettingsDao(engine: engine)
         
         try TimetableSchema.migrate(engine: engine)
@@ -149,6 +155,7 @@ public final class TimetableDatabase: @unchecked Sendable {
         self.examDao = ExamDao(engine: engine)
         self.holidayDao = HolidayDao(engine: engine)
         self.attachmentDao = CourseAttachmentDao(engine: engine)
+        self.syllabusTopicDao = SyllabusTopicDao(engine: engine)
         self.settingsDao = SettingsDao(engine: engine)
         
         try TimetableSchema.migrate(engine: engine)
@@ -217,6 +224,7 @@ public final class TimetableDatabase: @unchecked Sendable {
             holidays: snapshot.holidays,
             exams: snapshot.exams,
             attachments: snapshot.attachments ?? [],
+            syllabusTopics: snapshot.syllabusTopics ?? [],
             minAttendanceGoal: snapshot.minAttendanceGoal
         )
         return true
@@ -231,6 +239,7 @@ public final class TimetableDatabase: @unchecked Sendable {
     
     private func clearDomainTablesInTransaction() throws {
         // Delete child tables before parent tables (safe regardless of deferred triggers)
+        try engine.execute("DELETE FROM syllabus_topics;")
         try engine.execute("DELETE FROM course_attachments;")
         try engine.execute("DELETE FROM attendance;")
         try engine.execute("DELETE FROM exams;")
@@ -584,6 +593,7 @@ public final class TimetableDatabase: @unchecked Sendable {
         holidays: [HolidayItem] = [],
         exams: [ExamItem] = [],
         attachments: [CourseAttachment] = [],
+        syllabusTopics: [SyllabusTopic] = [],
         minAttendanceGoal: Int? = nil
     ) throws {
         try engine.transaction {
@@ -656,6 +666,11 @@ public final class TimetableDatabase: @unchecked Sendable {
                 guard validCourseIds.contains(att.courseId) else { continue }
                 try attachmentDao.upsert(att)
             }
+
+            for topic in syllabusTopics {
+                guard validCourseIds.contains(topic.courseId) else { continue }
+                try syllabusTopicDao.upsert(topic)
+            }
             
             if let goal = minAttendanceGoal {
                 try settingsDao.setInt(SettingsDao.Keys.minAttendanceGoal, value: goal)
@@ -676,6 +691,7 @@ public final class TimetableDatabase: @unchecked Sendable {
             exams: try examDao.getAll(),
             holidays: try holidayDao.getAll(),
             attachments: try attachmentDao.getAll(),
+            syllabusTopics: try syllabusTopicDao.getAll(),
             minAttendanceGoal: try settingsDao.getInt(SettingsDao.Keys.minAttendanceGoal, default: 75)
         )
     }
@@ -717,7 +733,8 @@ public final class TimetableDatabase: @unchecked Sendable {
                 attendances: payload.att,
                 tasks: payload.tsk,
                 holidays: payload.hol ?? [],
-                exams: payload.exm ?? []
+                exams: payload.exm ?? [],
+                syllabusTopics: payload.syl ?? []
             )
             return
         }
@@ -826,6 +843,7 @@ public final class TimetableDatabase: @unchecked Sendable {
                 holidays: snapshot.holidays,
                 exams: snapshot.exams,
                 attachments: snapshot.attachments ?? [],
+                syllabusTopics: snapshot.syllabusTopics ?? [],
                 minAttendanceGoal: snapshot.minAttendanceGoal
             )
             return
@@ -989,4 +1007,5 @@ private struct AndroidMinifiedBackupData: Decodable {
     let tsk: [TaskItem]
     let hol: [HolidayItem]?
     let exm: [ExamItem]?
+    let syl: [SyllabusTopic]?
 }

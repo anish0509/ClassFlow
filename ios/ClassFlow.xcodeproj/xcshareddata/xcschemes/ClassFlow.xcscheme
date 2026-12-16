@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Scheme
-   LastUpgradeVersion = "1500"
-   version = "1.7">
+   LastUpgradeVersion = "2720"
+   version = "1.8">
    <BuildAction
       parallelizeBuildables = "YES"
       buildImplicitDependencies = "YES">
@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "ClassFlow"
+               BlueprintIdentifier = "83F1E035481D49E2A863B03B"
                BuildableName = "ClassFlow.app"
                BlueprintName = "ClassFlow"
                ReferencedContainer = "container:ClassFlow.xcodeproj">
@@ -57,6 +57,7 @@
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
       launchStyle = "0"
       useRelativeToCommandLine = "NO"
+      useCustomWorkingDirectory = "NO"
       ignoresPersistentStateOnLaunch = "NO"
       debugDocumentVersioning = "YES"
       debugServiceExtension = "internal"
@@ -65,7 +66,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "ClassFlow"
+            BlueprintIdentifier = "83F1E035481D49E2A863B03B"
             BuildableName = "ClassFlow.app"
             BlueprintName = "ClassFlow"
             ReferencedContainer = "container:ClassFlow.xcodeproj">
@@ -77,12 +78,13 @@
       shouldUseLaunchSchemeArgsEnv = "YES"
       savedToolIdentifier = ""
       useRelativeToCommandLine = "NO"
+      useCustomWorkingDirectory = "NO"
       debugDocumentVersioning = "YES">
       <BuildableProductRunnable
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "ClassFlow"
+            BlueprintIdentifier = "83F1E035481D49E2A863B03B"
             BuildableName = "ClassFlow.app"
             BlueprintName = "ClassFlow"
             ReferencedContainer = "container:ClassFlow.xcodeproj">

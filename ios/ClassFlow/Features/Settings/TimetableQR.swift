@@ -28,17 +28,32 @@ enum TimetableQR {
         }
         let object: [String: Any] = ["v": 2, "s": [semester.name, semester.startDate, semester.endDate], "c": rows, "cl": slots]
         let json = try JSONSerialization.data(withJSONObject: object)
-        let encoded = try gzip(json).base64EncodedString()
+        let message = compressCF1Data(json)
+        guard let img = qrImage(from: message) else { throw Failure.tooLarge }
+        return img
+    }
+
+    static func compressCF1(_ rawJson: String) -> String {
+        compressCF1Data(Data(rawJson.utf8))
+    }
+
+    private static func compressCF1Data(_ json: Data) -> String {
+        let encoded = ((try? gzip(json)) ?? json).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        return "CF1:" + encoded
+    }
+
+    static func qrImage(from message: String) -> UIImage? {
         let generator = CIFilter.qrCodeGenerator()
-        generator.message = Data(("CF1:" + encoded).utf8)
+        generator.message = Data(message.utf8)
         generator.correctionLevel = "M"
-        guard generator.message.count <= 2331, let qr = generator.outputImage else { throw Failure.tooLarge }
+        guard generator.message.count <= 2331, let qr = generator.outputImage else { return nil }
         let bounds = qr.extent.insetBy(dx: -4, dy: -4)
         let padded = qr.composited(over: CIImage(color: .white)).cropped(to: bounds)
         let scaled = padded.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
-        guard let image = CIContext().createCGImage(scaled, from: scaled.extent) else { throw Failure.tooLarge }
+        guard let image = CIContext().createCGImage(scaled, from: scaled.extent) else { return nil }
         return UIImage(cgImage: image)
     }
 

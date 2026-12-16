@@ -30,13 +30,15 @@ import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -153,7 +155,7 @@ fun calculateBunkForecast(attended: Int, held: Int, targetGoal: Int): BunkForeca
     val currentRatio = attended.toDouble() / held.toDouble()
     return if (currentRatio >= p) {
         val safeBunks = floor((attended.toDouble() / p) - held.toDouble()).toInt().coerceAtLeast(0)
-        val badgeColor = Color(0xFF34C759)
+        val badgeColor = Color(0xFF33D17A)
         if (safeBunks > 0) {
             BunkForecast(
                 badgeText = "Safe +$safeBunks",
@@ -165,18 +167,26 @@ fun calculateBunkForecast(attended: Int, held: Int, targetGoal: Int): BunkForeca
         } else {
             BunkForecast(
                 badgeText = "On Target",
-                badgeColor = Color(0xFFFF9F0A),
+                badgeColor = Color(0xFFFF9E29),
                 adviceMessage = "Right on your $targetGoal% goal. Attending your next class keeps a healthy buffer.",
                 safeBunks = 0,
                 mustAttend = 0
             )
         }
+    } else if (targetGoal >= 100) {
+        BunkForecast(
+            badgeText = "Below 100%",
+            badgeColor = Color(0xFFFF453A),
+            adviceMessage = "100% requires perfect attendance. No missed classes can recover 100%.",
+            safeBunks = 0,
+            mustAttend = 0
+        )
     } else {
         val denominator = (1.0 - p).coerceAtLeast(0.01)
         val mustAttend = ceil(((p * held.toDouble()) - attended.toDouble()) / denominator).toInt().coerceAtLeast(1)
         BunkForecast(
             badgeText = "Attend $mustAttend",
-            badgeColor = Color(0xFFFF3B30),
+            badgeColor = Color(0xFFF25C5C),
             adviceMessage = "Attend the next $mustAttend consecutive class${if (mustAttend == 1) "" else "es"} to climb back above $targetGoal%.",
             safeBunks = 0,
             mustAttend = mustAttend
@@ -289,6 +299,7 @@ fun resolveAttendancePillStyle(
     isShifted: Boolean = false
 ): AttendancePillStyle {
     val parsedStatus = AttendanceStatus.fromValue(attendanceStatus)
+    val isDark = ThemeState.isDark
     return when {
         isHoliday -> AttendancePillStyle("HOLIDAY", Icons.Default.WbSunny, NeonGreen, true)
         isShifted || parsedStatus == AttendanceStatus.SHIFTED ->
@@ -298,8 +309,8 @@ fun resolveAttendancePillStyle(
         parsedStatus == AttendanceStatus.ABSENT ->
             AttendancePillStyle("Absent", Icons.Default.Cancel, Color(0xFFFF453A), true)
         parsedStatus == AttendanceStatus.CANCELLED ->
-            AttendancePillStyle("Cancelled", Icons.Default.RemoveCircleOutline, NeonOrange, true)
-        else -> AttendancePillStyle("Mark", Icons.Default.RadioButtonUnchecked, Color(0xFF0A84FF), false)
+            AttendancePillStyle("Cancelled", Icons.Default.DoNotDisturbOn, if (isDark) Color(0xFFFF9F0A) else Color(0xFFFF9500), true)
+        else -> AttendancePillStyle("Mark", Icons.Outlined.CheckCircle, if (isDark) Color(0xFF0A84FF) else Color(0xFF007AFF), false)
     }
 }
 
@@ -314,7 +325,7 @@ fun TimelineActionPillContent(
 ) {
     val labelTextColor = if (isEmphasized) tint else TextPrimary
     Row(
-        modifier = modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        modifier = modifier.padding(horizontal = 10.dp, vertical = 5.5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.5.dp)
     ) {
@@ -322,12 +333,12 @@ fun TimelineActionPillContent(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(12.dp)
+            modifier = Modifier.size(12.5.dp)
         )
         Text(
             text = text,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
             fontFamily = InterFontFamily,
             color = labelTextColor,
             maxLines = 1
@@ -336,7 +347,7 @@ fun TimelineActionPillContent(
             Icon(
                 imageVector = Icons.Default.KeyboardArrowDown,
                 contentDescription = null,
-                tint = (if (isEmphasized) tint else TextSecondary).copy(alpha = 0.80f),
+                tint = (if (isEmphasized) tint else TextSecondary).copy(alpha = 0.85f),
                 modifier = Modifier.size(12.dp)
             )
         }
@@ -355,29 +366,58 @@ fun TimelineActionPillLabel(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val pillMotion = rememberLiquidGlassButtonMotion(
+        pressLift = 3.dp,
+        maxTravel = 9.dp,
+        dragResponse = 0.24f,
+        stretchAmount = 0.065f,
+        glowIntensity = 0.18f,
+    )
     val pillModifier = modifier
-        .then(if (onPillBounds != null) Modifier.onGloballyPositioned { onPillBounds(it.boundsInWindow()) } else Modifier)
-        .then(if (isHidden) Modifier.graphicsLayer { alpha = 0f } else Modifier)
+        .then(if (onPillBounds != null) Modifier.onGloballyPositioned { if (it.isAttached) onPillBounds(it.boundsInWindow()) } else Modifier)
+        .graphicsLayer {
+            with(pillMotion) { applyTransform() }
+            if (isHidden) alpha = 0f
+        }
         .clip(CircleShape)
-        .then(if (onClick != null) Modifier.clickable(enabled = !isHidden, onClick = onClick) else Modifier)
     Surface(
         modifier = pillModifier,
         shape = CircleShape,
-        color = tint.copy(alpha = if (isEmphasized) 0.16f else 0.12f),
-        border = BorderStroke(0.75.dp, tint.copy(alpha = 0.32f))
+        color = tint.copy(alpha = if (isEmphasized) 0.17f else 0.14f),
+        border = BorderStroke(0.75.dp, tint.copy(alpha = 0.34f))
     ) {
-        TimelineActionPillContent(
-            text = text,
-            icon = icon,
-            tint = tint,
-            isEmphasized = isEmphasized,
-            showChevron = showChevron
-        )
+        Box(
+            modifier = Modifier
+                .then(pillMotion.highlightModifier { CircleShape })
+                .then(
+                    if (onClick != null) {
+                        Modifier.liquidGlassButtonInput(
+                            motion = pillMotion,
+                            enabled = !isHidden,
+                            consumesDrag = false,
+                            contentDescription = text,
+                            onClick = onClick
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
+            TimelineActionPillContent(
+                text = text,
+                icon = icon,
+                tint = tint,
+                isEmphasized = isEmphasized,
+                showChevron = showChevron
+            )
+        }
     }
 }
 
 @Composable
-private fun Option1CardContainer(
+private fun IosGlassCardContainer(
+    cornerRadius: Dp,
+    pressScale: Float = 0.985f,
     isLiveUnmarked: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -387,22 +427,28 @@ private fun Option1CardContainer(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.985f else 1.0f,
+        targetValue = if (isPressed) pressScale else 1.0f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
-        label = "option1_card_press"
+        label = "ios_glass_card_press"
     )
-    // Exact CFTheme.groupedCardFill & LiquidGlassModifier specular stroke
-    val surfaceColor = if (isDark) Color.White.copy(alpha = 0.065f) else Color.White
+    val shape = RoundedCornerShape(cornerRadius)
+    // Match iOS 27 Glass.regular measured surface luminance (#202022 dark / #FFFFFF light)
+    val surfaceColor = if (isDark) {
+        if (ThemeState.wallpaperType == "default") Color(0xFF202022)
+        else Color(0xFF1F1F22).copy(alpha = 0.74f)
+    } else {
+        Color.White
+    }
     val borderBrush = remember(isDark, isLiveUnmarked) {
         if (isLiveUnmarked) {
-            Brush.linearGradient(listOf(IosMintColor.copy(alpha = 0.42f), IosMintColor.copy(alpha = 0.35f)))
+            Brush.linearGradient(listOf(IosMintColor.copy(alpha = 0.44f), IosMintColor.copy(alpha = 0.36f)))
         } else if (isDark) {
             Brush.linearGradient(
                 listOf(
-                    Color.White.copy(alpha = 0.22f),
-                    Color.White.copy(alpha = 0.09f),
+                    Color.White.copy(alpha = 0.24f),
+                    Color.White.copy(alpha = 0.08f),
                     Color.White.copy(alpha = 0.04f),
-                    Color.White.copy(alpha = 0.12f)
+                    Color.White.copy(alpha = 0.14f)
                 )
             )
         } else {
@@ -425,24 +471,56 @@ private fun Option1CardContainer(
                 scaleY = scale
             }
             .shadow(
-                elevation = if (isDark) 6.dp else 4.dp,
-                shape = RoundedCornerShape(20.dp),
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.28f else 0.07f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.28f else 0.07f)
+                elevation = if (isDark) 8.dp else 4.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.34f else 0.07f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.34f else 0.07f)
             )
-            .clip(RoundedCornerShape(20.dp))
+            .clip(shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick
             ),
-        shape = RoundedCornerShape(20.dp),
+        shape = shape,
         color = surfaceColor,
-        border = BorderStroke(if (isLiveUnmarked) 1.dp else 0.75.dp, borderBrush)
+        border = BorderStroke(if (isLiveUnmarked) 1.dp else 0.8.dp, borderBrush)
     ) {
-        content()
+        Box {
+            if (isDark) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.04f),
+                                    Color.Transparent
+                                ),
+                                endY = 64f
+                            )
+                        )
+                )
+            }
+            content()
+        }
     }
 }
+
+@Composable
+private fun Option1CardContainer(
+    isLiveUnmarked: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) = IosGlassCardContainer(
+    cornerRadius = 20.dp,
+    pressScale = 0.985f,
+    isLiveUnmarked = isLiveUnmarked,
+    onClick = onClick,
+    modifier = modifier,
+    content = content
+)
 
 // MARK: - 1. Class Session Option 1 Split-Time Card (1:1 GlassCard.swift ClassSessionGlassCard)
 
@@ -800,7 +878,7 @@ fun TaskTimelineGlassCard(
 
                     TimelineActionPillLabel(
                         text = if (isCompleted) "Done" else "Mark",
-                        icon = if (isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                        icon = if (isCompleted) Icons.Default.CheckCircle else Icons.Outlined.CheckCircle,
                         tint = pillTint,
                         isEmphasized = isCompleted,
                         showChevron = true,
@@ -886,7 +964,8 @@ fun ExamTimelineGlassCard(
     onPillBounds: (Rect) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val pinkAccent = Color(0xFFFF2D55)
+    val isDark = ThemeState.isDark
+    val pinkAccent = if (isDark) Color(0xFFFF375F) else Color(0xFFFF2D55)
     val accentColor = if (exam.isCompleted) NeonGreen else pinkAccent
 
     val (startTimeText, endTimeText) = remember(exam.examTime) {
@@ -957,7 +1036,7 @@ fun ExamTimelineGlassCard(
 
                     TimelineActionPillLabel(
                         text = if (exam.isCompleted) "Done" else "Mark",
-                        icon = if (exam.isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                        icon = if (exam.isCompleted) Icons.Default.CheckCircle else Icons.Outlined.CheckCircle,
                         tint = accentColor,
                         isEmphasized = exam.isCompleted,
                         showChevron = true,
@@ -1006,7 +1085,6 @@ fun CourseAttendanceGlassCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isDark = ThemeState.isDark
     val courseColor = parseHexColorSafe(course.color, Color(0xFF007AFF))
     val forecast = remember(attended, held, targetGoal) {
         calculateBunkForecast(attended, held, targetGoal)
@@ -1019,64 +1097,17 @@ fun CourseAttendanceGlassCard(
         else -> Icons.Default.VerifiedUser
     }
 
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.98f else 1.0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
-        label = "course_card_press"
-    )
-
-    val borderBrush = remember(isDark) {
-        if (isDark) {
-            Brush.linearGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.22f),
-                    Color.White.copy(alpha = 0.09f),
-                    Color.White.copy(alpha = 0.04f),
-                    Color.White.copy(alpha = 0.12f)
-                )
-            )
-        } else {
-            Brush.linearGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.95f),
-                    Color.Black.copy(alpha = 0.07f),
-                    Color.Black.copy(alpha = 0.05f),
-                    Color.Black.copy(alpha = 0.08f)
-                )
-            )
-        }
-    }
-
-    Surface(
+    IosGlassCardContainer(
+        cornerRadius = 22.dp,
+        pressScale = 0.98f,
+        onClick = onClick,
         modifier = modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .shadow(
-                elevation = if (isDark) 6.dp else 4.dp,
-                shape = RoundedCornerShape(22.dp),
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.28f else 0.07f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.28f else 0.07f)
-            )
-            .clip(RoundedCornerShape(22.dp))
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            ),
-        shape = RoundedCornerShape(22.dp),
-        color = if (isDark) Color.White.copy(alpha = 0.065f) else Color.White,
-        border = BorderStroke(0.75.dp, borderBrush)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min)
-                .padding(start = 9.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = 9.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // 5.dp Left Vertical Gradient Accent Stripe
@@ -1111,8 +1142,8 @@ fun CourseAttendanceGlassCard(
                     if (course.shortName.isNotBlank()) {
                         Surface(
                             shape = CircleShape,
-                            color = courseColor.copy(alpha = 0.15f),
-                            border = BorderStroke(0.6.dp, courseColor.copy(alpha = 0.28f))
+                            color = courseColor.copy(alpha = 0.16f),
+                            border = BorderStroke(0.6.dp, courseColor.copy(alpha = 0.30f))
                         ) {
                             Text(
                                 text = course.shortName,
@@ -1127,8 +1158,8 @@ fun CourseAttendanceGlassCard(
 
                     Surface(
                         shape = CircleShape,
-                        color = forecast.badgeColor.copy(alpha = 0.14f),
-                        border = BorderStroke(0.6.dp, forecast.badgeColor.copy(alpha = 0.26f))
+                        color = forecast.badgeColor.copy(alpha = 0.15f),
+                        border = BorderStroke(0.6.dp, forecast.badgeColor.copy(alpha = 0.28f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -1197,7 +1228,7 @@ fun CourseAttendanceGlassCard(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.CheckCircle,
+                                imageVector = Icons.Outlined.CheckCircle,
                                 contentDescription = null,
                                 tint = TextSecondary,
                                 modifier = Modifier.size(12.dp)

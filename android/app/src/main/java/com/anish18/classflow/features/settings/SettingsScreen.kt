@@ -1,23 +1,25 @@
 package com.anish18.classflow.features.settings
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.app.PendingIntent
 import android.provider.Settings
-import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.anish18.classflow.core.data.model.isActiveOnDate
 import com.anish18.classflow.core.designsystem.components.IosIconBadge
 import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenu
 import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuDivider
-import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuHairline
 import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuItem
 import com.anish18.classflow.core.designsystem.glass.agsl.components.liquidMenuItemReveal
 import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidSegmentedControl
@@ -46,6 +48,8 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import com.anish18.classflow.core.designsystem.components.IosIconBadge
 import androidx.compose.ui.res.painterResource
 import com.anish18.classflow.R
@@ -54,6 +58,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -75,6 +84,11 @@ import com.anish18.classflow.core.designsystem.components.LiquidButton
 import com.anish18.classflow.core.designsystem.components.LiquidIconButton
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
 import com.anish18.classflow.core.designsystem.components.CupertinoTopAppBar
+import com.anish18.classflow.core.designsystem.components.rememberInlineLargeTitleState
+import com.anish18.classflow.core.designsystem.components.rememberScrollEdgeProgress
+import androidx.compose.ui.graphics.graphicsLayer
+import com.anish18.classflow.core.designsystem.components.liquidGlassButtonInput
+import com.anish18.classflow.core.designsystem.components.rememberLiquidGlassButtonMotion
 import androidx.compose.animation.*
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -122,8 +136,6 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.anish18.classflow.core.designsystem.components.LiquidCard
-import com.anish18.classflow.core.designsystem.components.LiquidContextMenu
-import com.anish18.classflow.core.designsystem.components.LiquidPillButton
 import com.anish18.classflow.core.designsystem.components.LiquidDialog
 import com.anish18.classflow.core.designsystem.components.LiquidHeader
 import com.anish18.classflow.core.designsystem.components.GlassTextButton
@@ -131,9 +143,24 @@ import com.anish18.classflow.core.designsystem.components.LiquidButton
 import com.anish18.classflow.core.designsystem.components.LiquidDialogButton
 import com.anish18.classflow.core.designsystem.components.AppTextField
 import com.anish18.classflow.core.designsystem.components.AddSemesterLiquidDialog
+import com.anish18.classflow.core.designsystem.components.LiquidFormDivider
+import com.anish18.classflow.core.designsystem.components.LiquidFormPickerPillContent
+import com.anish18.classflow.core.designsystem.components.LiquidFormPickerRow
+import com.anish18.classflow.core.designsystem.components.LiquidFormSection
+import com.anish18.classflow.core.designsystem.components.LiquidSheetActionPill
+import com.anish18.classflow.core.designsystem.components.LiquidSheetTopBar
+import com.anish18.classflow.core.designsystem.components.LocalLiquidDialogDismiss
+import com.anish18.classflow.core.designsystem.components.liquidFormPickerBorderColor
+import com.anish18.classflow.core.designsystem.components.liquidFormPickerSurfaceColor
+import com.anish18.classflow.core.designsystem.components.liquidIosGroupedCardColor
+import com.anish18.classflow.core.designsystem.components.liquidIosSheetBackground
 import com.anish18.classflow.core.designsystem.components.ClassesWidgetPreviewCard
+import com.anish18.classflow.core.designsystem.components.LiquidAlertAction
+import com.anish18.classflow.core.designsystem.components.LiquidAlertActionRole
+import com.anish18.classflow.core.designsystem.components.LiquidAlertDialog
 import com.anish18.classflow.core.designsystem.components.LiquidDeleteConfirmationDialog
 import com.anish18.classflow.core.designsystem.components.TasksWidgetPreviewCard
+import com.anish18.classflow.core.designsystem.components.triggerAllWidgetsRefresh
 import com.anish18.classflow.core.designsystem.components.WheelPicker
 import com.anish18.classflow.core.designsystem.components.LocalHazeState
 import com.anish18.classflow.core.designsystem.components.LocalScreenHazeState
@@ -202,10 +229,13 @@ fun SettingsScreen(
     var showGeminiDialog by remember { mutableStateOf(false) }
     var showSemesterSelectDialog by remember { mutableStateOf(false) }
     var showSemesterMenu by remember { mutableStateOf(false) }
+    var isSemesterMenuOriginHidden by remember { mutableStateOf(false) }
     var semesterMenuAnchor by remember { mutableStateOf<Rect?>(null) }
     var showShareMenu by remember { mutableStateOf(false) }
+    var isShareMenuOriginHidden by remember { mutableStateOf(false) }
     var shareMenuAnchor by remember { mutableStateOf<Rect?>(null) }
     var showImportMenu by remember { mutableStateOf(false) }
+    var isImportMenuOriginHidden by remember { mutableStateOf(false) }
     var importMenuAnchor by remember { mutableStateOf<Rect?>(null) }
     var showPasteBackupDialog by remember { mutableStateOf(false) }
     var showClearDataDialog by remember { mutableStateOf(false) }
@@ -219,9 +249,6 @@ fun SettingsScreen(
     // Semester Edit/Delete Dialog states
     var selectedSemesterToEdit by remember { mutableStateOf<Semester?>(null) }
     var showEditSemesterDialog by remember { mutableStateOf(false) }
-    var editSemesterName by remember { mutableStateOf("") }
-    var editSemesterStartDate by remember { mutableStateOf("") }
-    var editSemesterEndDate by remember { mutableStateOf("") }
 
     var selectedSemesterToDelete by remember { mutableStateOf<Semester?>(null) }
     var showDeleteSemesterWarning by remember { mutableStateOf(false) }
@@ -232,8 +259,8 @@ fun SettingsScreen(
     var showQrCodeDisplay by remember { mutableStateOf(false) }
     var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var showHolidayManagerDialog by remember { mutableStateOf(false) }
-    var showLoadDemoDialog by remember { mutableStateOf(false) }
     var showDndPermissionDialog by remember { mutableStateOf(false) }
+    var showAutoBackupDialog by remember { mutableStateOf(false) }
 
     // Persistent setting states
     val notificationsEnabled by viewModel.notificationsEnabled.collectAsState()
@@ -241,6 +268,10 @@ fun SettingsScreen(
     val taskReminderEnabled by viewModel.taskReminderEnabled.collectAsState()
     val taskReminderBuffer by viewModel.taskReminderBuffer.collectAsState()
     val examReminderEnabled by viewModel.examReminderEnabled.collectAsState()
+    val liveClassNotificationEnabled by viewModel.liveClassNotificationEnabled.collectAsState()
+    val autoBackupEnabled by viewModel.autoBackupEnabled.collectAsState()
+    val autoBackupFolderUri by viewModel.autoBackupFolderUri.collectAsState()
+    val lastAutoBackupAt by viewModel.lastAutoBackupAt.collectAsState()
     val coroutineScope = rememberCoroutineScope()
     val liveScanner = remember { GmsBarcodeScanning.getClient(context) }
 
@@ -249,8 +280,24 @@ fun SettingsScreen(
         10 to "10 mins before",
         15 to "15 mins before",
         30 to "30 mins before",
-        60 to "60 mins before"
+        60 to "1 hour before"
     )
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    val requestNotificationPermissionIfFirstTime: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            val prefs = context.getSharedPreferences("classflow_prefs", Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("notification_permission_prompted", false)) {
+                prefs.edit().putBoolean("notification_permission_prompted", true).apply()
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     val taskBufferOptions = listOf(
         10 to "10 mins before",
@@ -260,9 +307,9 @@ fun SettingsScreen(
         240 to "4 hours before"
     )
 
-    // File Picker for restoring JSON backups
+    // File Picker for restoring JSON or .cf1 backups (Drive / Files compatible)
     val jsonFilePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         uri?.let {
             try {
@@ -281,6 +328,15 @@ fun SettingsScreen(
                 e.printStackTrace()
                 Toast.makeText(context, "Error reading backup file.", Toast.LENGTH_LONG).show()
             }
+        }
+    }
+
+    val backupFolderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            viewModel.setAutoBackupFolderUri(uri)
+            Toast.makeText(context, "Auto-backup folder linked!", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -368,27 +424,9 @@ fun SettingsScreen(
                     val q = searchQuery.trim().lowercase()
                     val showAll = q.isEmpty()
                     val mainScrollState = rememberLazyListState()
-                    val density = LocalDensity.current
-                    val scrollOffset by remember {
-                        derivedStateOf {
-                            if (mainScrollState.firstVisibleItemIndex == 0) {
-                                mainScrollState.firstVisibleItemScrollOffset.toFloat()
-                            } else {
-                                with(density) { 48.dp.toPx() }
-                            }
-                        }
-                    }
-                    val scrollEdgeProgress by animateFloatAsState(
-                        targetValue = (scrollOffset / with(density) { 24.dp.toPx() }).coerceIn(0f, 1f),
-                        animationSpec = spring(dampingRatio = 1f, stiffness = 600f),
-                        label = "TopScrollEdge"
-                    )
-                    val navTitleVisible by remember {
-                        derivedStateOf {
-                            mainScrollState.firstVisibleItemIndex == 0 &&
-                                mainScrollState.firstVisibleItemScrollOffset < with(density) { 36.dp.toPx() }
-                        }
-                    }
+                    val headerState = rememberInlineLargeTitleState(mainScrollState)
+                    val scrollEdgeProgress = headerState.scrollEdgeProgress
+                    val navTitleVisible = headerState.navTitleVisible
 
                     @OptIn(ExperimentalFoundationApi::class)
                     CompositionLocalProvider(
@@ -419,6 +457,7 @@ fun SettingsScreen(
                                     letterSpacing = (-0.5).sp,
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .graphicsLayer { alpha = headerState.largeTitleAlpha }
                                         .padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
                                 )
                             }
@@ -439,29 +478,44 @@ fun SettingsScreen(
                                                     SettingsMenuPillButton(
                                                         text = activeSemester?.name ?: "All Semesters",
                                                         tint = IosBlue,
+                                                        originHidden = isSemesterMenuOriginHidden,
                                                         onAnchorBounds = { semesterMenuAnchor = it },
                                                         onClick = { showSemesterMenu = true }
                                                     )
                                                 }
                                             )
                                             semesterMenuAnchor?.let { anchor ->
+                                                val semesterLabel = activeSemester?.name ?: "All Semesters"
                                                 val menuBlue = if (ThemeState.isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+                                                val menuItemStyle = TextStyle(fontSize = 15.5.sp, fontFamily = InterFontFamily)
                                                 LiquidGlassMenu(
                                                     expanded = showSemesterMenu,
                                                     onDismissRequest = { showSemesterMenu = false },
                                                     anchorBounds = anchor,
                                                     backdrop = combinedSettingsBackdrop.toLiquidGlassBackdrop(),
-                                                    width = 230.dp,
-                                                    openOutsideAnchor = true
+                                                    width = 240.dp,
+                                                    cornerRadius = 32.dp,
+                                                    anchorSurfaceColor = IosBlue.copy(alpha = 0.14f),
+                                                    anchorBorderColor = IosBlue.copy(alpha = 0.26f),
+                                                    anchorContent = {
+                                                        SettingsMenuPillContent(
+                                                            text = semesterLabel,
+                                                            tint = IosBlue
+                                                        )
+                                                    },
+                                                    onOriginVisibilityChanged = { hidden ->
+                                                        isSemesterMenuOriginHidden = hidden
+                                                    },
+                                                    onCollapseFinished = {
+                                                        isSemesterMenuOriginHidden = false
+                                                    }
                                                 ) {
                                                     var semRowIdx = 0
-                                                    semesters.forEachIndexed { idx, sem ->
-                                                        if (idx > 0) {
-                                                            LiquidGlassMenuHairline(modifier = Modifier.liquidMenuItemReveal(semRowIdx++))
-                                                        }
+                                                    semesters.forEach { sem ->
                                                         LiquidGlassMenuItem(
                                                             text = if (sem.isActive) "${sem.name} (Active)" else sem.name,
                                                             selected = sem.isActive,
+                                                            textStyle = menuItemStyle,
                                                             selectedColor = menuBlue,
                                                             modifier = Modifier.liquidMenuItemReveal(semRowIdx++),
                                                             leadingIcon = {
@@ -483,6 +537,7 @@ fun SettingsScreen(
                                                     }
                                                     LiquidGlassMenuItem(
                                                         text = "Add New Semester",
+                                                        textStyle = menuItemStyle,
                                                         selectedColor = menuBlue,
                                                         modifier = Modifier.liquidMenuItemReveal(semRowIdx++),
                                                         leadingIcon = {
@@ -499,9 +554,9 @@ fun SettingsScreen(
                                                         }
                                                     )
                                                     if (semesters.isNotEmpty()) {
-                                                        LiquidGlassMenuHairline(modifier = Modifier.liquidMenuItemReveal(semRowIdx++))
                                                         LiquidGlassMenuItem(
                                                             text = "Manage Semesters",
+                                                            textStyle = menuItemStyle,
                                                             selectedColor = menuBlue,
                                                             modifier = Modifier.liquidMenuItemReveal(semRowIdx),
                                                             leadingIcon = {
@@ -603,6 +658,7 @@ fun SettingsScreen(
                                                     SettingsMenuPillButton(
                                                         text = "Share",
                                                         tint = IosBlue,
+                                                        originHidden = isShareMenuOriginHidden,
                                                         onAnchorBounds = { shareMenuAnchor = it },
                                                         onClick = { showShareMenu = true }
                                                     )
@@ -611,17 +667,33 @@ fun SettingsScreen(
                                             )
                                             shareMenuAnchor?.let { anchor ->
                                                 val menuBlue = if (ThemeState.isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+                                                val menuItemStyle = TextStyle(fontSize = 15.5.sp, fontFamily = InterFontFamily)
                                                 LiquidGlassMenu(
                                                     expanded = showShareMenu,
                                                     onDismissRequest = { showShareMenu = false },
                                                     anchorBounds = anchor,
                                                     backdrop = combinedSettingsBackdrop.toLiquidGlassBackdrop(),
-                                                    width = 210.dp,
-                                                    openOutsideAnchor = true
+                                                    width = 230.dp,
+                                                    cornerRadius = 28.dp,
+                                                    anchorSurfaceColor = IosBlue.copy(alpha = 0.14f),
+                                                    anchorBorderColor = IosBlue.copy(alpha = 0.26f),
+                                                    anchorContent = {
+                                                        SettingsMenuPillContent(
+                                                            text = "Share",
+                                                            tint = IosBlue
+                                                        )
+                                                    },
+                                                    onOriginVisibilityChanged = { hidden ->
+                                                        isShareMenuOriginHidden = hidden
+                                                    },
+                                                    onCollapseFinished = {
+                                                        isShareMenuOriginHidden = false
+                                                    }
                                                 ) {
                                                     var shareIdx = 0
                                                     LiquidGlassMenuItem(
                                                         text = "Show QR Code",
+                                                        textStyle = menuItemStyle,
                                                         selectedColor = menuBlue,
                                                         modifier = Modifier.liquidMenuItemReveal(shareIdx++),
                                                         leadingIcon = {
@@ -648,14 +720,14 @@ fun SettingsScreen(
                                                             }
                                                         }
                                                     )
-                                                    LiquidGlassMenuHairline(modifier = Modifier.liquidMenuItemReveal(shareIdx++))
                                                     LiquidGlassMenuItem(
                                                         text = "Share JSON Backup",
+                                                        textStyle = menuItemStyle,
                                                         selectedColor = menuBlue,
-                                                        modifier = Modifier.liquidMenuItemReveal(shareIdx),
+                                                        modifier = Modifier.liquidMenuItemReveal(shareIdx++),
                                                         leadingIcon = {
                                                             Icon(
-                                                                imageVector = Icons.Default.Share,
+                                                                imageVector = Icons.Default.IosShare,
                                                                 contentDescription = null,
                                                                 tint = menuBlue,
                                                                 modifier = Modifier.size(18.dp)
@@ -665,6 +737,27 @@ fun SettingsScreen(
                                                             showShareMenu = false
                                                             viewModel.exportBackup { json ->
                                                                 shareFileHelper(context, "classflow_backup.json", json, "application/json")
+                                                            }
+                                                        }
+                                                    )
+                                                    LiquidGlassMenuItem(
+                                                        text = "Share .cf1 Archive",
+                                                        textStyle = menuItemStyle,
+                                                        selectedColor = menuBlue,
+                                                        modifier = Modifier.liquidMenuItemReveal(shareIdx),
+                                                        leadingIcon = {
+                                                            Icon(
+                                                                imageVector = Icons.Default.Archive,
+                                                                contentDescription = null,
+                                                                tint = menuBlue,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            showShareMenu = false
+                                                            viewModel.exportBackup { json ->
+                                                                val cf1 = SettingsViewModel.compressQrPayload(json)
+                                                                shareFileHelper(context, "classflow_backup.cf1", cf1, "application/octet-stream")
                                                             }
                                                         }
                                                     )
@@ -682,6 +775,7 @@ fun SettingsScreen(
                                                     SettingsMenuPillButton(
                                                         text = "Import",
                                                         tint = IosGreen,
+                                                        originHidden = isImportMenuOriginHidden,
                                                         onAnchorBounds = { importMenuAnchor = it },
                                                         onClick = { showImportMenu = true }
                                                     )
@@ -690,17 +784,33 @@ fun SettingsScreen(
                                             )
                                             importMenuAnchor?.let { anchor ->
                                                 val menuGreen = Color(0xFF34C759)
+                                                val menuItemStyle = TextStyle(fontSize = 15.5.sp, fontFamily = InterFontFamily)
                                                 LiquidGlassMenu(
                                                     expanded = showImportMenu,
                                                     onDismissRequest = { showImportMenu = false },
                                                     anchorBounds = anchor,
                                                     backdrop = combinedSettingsBackdrop.toLiquidGlassBackdrop(),
-                                                    width = 220.dp,
-                                                    openOutsideAnchor = true
+                                                    width = 244.dp,
+                                                    cornerRadius = 32.dp,
+                                                    anchorSurfaceColor = IosGreen.copy(alpha = 0.14f),
+                                                    anchorBorderColor = IosGreen.copy(alpha = 0.26f),
+                                                    anchorContent = {
+                                                        SettingsMenuPillContent(
+                                                            text = "Import",
+                                                            tint = IosGreen
+                                                        )
+                                                    },
+                                                    onOriginVisibilityChanged = { hidden ->
+                                                        isImportMenuOriginHidden = hidden
+                                                    },
+                                                    onCollapseFinished = {
+                                                        isImportMenuOriginHidden = false
+                                                    }
                                                 ) {
                                                     var importIdx = 0
                                                     LiquidGlassMenuItem(
                                                         text = "Scan QR Code",
+                                                        textStyle = menuItemStyle,
                                                         selectedColor = menuGreen,
                                                         modifier = Modifier.liquidMenuItemReveal(importIdx++),
                                                         leadingIcon = {
@@ -731,9 +841,9 @@ fun SettingsScreen(
                                                                 }
                                                         }
                                                     )
-                                                    LiquidGlassMenuHairline(modifier = Modifier.liquidMenuItemReveal(importIdx++))
                                                     LiquidGlassMenuItem(
                                                         text = "Scan QR Screenshot",
+                                                        textStyle = menuItemStyle,
                                                         selectedColor = menuGreen,
                                                         modifier = Modifier.liquidMenuItemReveal(importIdx++),
                                                         leadingIcon = {
@@ -749,9 +859,9 @@ fun SettingsScreen(
                                                             qrImagePickerLauncher.launch("image/*")
                                                         }
                                                     )
-                                                    LiquidGlassMenuHairline(modifier = Modifier.liquidMenuItemReveal(importIdx++))
                                                     LiquidGlassMenuItem(
-                                                        text = "Import JSON File",
+                                                        text = "Import Backup (.json / .cf1)",
+                                                        textStyle = menuItemStyle,
                                                         selectedColor = menuGreen,
                                                         modifier = Modifier.liquidMenuItemReveal(importIdx++),
                                                         leadingIcon = {
@@ -764,12 +874,12 @@ fun SettingsScreen(
                                                         },
                                                         onClick = {
                                                             showImportMenu = false
-                                                            jsonFilePickerLauncher.launch("application/json")
+                                                            jsonFilePickerLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
                                                         }
                                                     )
-                                                    LiquidGlassMenuHairline(modifier = Modifier.liquidMenuItemReveal(importIdx++))
                                                     LiquidGlassMenuItem(
                                                         text = "Paste Backup",
+                                                        textStyle = menuItemStyle,
                                                         selectedColor = menuGreen,
                                                         modifier = Modifier.liquidMenuItemReveal(importIdx),
                                                         leadingIcon = {
@@ -789,6 +899,36 @@ fun SettingsScreen(
                                             }
                                         }
                                         IosSettingDivider()
+                                        val lastBackupLabel = if (lastAutoBackupAt > 0L) {
+                                            java.time.Instant.ofEpochMilli(lastAutoBackupAt)
+                                                .atZone(java.time.ZoneId.systemDefault())
+                                                .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm"))
+                                        } else {
+                                            null
+                                        }
+                                        val autoBackupSubtitle = when {
+                                            autoBackupFolderUri != null && lastBackupLabel != null -> "Mirror folder • $lastBackupLabel"
+                                            autoBackupFolderUri != null -> "Mirror folder linked"
+                                            lastBackupLabel != null -> "Last: $lastBackupLabel"
+                                            else -> "Tap to link folder or back up"
+                                        }
+                                        SettingItem(
+                                            icon = Icons.Default.Backup,
+                                            iconBgColor = IosGreen,
+                                            title = "Auto-Backup (.cf1)",
+                                            subtitle = autoBackupSubtitle,
+                                            showChevron = false,
+                                            onClick = { showAutoBackupDialog = true },
+                                            trailingContent = {
+                                                LiquidToggle(
+                                                    checked = autoBackupEnabled,
+                                                    onCheckedChange = { viewModel.setAutoBackupEnabled(it) },
+                                                    backdrop = screenBackdrop,
+                                                    activeColor = IosGreen
+                                                )
+                                            }
+                                        )
+                                        IosSettingDivider()
                                         SettingItem(
                                             iconRes = R.drawable.ic_calendar,
                                             iconBgColor = IosOrange,
@@ -799,14 +939,6 @@ fun SettingsScreen(
                                                     shareFileHelper(context, "classflow_calendar.ics", icsText, "text/calendar")
                                                 }
                                             }
-                                        )
-                                        IosSettingDivider()
-                                        SettingItem(
-                                            iconRes = R.drawable.ic_settings_add,
-                                            iconBgColor = IosTeal,
-                                            title = "Load Sample Data",
-                                            showChevron = false,
-                                            onClick = { showLoadDemoDialog = true }
                                         )
                                         IosSettingDivider()
                                         SettingItem(
@@ -872,7 +1004,6 @@ fun SettingsScreen(
                                             listOf("share timetable", "qr code", "json", "backup") to "share",
                                             listOf("import timetable", "restore", "cf1", "scan", "paste") to "import",
                                             listOf("export calendar", "ics", "calendar") to "ics",
-                                            listOf("load sample data", "demo", "sample", "reset") to "sample",
                                             listOf("clear all data", "delete", "wipe") to "clear",
                                             listOf("help", "user guide", "faq", "guide") to "help",
                                             listOf("open source licenses", "licenses") to "licenses",
@@ -1040,16 +1171,6 @@ fun SettingsScreen(
                                                             }
                                                         }
                                                     )
-                                                    "sample" -> SettingItem(
-                                                        iconRes = R.drawable.ic_settings_add,
-                                                        iconBgColor = IosTeal,
-                                                        title = "Load Sample Data",
-                                                        statusValue = "Data & Backup",
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            showLoadDemoDialog = true
-                                                        }
-                                                    )
                                                     "clear" -> SettingItem(
                                                         iconRes = R.drawable.ic_settings_trash,
                                                         iconBgColor = IosRed,
@@ -1121,14 +1242,16 @@ fun SettingsScreen(
             }
 
             SettingsPage.NOTIFICATIONS -> {
-                val systemAlertsEnabled = remember(currentPage) {
-                    NotificationManagerCompat.from(context).areNotificationsEnabled()
-                }
                 val currentClassLabel = classBufferOptions.find { it.first == classReminderBuffer }?.second ?: "${classReminderBuffer}m before"
                 val currentTaskLabel = taskBufferOptions.find { it.first == taskReminderBuffer }?.second ?: "${taskReminderBuffer}m before"
+                val activeToggleColor = if (ThemeState.isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+                val menuOrange = if (ThemeState.isDark) Color(0xFFFF9F0A) else IosOrange
+                val notificationsListState = rememberLazyListState()
+                val notificationsEdgeProgress = rememberScrollEdgeProgress(notificationsListState)
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
+                        state = notificationsListState,
                         modifier = modifier
                             .fillMaxSize()
                             .layerBackdrop(settingsContentBackdrop)
@@ -1141,76 +1264,7 @@ fun SettingsScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        // 1. Permission Status Banner (1:1 iOS NotificationsSettingsView)
-                        item {
-                            LiquidSettingSectionCard {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (systemAlertsEnabled) IosGreen else IosRed),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = if (systemAlertsEnabled) Icons.Default.CheckCircle else Icons.Default.Warning,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = if (systemAlertsEnabled) "Alerts Authorized" else "Notifications Disabled",
-                                            color = TextPrimary,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = if (systemAlertsEnabled) "Scheduled alarms active for classes, tasks & exams" else "Allow alerts in Android Settings so ClassFlow can notify you.",
-                                            color = TextSecondary,
-                                            fontSize = 12.sp
-                                        )
-                                    }
-                                    if (systemAlertsEnabled) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(IosGreen.copy(alpha = 0.16f))
-                                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                        ) {
-                                            Text("ACTIVE", color = IosGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                    } else {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(IosRed)
-                                                .clickable {
-                                                    try {
-                                                        context.startActivity(
-                                                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                                            }
-                                                        )
-                                                    } catch (_: Exception) {}
-                                                }
-                                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                                        ) {
-                                            Text("Settings", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // 2. Class Reminders
+                        // 1. Class Reminders
                         item {
                             SettingSectionHeader("Class Reminders")
                             LiquidSettingSectionCard {
@@ -1222,37 +1276,58 @@ fun SettingsScreen(
                                     trailingContent = {
                                         LiquidToggle(
                                             checked = notificationsEnabled,
-                                            onCheckedChange = { viewModel.setNotificationsEnabled(it) },
+                                            onCheckedChange = { enabled ->
+                                                viewModel.setNotificationsEnabled(enabled)
+                                                if (enabled) requestNotificationPermissionIfFirstTime()
+                                            },
                                             backdrop = screenBackdrop,
-                                            activeColor = if (ThemeState.isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+                                            activeColor = activeToggleColor
                                         )
                                     }
                                 )
                                 if (notificationsEnabled) {
                                     IosSettingDivider()
-                                    SettingItem(
+                                    NotificationTimePickerRow(
                                         icon = Icons.Default.Schedule,
                                         iconBgColor = IosBlue,
                                         title = "Reminder Buffer",
-                                        showChevron = false,
-                                        trailingContent = {
-                                            LiquidPillButton(
-                                                text = currentClassLabel,
-                                                onClick = {
-                                                    isClassPickerActive = true
-                                                    showClassPickerSheet = true
-                                                },
-                                                onPositioned = { rect -> classPillBounds = rect },
-                                                isVisible = !showClassPickerSheet && !isClassPickerActive,
-                                                backdrop = screenBackdrop
-                                            )
-                                        }
+                                        currentValue = classReminderBuffer,
+                                        currentLabel = currentClassLabel,
+                                        options = classBufferOptions,
+                                        accentColor = activeToggleColor,
+                                        pillTint = IosBlue,
+                                        expanded = showClassPickerSheet,
+                                        originHidden = isClassPickerActive,
+                                        anchorBounds = classPillBounds,
+                                        backdrop = combinedSettingsBackdrop,
+                                        onExpandedChange = { showClassPickerSheet = it },
+                                        onOriginHiddenChange = { isClassPickerActive = it },
+                                        onAnchorBounds = { classPillBounds = it },
+                                        onSelect = { viewModel.setClassReminderBuffer(it) }
                                     )
                                 }
+                                IosSettingDivider()
+                                SettingItem(
+                                    icon = Icons.Default.Timer,
+                                    iconBgColor = IosGreen,
+                                    title = "Live Class Countdown",
+                                    showChevron = false,
+                                    trailingContent = {
+                                        LiquidToggle(
+                                            checked = liveClassNotificationEnabled,
+                                            onCheckedChange = { enabled ->
+                                                viewModel.setLiveClassNotificationEnabled(enabled)
+                                                if (enabled) requestNotificationPermissionIfFirstTime()
+                                            },
+                                            backdrop = screenBackdrop,
+                                            activeColor = activeToggleColor
+                                        )
+                                    }
+                                )
                             }
                         }
 
-                        // 3. Tasks & Exams
+                        // 2. Tasks & Exams
                         item {
                             SettingSectionHeader("Tasks & Exams")
                             LiquidSettingSectionCard {
@@ -1264,31 +1339,34 @@ fun SettingsScreen(
                                     trailingContent = {
                                         LiquidToggle(
                                             checked = taskReminderEnabled,
-                                            onCheckedChange = { viewModel.setTaskReminderEnabled(it) },
+                                            onCheckedChange = { enabled ->
+                                                viewModel.setTaskReminderEnabled(enabled)
+                                                if (enabled) requestNotificationPermissionIfFirstTime()
+                                            },
                                             backdrop = screenBackdrop,
-                                            activeColor = if (ThemeState.isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+                                            activeColor = activeToggleColor
                                         )
                                     }
                                 )
                                 if (taskReminderEnabled) {
                                     IosSettingDivider()
-                                    SettingItem(
+                                    NotificationTimePickerRow(
                                         icon = Icons.Default.AccessTime,
                                         iconBgColor = IosOrange,
                                         title = "Task Lead Time",
-                                        showChevron = false,
-                                        trailingContent = {
-                                            LiquidPillButton(
-                                                text = currentTaskLabel,
-                                                onClick = {
-                                                    isTaskPickerActive = true
-                                                    showTaskPickerSheet = true
-                                                },
-                                                onPositioned = { rect -> taskPillBounds = rect },
-                                                isVisible = !showTaskPickerSheet && !isTaskPickerActive,
-                                                backdrop = screenBackdrop
-                                            )
-                                        }
+                                        currentValue = taskReminderBuffer,
+                                        currentLabel = currentTaskLabel,
+                                        options = taskBufferOptions,
+                                        accentColor = menuOrange,
+                                        pillTint = IosOrange,
+                                        expanded = showTaskPickerSheet,
+                                        originHidden = isTaskPickerActive,
+                                        anchorBounds = taskPillBounds,
+                                        backdrop = combinedSettingsBackdrop,
+                                        onExpandedChange = { showTaskPickerSheet = it },
+                                        onOriginHiddenChange = { isTaskPickerActive = it },
+                                        onAnchorBounds = { taskPillBounds = it },
+                                        onSelect = { viewModel.setTaskReminderBuffer(it) }
                                     )
                                 }
                                 IosSettingDivider()
@@ -1300,9 +1378,12 @@ fun SettingsScreen(
                                     trailingContent = {
                                         LiquidToggle(
                                             checked = examReminderEnabled,
-                                            onCheckedChange = { viewModel.setExamReminderEnabled(it) },
+                                            onCheckedChange = { enabled ->
+                                                viewModel.setExamReminderEnabled(enabled)
+                                                if (enabled) requestNotificationPermissionIfFirstTime()
+                                            },
                                             backdrop = screenBackdrop,
-                                            activeColor = if (ThemeState.isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+                                            activeColor = activeToggleColor
                                         )
                                     }
                                 )
@@ -1314,14 +1395,18 @@ fun SettingsScreen(
                     IosSubPageHeader(
                         title = "Notifications",
                         onBack = { currentPage = SettingsPage.MAIN },
+                        scrollEdgeProgress = notificationsEdgeProgress,
                         backdrop = combinedSettingsBackdrop
                     )
                 }
             }
 
             SettingsPage.APPEARANCE -> {
+                val appearanceListState = rememberLazyListState()
+                val appearanceEdgeProgress = rememberScrollEdgeProgress(appearanceListState)
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
+                        state = appearanceListState,
                         modifier = modifier
                             .fillMaxSize()
                             .layerBackdrop(settingsContentBackdrop)
@@ -1397,6 +1482,7 @@ fun SettingsScreen(
                     IosSubPageHeader(
                         title = "Appearance",
                         onBack = { currentPage = SettingsPage.MAIN },
+                        scrollEdgeProgress = appearanceEdgeProgress,
                         backdrop = combinedSettingsBackdrop
                     )
                 }
@@ -1420,8 +1506,11 @@ fun SettingsScreen(
                     }
                 }
 
+                val widgetsListState = rememberLazyListState()
+                val widgetsEdgeProgress = rememberScrollEdgeProgress(widgetsListState)
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
+                        state = widgetsListState,
                         modifier = modifier
                             .fillMaxSize()
                             .layerBackdrop(settingsContentBackdrop)
@@ -1436,6 +1525,7 @@ fun SettingsScreen(
                     ) {
                         // Top Widget Sync Card (1:1 iOS WidgetsSettingsView)
                         item {
+                            val refreshScope = rememberCoroutineScope()
                             LiquidSettingSectionCard {
                                 Row(
                                     modifier = Modifier
@@ -1477,27 +1567,9 @@ fun SettingsScreen(
                                             .background(if (didRefreshWidgets) IosGreen else IosOrange)
                                             .clickable {
                                                 didRefreshWidgets = true
-                                                try {
-                                                    val mgr = AppWidgetManager.getInstance(context)
-                                                    val clsIds = mgr.getAppWidgetIds(ComponentName(context, ClassesWidgetReceiver::class.java))
-                                                    if (clsIds.isNotEmpty()) {
-                                                        context.sendBroadcast(
-                                                            Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
-                                                                component = ComponentName(context, ClassesWidgetReceiver::class.java)
-                                                                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, clsIds)
-                                                            }
-                                                        )
-                                                    }
-                                                    val tskIds = mgr.getAppWidgetIds(ComponentName(context, TasksWidgetReceiver::class.java))
-                                                    if (tskIds.isNotEmpty()) {
-                                                        context.sendBroadcast(
-                                                            Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
-                                                                component = ComponentName(context, TasksWidgetReceiver::class.java)
-                                                                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, tskIds)
-                                                            }
-                                                        )
-                                                    }
-                                                } catch (_: Exception) {}
+                                                refreshScope.launch {
+                                                    triggerAllWidgetsRefresh(context)
+                                                }
                                             }
                                             .padding(horizontal = 12.dp, vertical = 6.dp)
                                     ) {
@@ -1525,7 +1597,7 @@ fun SettingsScreen(
                                         labels = listOf("Medium", "Small"),
                                         selectedIndex = if (classesPreviewCompact) 1 else 0,
                                         onSelected = { idx -> classesPreviewCompact = (idx == 1) },
-                                        backdrop = combinedSettingsBackdrop.toLiquidGlassBackdrop(),
+                                        backdrop = screenBackdrop.toLiquidGlassBackdrop(),
                                         height = 32.dp,
                                         textStyle = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
                                         textColor = TextPrimary
@@ -1631,14 +1703,18 @@ fun SettingsScreen(
                     IosSubPageHeader(
                         title = "Widgets",
                         onBack = { currentPage = SettingsPage.MAIN },
+                        scrollEdgeProgress = widgetsEdgeProgress,
                         backdrop = combinedSettingsBackdrop
                     )
                 }
             }
 
             SettingsPage.LICENSES -> {
+                val licensesListState = rememberLazyListState()
+                val licensesEdgeProgress = rememberScrollEdgeProgress(licensesListState)
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
+                        state = licensesListState,
                         modifier = modifier
                             .fillMaxSize()
                             .layerBackdrop(settingsContentBackdrop)
@@ -1676,14 +1752,18 @@ fun SettingsScreen(
                     IosSubPageHeader(
                         title = "Open Source Licenses",
                         onBack = { currentPage = SettingsPage.MAIN },
+                        scrollEdgeProgress = licensesEdgeProgress,
                         backdrop = combinedSettingsBackdrop
                     )
                 }
             }
 
             SettingsPage.PRIVACY -> {
+                val privacyListState = rememberLazyListState()
+                val privacyEdgeProgress = rememberScrollEdgeProgress(privacyListState)
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
+                        state = privacyListState,
                         modifier = modifier
                             .fillMaxSize()
                             .layerBackdrop(settingsContentBackdrop)
@@ -1721,6 +1801,7 @@ fun SettingsScreen(
                     IosSubPageHeader(
                         title = "Privacy Policy",
                         onBack = { currentPage = SettingsPage.MAIN },
+                        scrollEdgeProgress = privacyEdgeProgress,
                         backdrop = combinedSettingsBackdrop
                     )
                 }
@@ -1746,18 +1827,6 @@ fun SettingsScreen(
         onDismiss = { showGeminiDialog = false }
     )
 
-    // Add Semester Dialog (Shared Liquid Glass Dialog)
-    AddSemesterLiquidDialog(
-        visible = showAddDialog,
-        onDismissRequest = { showAddDialog = false },
-        onCreateSemester = { name, startDate, endDate ->
-            viewModel.addSemester(name, startDate, endDate)
-        },
-        onSaveSemester = { name, startDate, endDate, isActive ->
-            viewModel.addSemester(name, startDate, endDate, isActive)
-        }
-    )
-
     if (showHolidayManagerDialog) {
         AddHolidayLiquidDialog(
             visible = true,
@@ -1776,406 +1845,279 @@ fun SettingsScreen(
         )
     }
 
-    if (showLoadDemoDialog) {
-        LiquidDeleteConfirmationDialog(
-            title = "Load Sample Data?",
-            message = "This will populate sample courses, weekly classes, tasks, exams, and holidays for testing.",
-            confirmLabel = "Load Sample Data",
-            isDestructive = false,
-            onConfirm = {
-                viewModel.seedDemoData()
-                Toast.makeText(context, "Sample timetable loaded!", Toast.LENGTH_SHORT).show()
-            },
-            onDismiss = { showLoadDemoDialog = false }
-        )
-    }
-
-    // Edit Semester Dialog
-    LiquidDialog(
-        visible = showEditSemesterDialog && selectedSemesterToEdit != null,
-        onDismissRequest = { showEditSemesterDialog = false },
-        title = "Edit Semester"
-    ) {
-        if (selectedSemesterToEdit != null) {
-            var showStartDatePicker by remember { mutableStateOf(false) }
-            var showEndDatePicker by remember { mutableStateOf(false) }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AppTextField(
-                        value = editSemesterName,
-                        onValueChange = { editSemesterName = it },
-                        placeholder = { Text("Semester Name (e.g. Fall 2026)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        focusedBorderColor = NeonBlue
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        // Start Date
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Start Date", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp)
-                                    .clip(CircleShape)
-                                    .background(CardBackground.copy(alpha = 0.5f), CircleShape)
-                                    .border(1.dp, FrostedGlassBorder.copy(alpha = 0.3f), CircleShape)
-                                    .clickable { 
-                                        showStartDatePicker = !showStartDatePicker
-                                        showEndDatePicker = false
-                                    }
-                                    .padding(horizontal = 14.dp),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = if (editSemesterStartDate.isEmpty()) "Select Date" else editSemesterStartDate,
-                                        color = if (editSemesterStartDate.isEmpty()) TextSecondary else TextPrimary,
-                                        fontSize = 13.5.sp
-                                    )
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_calendar),
-                                        contentDescription = null,
-                                        tint = TextSecondary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        // End Date
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("End Date", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp)
-                                    .clip(CircleShape)
-                                    .background(CardBackground.copy(alpha = 0.5f), CircleShape)
-                                    .border(1.dp, FrostedGlassBorder.copy(alpha = 0.3f), CircleShape)
-                                    .clickable { 
-                                        showEndDatePicker = !showEndDatePicker
-                                        showStartDatePicker = false
-                                    }
-                                    .padding(horizontal = 14.dp),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = if (editSemesterEndDate.isEmpty()) "Select Date" else editSemesterEndDate,
-                                        color = if (editSemesterEndDate.isEmpty()) TextSecondary else TextPrimary,
-                                        fontSize = 13.5.sp
-                                    )
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_calendar),
-                                        contentDescription = null,
-                                        tint = TextSecondary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Start Date Picker (Inline full width)
-                    AnimatedVisibility(
-                        visible = showStartDatePicker,
-                        enter = expandVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(animationSpec = tween(250)),
-                        exit = shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(animationSpec = tween(200))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(32.dp))
-                                .background(
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            CardBackground.copy(alpha = if (ThemeState.isDark) 0.55f else 0.35f),
-                                            CardBackground.copy(alpha = if (ThemeState.isDark) 0.35f else 0.20f)
-                                        )
-                                    ),
-                                    shape = RoundedCornerShape(32.dp)
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = 0.28f),
-                                            WaterBlue.copy(alpha = 0.18f)
-                                        )
-                                    ),
-                                    shape = RoundedCornerShape(32.dp)
-                                )
-                                .padding(vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            val currentLocalDate = try {
-                                LocalDate.parse(editSemesterStartDate)
-                            } catch (e: Exception) {
-                                LocalDate.now()
-                            }
-                            WheelDatePickerInline(
-                                initialDate = currentLocalDate,
-                                onDateChanged = { date ->
-                                    editSemesterStartDate = date.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
-                                }
-                            )
-                        }
-                    }
-
-                    // End Date Picker (Inline full width)
-                    AnimatedVisibility(
-                        visible = showEndDatePicker,
-                        enter = expandVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(animationSpec = tween(250)),
-                        exit = shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(animationSpec = tween(200))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(32.dp))
-                                .background(
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            CardBackground.copy(alpha = if (ThemeState.isDark) 0.55f else 0.35f),
-                                            CardBackground.copy(alpha = if (ThemeState.isDark) 0.35f else 0.20f)
-                                        )
-                                    ),
-                                    shape = RoundedCornerShape(32.dp)
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = 0.28f),
-                                            WaterBlue.copy(alpha = 0.18f)
-                                        )
-                                    ),
-                                    shape = RoundedCornerShape(32.dp)
-                                )
-                                .padding(vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            val currentLocalDate = try {
-                                LocalDate.parse(editSemesterEndDate)
-                            } catch (e: Exception) {
-                                LocalDate.now().plusMonths(4)
-                            }
-                            WheelDatePickerInline(
-                                initialDate = currentLocalDate,
-                                onDateChanged = { date ->
-                                    editSemesterEndDate = date.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
-                                }
-                            )
-                        }
-                    }
-                }
-
-                // Save Changes Action Buttons with Transparent Liquid Glass
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    LiquidDialogButton(
-                        text = "Cancel",
-                        onClick = { showEditSemesterDialog = false },
-                        modifier = Modifier.weight(1f)
-                    )
-                    LiquidDialogButton(
-                        onClick = {
-                            if (editSemesterName.isNotEmpty() && editSemesterStartDate.isNotEmpty() && editSemesterEndDate.isNotEmpty()) {
-                                val updated = selectedSemesterToEdit!!.copy(
-                                    name = editSemesterName,
-                                    startDate = editSemesterStartDate,
-                                    endDate = editSemesterEndDate
-                                )
-                                viewModel.updateSemester(updated)
-                                showEditSemesterDialog = false
-                            }
-                        },
-                        modifier = Modifier.weight(1.3f),
-                        accentColor = NeonPurple,
-                        isPrimary = true
-                    ) {
-                        Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Save Changes",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    // Delete Semester Confirmation Alert
-    if (showDeleteSemesterWarning && selectedSemesterToDelete != null) {
-        val sem = selectedSemesterToDelete!!
-        LiquidDeleteConfirmationDialog(
-            title = "Delete Semester?",
-            message = "Are you sure you want to delete \"${sem.name}\"? This will permanently remove all courses, schedule slots, exams, and attendance records associated with this semester.",
-            confirmLabel = "Delete",
-            onConfirm = { viewModel.deleteSemester(sem) },
-            onDismiss = { showDeleteSemesterWarning = false }
-        )
-    }
-
-    // Semester Selection Dialog
+    // Manage Semesters Sheet (1:1 iOS SemestersManageSheet)
     LiquidDialog(
         visible = showSemesterSelectDialog,
         onDismissRequest = { showSemesterSelectDialog = false },
-        title = "Select Current Semester"
+        title = null,
+        dialogHeight = 9999.dp,
+        topGap = 10.dp,
+        cornerRadius = 32.dp,
+        avoidNavBar = true,
+        showDragHandle = true,
+        containerColor = liquidIosSheetBackground(),
+        solidContainer = true
     ) {
+        val dismissManageSheet = LocalLiquidDialogDismiss.current
+        val manageBackdrop = LocalLiquidGlassBackdrop.current ?: liquidSettingsBackdrop
+        val haptic = LocalHapticFeedback.current
+
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Top bar: Left liquid "Done" pill, Right circular "+" button
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 2.dp, bottom = 6.dp)
+            ) {
+                LiquidSheetActionPill(
+                    backdrop = manageBackdrop,
+                    onClick = dismissManageSheet,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .height(38.dp)
+                ) {
+                    Text(
+                        text = "Done",
+                        color = WaterBlue,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = InterFontFamily,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+
+                LiquidSheetActionPill(
+                    backdrop = manageBackdrop,
+                    onClick = { showAddDialog = true },
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .size(38.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Add Semester",
+                        tint = WaterBlue,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
             ) {
-
-                HorizontalDivider(color = CardBackground.copy(alpha = 0.20f))
-
-                LazyColumn(
+                Text(
+                    text = "Manage Semesters",
+                    color = TextPrimary,
+                    fontSize = 31.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.6).sp,
+                    fontFamily = InterFontFamily,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 300.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 4.dp)
+                        .padding(top = 4.dp, bottom = 14.dp)
+                )
+
+                LiquidFormSection(
+                    header = "Semesters",
+                    containerColor = liquidIosGroupedCardColor(),
+                    cornerRadius = 22.dp
                 ) {
-                    items(semesters) { semester ->
-                        val isActive = semester.id == activeSemester?.id
-                        Row(
+                    if (semesters.isEmpty()) {
+                        Text(
+                            text = "No semesters created yet.",
+                            color = TextSecondary,
+                            fontSize = 15.sp,
+                            fontFamily = InterFontFamily,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(32.dp))
-                                .background(
-                                    if (isActive) NeonBlue.copy(alpha = 0.12f) else CardBackground.copy(alpha = 0.5f)
-                                )
-                                .border(
-                                    width = if (isActive) 1.5.dp else 1.dp,
-                                    color = if (isActive) NeonBlue.copy(alpha = 0.50f) else FrostedGlassBorder.copy(alpha = 0.15f),
-                                    shape = RoundedCornerShape(32.dp)
-                                )
-                                .clickable {
-                                    viewModel.setActiveSemester(semester.id)
-                                    showSemesterSelectDialog = false
-                                }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Left side: Semester info
-                            Column(
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                        )
+                    } else {
+                        semesters.forEachIndexed { index, semester ->
+                            if (index > 0) {
+                                LiquidFormDivider()
+                            }
+                            val isActive = semester.id == activeSemester?.id || semester.isActive
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 8.dp)
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedSemesterToEdit = semester
+                                        showEditSemesterDialog = true
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.setActiveSemester(semester.id)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isActive) {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = "Active Semester",
+                                            tint = WaterBlue,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(20.dp)
+                                                .border(
+                                                    width = 1.6.dp,
+                                                    color = TextSecondary.copy(alpha = 0.55f),
+                                                    shape = CircleShape
+                                                )
+                                        )
+                                    }
+                                }
+
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 12.dp)
                                 ) {
                                     Text(
                                         text = semester.name,
                                         color = TextPrimary,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = InterFontFamily,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
-                                    if (isActive) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(NeonGreen.copy(alpha = 0.15f))
-                                                .border(0.8.dp, NeonGreen.copy(alpha = 0.40f), CircleShape)
-                                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(5.dp)
-                                                        .clip(CircleShape)
-                                                        .background(NeonGreen)
-                                                )
-                                                Text(
-                                                    text = "Active",
-                                                    color = NeonGreen,
-                                                    fontSize = 10.5.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-                                    }
+                                    val dateInfo = if (semester.startDate.isNotEmpty() && semester.endDate.isNotEmpty()) {
+                                        "${semester.startDate} – ${semester.endDate}"
+                                    } else "No date range"
+                                    Text(
+                                        text = dateInfo,
+                                        color = TextSecondary,
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
                                 }
 
-                                val dateInfo = if (semester.startDate.isNotEmpty() && semester.endDate.isNotEmpty()) {
-                                    "${semester.startDate} to ${semester.endDate}"
-                                } else "No date range"
-                                Text(
-                                    text = dateInfo,
-                                    color = TextSecondary,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.padding(top = 2.dp)
-                                )
-                            }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                selectedSemesterToEdit = semester
+                                                showEditSemesterDialog = true
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Edit,
+                                            contentDescription = "Edit Semester",
+                                            tint = WaterBlue.copy(alpha = 0.90f),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
 
-                            // Right side action buttons with authentic liquid glass
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                LiquidIconButton(
-                                    onClick = {
-                                        selectedSemesterToEdit = semester
-                                        editSemesterName = semester.name
-                                        editSemesterStartDate = semester.startDate
-                                        editSemesterEndDate = semester.endDate
-                                        showEditSemesterDialog = true
-                                        showSemesterSelectDialog = false
-                                    },
-                                    icon = Icons.Default.Edit,
-                                    size = 32.dp,
-                                    iconSize = 15.dp,
-                                    tint = NeonPurple,
-                                    accentColor = NeonPurple,
-                                    contentDescription = "Edit Semester"
-                                )
-
-                                LiquidIconButton(
-                                    onClick = {
-                                        selectedSemesterToDelete = semester
-                                        showDeleteSemesterWarning = true
-                                        showSemesterSelectDialog = false
-                                    },
-                                    icon = Icons.Default.Delete,
-                                    size = 32.dp,
-                                    iconSize = 15.dp,
-                                    tint = WarnSalmon,
-                                    accentColor = WarnSalmon,
-                                    contentDescription = "Delete Semester"
-                                )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                selectedSemesterToDelete = semester
+                                                showDeleteSemesterWarning = true
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Delete,
+                                            contentDescription = "Delete Semester",
+                                            tint = NeonRed.copy(alpha = 0.80f),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
                             }
+                        }
                     }
                 }
+
+                Spacer(
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .height(24.dp)
+                )
             }
+        }
+    }
+
+    // Add Semester Dialog (placed after Manage Semesters so "+" stacks cleanly above it)
+    AddSemesterLiquidDialog(
+        visible = showAddDialog,
+        onDismissRequest = { showAddDialog = false },
+        onCreateSemester = { name, startDate, endDate ->
+            viewModel.addSemester(name, startDate, endDate)
+        },
+        onSaveSemester = { name, startDate, endDate, isActive ->
+            viewModel.addSemester(name, startDate, endDate, isActive)
+        }
+    )
+
+    // Edit Semester Dialog (1:1 iOS AddSemesterDialog(editingSemester:) modal form sheet)
+    AddSemesterLiquidDialog(
+        visible = showEditSemesterDialog && selectedSemesterToEdit != null,
+        onDismissRequest = {
+            showEditSemesterDialog = false
+            selectedSemesterToEdit = null
+        },
+        onCreateSemester = { _, _, _ -> },
+        editingSemester = selectedSemesterToEdit,
+        onSaveSemester = { name, startDate, endDate, isActive ->
+            selectedSemesterToEdit?.let { targetSemester ->
+                viewModel.updateSemester(
+                    targetSemester.copy(
+                        name = name,
+                        startDate = startDate,
+                        endDate = endDate,
+                        isActive = isActive
+                    )
+                )
+            }
+            showEditSemesterDialog = false
+            selectedSemesterToEdit = null
+        }
+    )
+
+    // Delete Semester Confirmation Alert
+    if (showDeleteSemesterWarning) {
+        selectedSemesterToDelete?.let { sem ->
+            LiquidDeleteConfirmationDialog(
+                title = "Delete Semester?",
+                message = "Are you sure you want to delete \"${sem.name}\"? This will permanently remove all courses, schedule slots, exams, and attendance records associated with this semester.",
+                confirmLabel = "Delete",
+                onConfirm = {
+                    viewModel.deleteSemester(sem)
+                    selectedSemesterToDelete = null
+                    showDeleteSemesterWarning = false
+                },
+                onDismiss = {
+                    selectedSemesterToDelete = null
+                    showDeleteSemesterWarning = false
+                }
+            )
         }
     }
 
@@ -2381,11 +2323,11 @@ fun SettingsScreen(
                     }
                 }
 
-                // Import JSON File Capsule Button
+                // Import Backup File Capsule Button
                 LiquidButton(
                     onClick = {
                         showImportDialog = false
-                        jsonFilePickerLauncher.launch("application/json")
+                        jsonFilePickerLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
                     },
                     modifier = Modifier.fillMaxWidth(),
                     accentColor = NeonGreen,
@@ -2397,7 +2339,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Default.FolderOpen, null, tint = btnTextColor)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Select JSON Backup File", color = btnTextColor, fontWeight = FontWeight.Bold)
+                        Text("Select Backup (.json / .cf1)", color = btnTextColor, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -2433,11 +2375,13 @@ fun SettingsScreen(
                         .padding(8.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Image(
-                        bitmap = qrBitmap!!.asImageBitmap(),
-                        contentDescription = "QR Code",
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    qrBitmap?.let { bitmap ->
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = "QR Code",
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
 
                 Box(
@@ -2508,62 +2452,139 @@ fun SettingsScreen(
             }
         }
     }
-    val classPillText = when(classReminderBuffer) {
-        60 -> "1h"
-        else -> "${classReminderBuffer}m"
-    }
-    val taskPillText = when(taskReminderBuffer) {
-        60 -> "1h"
-        120 -> "2h"
-        240 -> "4h"
-        else -> "${taskReminderBuffer}m"
-    }
 
-    LiquidContextMenu(
-        visible = showClassPickerSheet,
-        onDismissRequest = { showClassPickerSheet = false },
-        onDismissFinished = { isClassPickerActive = false },
-        originLabel = classPillText,
-        accentColor = NeonBlue,
-        width = 180.dp,
-        items = listOf(
-            5 to "5 minutes before",
-            10 to "10 minutes before",
-            15 to "15 minutes before",
-            30 to "30 minutes before",
-            60 to "1 hour before"
-        ),
-        selectedItem = classReminderBuffer,
-        anchorBounds = classPillBounds,
-        backdrop = combinedSettingsBackdrop,
-        onItemSelected = {
-            viewModel.setClassReminderBuffer(it)
-            showClassPickerSheet = false
+    // Combined Auto-Backup (.cf1) Mirror Folder & Snapshot Alert (1:1 iOS .alert)
+    if (showAutoBackupDialog) {
+        val lastBackupLabel = if (lastAutoBackupAt > 0L) {
+            java.time.Instant.ofEpochMilli(lastAutoBackupAt)
+                .atZone(java.time.ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm"))
+        } else {
+            "Not backed up yet"
         }
-    )
+        val stateLabel = if (autoBackupEnabled) "Auto-backup is On" else "Auto-backup is Off"
+        val folderLabel = if (autoBackupFolderUri != null) "Mirror folder linked" else "No mirror folder"
+        LiquidAlertDialog(
+            title = "Auto-Backup (.cf1)",
+            message = "$stateLabel • $folderLabel\nLast snapshot: $lastBackupLabel",
+            actions = listOf(
+                LiquidAlertAction(
+                    label = if (autoBackupFolderUri != null) "Change Mirror Folder" else "Choose Mirror Folder",
+                    role = LiquidAlertActionRole.Default,
+                    dismissOnClick = false,
+                    onClick = { backupFolderPickerLauncher.launch(null) }
+                ),
+                LiquidAlertAction(
+                    label = "Back Up Snapshot Now",
+                    role = LiquidAlertActionRole.Primary,
+                    accentColor = IosBlue,
+                    dismissOnClick = false,
+                    onClick = {
+                        viewModel.runAutoBackupNow { ok ->
+                            Toast.makeText(
+                                context,
+                                if (ok) "Saved .cf1 backup snapshot" else "Auto-backup failed",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            if (ok) showAutoBackupDialog = false
+                        }
+                    }
+                ),
+                LiquidAlertAction(
+                    label = "Cancel",
+                    role = LiquidAlertActionRole.Cancel,
+                    onClick = {}
+                )
+            ),
+            onDismiss = { showAutoBackupDialog = false }
+        )
+    }
+    }
+}
 
-    LiquidContextMenu(
-        visible = showTaskPickerSheet,
-        onDismissRequest = { showTaskPickerSheet = false },
-        onDismissFinished = { isTaskPickerActive = false },
-        originLabel = taskPillText,
-        accentColor = NeonGreen,
-        width = 180.dp,
-        items = listOf(
-            10 to "10 minutes before",
-            30 to "30 minutes before",
-            60 to "1 hour before",
-            120 to "2 hours before",
-            240 to "4 hours before"
-        ),
-        selectedItem = taskReminderBuffer,
-        anchorBounds = taskPillBounds,
-        backdrop = combinedSettingsBackdrop,
-        onItemSelected = {
-            viewModel.setTaskReminderBuffer(it)
-            showTaskPickerSheet = false
+/**
+ * Shared notification buffer/lead-time row with an iOS pill trigger that morphs directly
+ * into a Liquid Glass time selection menu.
+ */
+@Composable
+private fun NotificationTimePickerRow(
+    icon: ImageVector,
+    iconBgColor: Color,
+    title: String,
+    currentValue: Int,
+    currentLabel: String,
+    options: List<Pair<Int, String>>,
+    accentColor: Color,
+    pillTint: Color,
+    expanded: Boolean,
+    originHidden: Boolean,
+    anchorBounds: Rect?,
+    backdrop: Backdrop,
+    onExpandedChange: (Boolean) -> Unit,
+    onOriginHiddenChange: (Boolean) -> Unit,
+    onAnchorBounds: (Rect) -> Unit,
+    onSelect: (Int) -> Unit,
+) {
+    val menuItemStyle = remember { TextStyle(fontSize = 15.5.sp, fontFamily = InterFontFamily) }
+    Box {
+        SettingItem(
+            icon = icon,
+            iconBgColor = iconBgColor,
+            title = title,
+            showChevron = false,
+            onClick = { onExpandedChange(true) },
+            trailingContent = {
+                SettingsMenuPillButton(
+                    text = currentLabel,
+                    tint = pillTint,
+                    originHidden = originHidden,
+                    onAnchorBounds = onAnchorBounds,
+                    onClick = { onExpandedChange(true) }
+                )
+            }
+        )
+        anchorBounds?.let { anchor ->
+            LiquidGlassMenu(
+                expanded = expanded,
+                onDismissRequest = { onExpandedChange(false) },
+                anchorBounds = anchor,
+                backdrop = backdrop.toLiquidGlassBackdrop(),
+                width = 236.dp,
+                cornerRadius = 32.dp,
+                anchorSurfaceColor = pillTint.copy(alpha = 0.14f),
+                anchorBorderColor = pillTint.copy(alpha = 0.26f),
+                anchorContent = {
+                    SettingsMenuPillContent(
+                        text = currentLabel,
+                        tint = pillTint
+                    )
+                },
+                onOriginVisibilityChanged = onOriginHiddenChange,
+                onCollapseFinished = { onOriginHiddenChange(false) }
+            ) {
+                options.forEachIndexed { idx, (minutes, label) ->
+                    LiquidGlassMenuItem(
+                        text = label,
+                        selected = (minutes == currentValue),
+                        textStyle = menuItemStyle,
+                        selectedColor = accentColor,
+                        modifier = Modifier.liquidMenuItemReveal(idx),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            onSelect(minutes)
+                            onExpandedChange(false)
+                        }
+                    )
+                }
+            }
         }
-    )
     }
 }
 
@@ -2907,11 +2928,12 @@ fun IosSubPageHeader(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    scrollEdgeProgress: Float = 0f,
     backdrop: Backdrop = LocalBackdrop.current
 ) {
     CupertinoTopAppBar(
         title = title,
-        scrollEdgeProgress = 0.72f,
+        scrollEdgeProgress = scrollEdgeProgress,
         onBack = onBack,
         backdrop = backdrop,
         modifier = modifier
@@ -3362,222 +3384,342 @@ fun GeminiSettingsDialog(
     onDismiss: () -> Unit,
     onTestConnection: (suspend (apiKey: String, model: String) -> Result<String>)? = null
 ) {
+    val normalizeGeminiModel: (String) -> String = { raw ->
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || trimmed.contains("1.5") || trimmed.contains("2.0")) {
+            "gemini-2.5-flash"
+        } else {
+            trimmed
+        }
+    }
+
     var apiKeyText by remember(visible, currentKey) { mutableStateOf(currentKey ?: "") }
-    var selectedModel by remember(visible, currentModel) { mutableStateOf(currentModel) }
+    var selectedModel by remember(visible, currentModel) { mutableStateOf(normalizeGeminiModel(currentModel)) }
+    var showApiKey by remember(visible) { mutableStateOf(false) }
+    var showModelMenu by remember { mutableStateOf(false) }
+    var modelPickerAnchor by remember { mutableStateOf<Rect?>(null) }
+    var isModelAnchorHidden by remember { mutableStateOf(false) }
     var showConfirmRemoveKey by remember { mutableStateOf(false) }
     var isTestingConnection by remember { mutableStateOf(false) }
     var connectionFeedback by remember(visible) { mutableStateOf<Pair<Boolean, String>?>(null) }
     val testScope = rememberCoroutineScope()
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val isDark = ThemeState.isDark
+
+    val modelOptions = remember {
+        listOf(
+            Triple("gemini-2.5-flash", "2.5 Flash", "Gemini 2.5 Flash (Fast & Smart)"),
+            Triple("gemini-2.5-pro", "2.5 Pro", "Gemini 2.5 Pro (Deep Reasoning)"),
+            Triple("gemini-2.5-flash-lite", "2.5 Flash-Lite", "Gemini 2.5 Flash-Lite (Ultra Fast)")
+        )
+    }
+    val selectedModelShortLabel = modelOptions.firstOrNull { it.first == selectedModel }?.second ?: "2.5 Flash"
 
     LiquidDialog(
         visible = visible,
         onDismissRequest = onDismiss,
-        title = "Flow AI & Gemini"
+        title = null,
+        dialogHeight = 9999.dp,
+        topGap = 10.dp,
+        cornerRadius = 32.dp,
+        avoidNavBar = true,
+        showDragHandle = true,
+        containerColor = liquidIosSheetBackground(),
+        solidContainer = true
     ) {
+        val dismissSheet = LocalLiquidDialogDismiss.current
+        val groupedCardColor = liquidIosGroupedCardColor()
+        val sheetGlassBackdrop = LocalLiquidGlassBackdrop.current ?: LocalBackdrop.current.toLiquidGlassBackdrop()
+        val trimmedKey = apiKeyText.trim()
+        val hasSavedKey = !currentKey.isNullOrBlank()
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 6.dp, bottom = 12.dp, start = 16.dp, end = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .navigationBarsPadding()
         ) {
-            Text(
-                "Enter your Google Gemini API key to enable advanced natural reasoning and multi-step actions. If offline or no key is set, Flow AI uses 100% offline semantic intelligence.",
-                color = TextSecondary,
-                fontSize = 12.sp,
-                lineHeight = 17.sp
+            LiquidSheetTopBar(
+                title = "Gemini API Setup",
+                onCancel = dismissSheet,
+                onConfirm = {
+                    onSave(trimmedKey.ifEmpty { null }, selectedModel)
+                    dismissSheet()
+                },
+                canConfirm = true,
+                confirmText = "Save"
             )
 
-            // API Key text input
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("API Key", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                BasicTextField(
-                    value = apiKeyText,
-                    onValueChange = { apiKeyText = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .border(0.5.dp, FrostedGlassBorder.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    textStyle = TextStyle(color = TextPrimary, fontSize = 13.sp),
-                    cursorBrush = SolidColor(Color(0xFF8B5CF6)),
-                    decorationBox = { innerTextField ->
-                        if (apiKeyText.isEmpty()) {
-                            Text("Paste Google AI Studio key (AIza...)", color = TextSecondary.copy(alpha = 0.5f), fontSize = 13.sp)
-                        }
-                        innerTextField()
-                    }
-                )
-            }
-
-            // Get Key Link
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable {
-                        uriHandler.openUri("https://aistudio.google.com/app/apikey")
-                    },
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                    contentDescription = null,
-                    tint = Color(0xFF6C63FF),
-                    modifier = Modifier.size(14.dp)
-                )
-                Text(
-                    "Get a free API key at Google AI Studio ↗",
-                    color = Color(0xFF6C63FF),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            // Model Selector (Gemini 2.5 Flash / Pro / Flash-Lite matching iOS FlowAiView.swift)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Model", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                // Section 1: Gemini Configuration (matching iOS FlowAiView.swift)
+                LiquidFormSection(
+                    header = "GEMINI CONFIGURATION",
+                    uppercase = true,
+                    containerColor = groupedCardColor
                 ) {
-                    val models = listOf(
-                        "gemini-2.5-flash" to "2.5 Flash",
-                        "gemini-2.5-pro" to "2.5 Pro",
-                        "gemini-2.5-flash-lite" to "2.5 Flash-Lite"
-                    )
-                    models.forEach { (id, label) ->
-                        val isSelected = selectedModel == id
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (isSelected) Color(0xFF8B5CF6).copy(alpha = 0.22f)
-                                    else Color.White.copy(alpha = 0.04f)
+                    // API Key Row (masked by default with show/hide & clear controls)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 16.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (apiKeyText.isEmpty()) {
+                                Text(
+                                    text = "Paste Gemini API Key",
+                                    color = TextMuted.copy(alpha = 0.72f),
+                                    fontSize = 15.5.sp,
+                                    fontFamily = InterFontFamily
                                 )
-                                .border(
-                                    width = if (isSelected) 1.dp else 0.5.dp,
-                                    color = if (isSelected) Color(0xFF8B5CF6) else FrostedGlassBorder.copy(alpha = 0.2f),
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                .clickable {
-                                    selectedModel = id
+                            }
+                            BasicTextField(
+                                value = apiKeyText,
+                                onValueChange = {
+                                    apiKeyText = it
                                     connectionFeedback = null
+                                },
+                                singleLine = true,
+                                visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                                textStyle = TextStyle(
+                                    color = TextPrimary,
+                                    fontSize = 15.5.sp,
+                                    fontFamily = InterFontFamily
+                                ),
+                                cursorBrush = SolidColor(WaterBlue),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        if (apiKeyText.isNotEmpty()) {
+                            Icon(
+                                imageVector = if (showApiKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (showApiKey) "Hide API Key" else "Show API Key",
+                                tint = TextSecondary,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clickable { showApiKey = !showApiKey }
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.12f))
+                                    .clickable {
+                                        apiKeyText = ""
+                                        connectionFeedback = null
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear Key",
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    LiquidFormDivider()
+
+                    // Model Selector Row (morphing LiquidGlassMenu picker)
+                    LiquidFormPickerRow(
+                        title = "Model",
+                        valueText = selectedModelShortLabel,
+                        accentColor = WaterBlue,
+                        pickerHidden = isModelAnchorHidden,
+                        onPickerBoundsChanged = { bounds ->
+                            if (bounds != Rect.Zero) modelPickerAnchor = bounds
+                        },
+                        onClick = { showModelMenu = true }
+                    )
+
+                    if (onTestConnection != null) {
+                        LiquidFormDivider()
+
+                        val canTest = !isTestingConnection && trimmedKey.isNotEmpty()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable(enabled = canTest) {
+                                    isTestingConnection = true
+                                    connectionFeedback = null
+                                    testScope.launch {
+                                        val res = onTestConnection(trimmedKey, selectedModel)
+                                        isTestingConnection = false
+                                        connectionFeedback = res.fold(
+                                            onSuccess = { true to it },
+                                            onFailure = { false to (it.message ?: "Connection failed") }
+                                        )
+                                    }
                                 }
-                                .padding(vertical = 8.dp, horizontal = 4.dp),
-                            contentAlignment = Alignment.Center
+                                .padding(horizontal = 16.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (isTestingConnection) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = WaterBlue
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = if (canTest) WaterBlue else TextMuted.copy(alpha = 0.45f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Text(
+                                text = if (isTestingConnection) "Testing Gemini Key..." else "Test API Connection",
+                                color = if (canTest) WaterBlue else TextMuted.copy(alpha = 0.50f),
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Normal,
+                                fontFamily = InterFontFamily
+                            )
+                        }
+                    }
+
+                    connectionFeedback?.let { (isOk, feedbackMsg) ->
+                        LiquidFormDivider()
+                        val bannerColor = if (isOk) NeonGreen else NeonRed
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isOk) Icons.Default.CheckCircle else Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = bannerColor,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Text(
+                                text = feedbackMsg,
+                                color = bannerColor,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = InterFontFamily,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
+                // Section 2: Google AI Studio Quick Link & Keychain Footnote
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LiquidFormSection(containerColor = groupedCardColor) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 46.dp)
+                                .clickable { uriHandler.openUri("https://aistudio.google.com/app/apikey") }
+                                .padding(horizontal = 16.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = label,
-                                color = if (isSelected) Color(0xFFC084FC) else TextSecondary,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 1
+                                text = "Get a free key at Google AI Studio",
+                                color = WaterBlue,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Normal,
+                                fontFamily = InterFontFamily
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = null,
+                                tint = WaterBlue,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Your Gemini API key is stored locally on this device and never included in backups or exports. Without a key, Flow AI runs with offline timetable tools.",
+                        color = TextSecondary.copy(alpha = 0.82f),
+                        fontSize = 12.sp,
+                        lineHeight = 16.5.sp,
+                        fontFamily = InterFontFamily,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+
+                // Section 3: Destructive Key Removal (when configured)
+                if (hasSavedKey) {
+                    LiquidFormSection(containerColor = groupedCardColor) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable { showConfirmRemoveKey = true }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Text(
+                                text = "Remove Stored API Key",
+                                color = NeonRed,
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = InterFontFamily
                             )
                         }
                     }
                 }
             }
+        }
 
-            if (onTestConnection != null && apiKeyText.isNotBlank()) {
-                LiquidDialogButton(
-                    onClick = {
-                        if (!isTestingConnection) {
-                            isTestingConnection = true
-                            connectionFeedback = null
-                            testScope.launch {
-                                val res = onTestConnection(apiKeyText, selectedModel)
-                                isTestingConnection = false
-                                connectionFeedback = res.fold(
-                                    onSuccess = { true to it },
-                                    onFailure = { false to (it.message ?: "Connection failed") }
-                                )
-                            }
-                        }
-                    },
-                    accentColor = Color(0xFF007AFF),
-                    modifier = Modifier.fillMaxWidth().height(38.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (isTestingConnection) {
-                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color(0xFF007AFF))
-                        } else {
-                            Icon(Icons.Default.Wifi, null, tint = Color(0xFF007AFF), modifier = Modifier.size(16.dp))
-                        }
-                        Text(
-                            text = if (isTestingConnection) "Testing Connection..." else "Test API Connection",
-                            color = Color(0xFF007AFF),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-
-            connectionFeedback?.let { (isOk, feedbackMsg) ->
-                val bannerColor = if (isOk) Color(0xFF34C759) else Color(0xFFFF453A)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(bannerColor.copy(alpha = 0.14f))
-                        .border(0.75.dp, bannerColor.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isOk) Icons.Default.CheckCircle else Icons.Default.Error,
-                        contentDescription = null,
-                        tint = bannerColor,
-                        modifier = Modifier.size(15.dp)
+        // Morphing Model Picker LiquidGlassMenu
+        modelPickerAnchor?.let { anchor ->
+            val menuAccent = WaterBlue
+            val itemTextStyle = TextStyle(fontSize = 15.5.sp, fontFamily = InterFontFamily)
+            val anchorSurface = liquidFormPickerSurfaceColor(menuAccent)
+            val anchorBorder = liquidFormPickerBorderColor(menuAccent)
+            LiquidGlassMenu(
+                expanded = showModelMenu,
+                onDismissRequest = { showModelMenu = false },
+                anchorBounds = anchor,
+                backdrop = sheetGlassBackdrop,
+                width = 278.dp,
+                cornerRadius = 28.dp,
+                anchorSurfaceColor = anchorSurface,
+                anchorBorderColor = anchorBorder,
+                anchorContent = {
+                    LiquidFormPickerPillContent(
+                        valueText = selectedModelShortLabel,
+                        accentColor = menuAccent
                     )
-                    Text(
-                        text = feedbackMsg,
-                        color = bannerColor,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-            HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(38.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                },
+                onOriginVisibilityChanged = { hidden -> isModelAnchorHidden = hidden },
+                onCollapseFinished = { isModelAnchorHidden = false }
             ) {
-                if (apiKeyText.isNotBlank()) {
-                    LiquidDialogButton(
-                        text = "Clear Key",
-                        onClick = { showConfirmRemoveKey = true },
-                        modifier = Modifier.weight(1f).fillMaxHeight()
-                    )
-                } else {
-                    LiquidDialogButton(
-                        text = "Cancel",
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f).fillMaxHeight()
+                modelOptions.forEachIndexed { idx, (id, _, fullLabel) ->
+                    val isSelected = selectedModel == id
+                    LiquidGlassMenuItem(
+                        text = fullLabel,
+                        selected = isSelected,
+                        textStyle = itemTextStyle,
+                        selectedColor = menuAccent,
+                        modifier = Modifier.liquidMenuItemReveal(idx),
+                        onClick = {
+                            selectedModel = id
+                            connectionFeedback = null
+                            showModelMenu = false
+                        }
                     )
                 }
-                LiquidDialogButton(
-                    text = "Save",
-                    onClick = {
-                        onSave(apiKeyText.ifBlank { null }, selectedModel)
-                        onDismiss()
-                    },
-                    isPrimary = true,
-                    accentColor = Color(0xFF8B5CF6),
-                    modifier = Modifier.weight(1f).fillMaxHeight()
-                )
             }
         }
     }
@@ -3585,11 +3727,12 @@ fun GeminiSettingsDialog(
     if (showConfirmRemoveKey) {
         LiquidDeleteConfirmationDialog(
             title = "Remove Stored API Key?",
-            message = "Flow AI will revert to offline mode unless a Google Gemini API key is configured.",
-            confirmLabel = "Remove Key",
+            message = "This removes your saved Gemini API key from this device. You can paste a new key anytime.",
+            confirmLabel = "Remove",
             onConfirm = {
                 apiKeyText = ""
                 onSave(null, selectedModel)
+                showConfirmRemoveKey = false
                 onDismiss()
             },
             onDismiss = { showConfirmRemoveKey = false }
@@ -3601,35 +3744,63 @@ fun GeminiSettingsDialog(
 private fun SettingsMenuPillButton(
     text: String,
     tint: Color,
+    originHidden: Boolean = false,
     onAnchorBounds: (Rect) -> Unit,
     onClick: () -> Unit
 ) {
+    val pillMotion = rememberLiquidGlassButtonMotion(
+        pressLift = 3.dp,
+        maxTravel = 9.dp,
+        dragResponse = 0.24f,
+        stretchAmount = 0.065f,
+        glowIntensity = 0.18f,
+    )
     Box(
         modifier = Modifier
             .liquidMenuAnchor(onAnchorBounds)
+            .graphicsLayer {
+                with(pillMotion) { applyTransform() }
+                alpha = if (originHidden) 0f else 1f
+            }
             .clip(CircleShape)
             .background(tint.copy(alpha = 0.14f))
-            .clickable(onClick = onClick)
+            .border(0.75.dp, tint.copy(alpha = 0.26f), CircleShape)
+            .then(pillMotion.highlightModifier { CircleShape })
+            .liquidGlassButtonInput(
+                motion = pillMotion,
+                enabled = !originHidden,
+                consumesDrag = false,
+                contentDescription = text,
+                onClick = onClick
+            )
             .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = text,
-                color = tint,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1
-            )
-            Icon(
-                imageVector = Icons.Default.UnfoldMore,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(14.dp)
-            )
-        }
+        SettingsMenuPillContent(text = text, tint = tint)
+    }
+}
+
+@Composable
+private fun SettingsMenuPillContent(
+    text: String,
+    tint: Color
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = text,
+            color = tint,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+        Icon(
+            imageVector = Icons.Default.UnfoldMore,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(14.dp)
+        )
     }
 }
 

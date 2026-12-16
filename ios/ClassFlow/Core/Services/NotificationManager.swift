@@ -46,11 +46,37 @@ public struct ScheduledNotificationItem: Equatable, Sendable {
     public let fireDate: Date
     public let deepLinkURL: String
     public let categoryIdentifier: String
+    public let userInfo: [String: String]
+
+    public init(
+        identifier: String,
+        title: String,
+        subtitle: String?,
+        body: String,
+        fireDate: Date,
+        deepLinkURL: String,
+        categoryIdentifier: String,
+        userInfo: [String: String] = [:]
+    ) {
+        self.identifier = identifier
+        self.title = title
+        self.subtitle = subtitle
+        self.body = body
+        self.fireDate = fireDate
+        self.deepLinkURL = deepLinkURL
+        self.categoryIdentifier = categoryIdentifier
+        self.userInfo = userInfo
+    }
 }
 
 @MainActor
 public final class NotificationManager: NSObject, ObservableObject {
     public static let shared = NotificationManager()
+
+    public static let classReminderCategoryId = "CLASS_REMINDER"
+    public static let markPresentActionId = "MARK_PRESENT"
+    public static let markAbsentActionId = "MARK_ABSENT"
+    public static let markCancelledActionId = "MARK_CANCELLED"
 
     public static let managedPrefixes = [
         "cf_class_",
@@ -73,9 +99,37 @@ public final class NotificationManager: NSObject, ObservableObject {
     public func configureDelegate() {
         #if canImport(UserNotifications) && !os(macOS)
         UNUserNotificationCenter.current().delegate = self
+        registerNotificationCategories()
         Task {
             await refreshAuthorizationStatus()
         }
+        #endif
+    }
+
+    private func registerNotificationCategories() {
+        #if canImport(UserNotifications) && !os(macOS)
+        let present = UNNotificationAction(
+            identifier: Self.markPresentActionId,
+            title: "Present",
+            options: []
+        )
+        let absent = UNNotificationAction(
+            identifier: Self.markAbsentActionId,
+            title: "Absent",
+            options: [.destructive]
+        )
+        let cancelled = UNNotificationAction(
+            identifier: Self.markCancelledActionId,
+            title: "Cancelled",
+            options: []
+        )
+        let classCategory = UNNotificationCategory(
+            identifier: Self.classReminderCategoryId,
+            actions: [present, absent, cancelled],
+            intentIdentifiers: [],
+            options: []
+        )
+        UNUserNotificationCenter.current().setNotificationCategories([classCategory])
         #endif
     }
 
@@ -188,7 +242,12 @@ public final class NotificationManager: NSObject, ObservableObject {
                             body: body,
                             fireDate: fireDate,
                             deepLinkURL: "classflow://tab/0",
-                            categoryIdentifier: "CLASS_REMINDER"
+                            categoryIdentifier: Self.classReminderCategoryId,
+                            userInfo: [
+                                "classId": session.id,
+                                "courseId": session.courseId,
+                                "date": dateStr
+                            ]
                         )
                     )
                 }
@@ -381,7 +440,11 @@ public final class NotificationManager: NSObject, ObservableObject {
             content.body = item.body
             content.sound = .default
             content.categoryIdentifier = item.categoryIdentifier
-            content.userInfo = ["url": item.deepLinkURL]
+            var info: [String: Any] = ["url": item.deepLinkURL]
+            for (k, v) in item.userInfo {
+                info[k] = v
+            }
+            content.userInfo = info
 
             let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: item.fireDate)
             let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
@@ -472,7 +535,31 @@ extension NotificationManager: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        let rawUrl = response.notification.request.content.userInfo["url"] as? String
+        let userInfo = response.notification.request.content.userInfo
+        let actionStatus: AttendanceStatus? = switch response.actionIdentifier {
+        case Self.markPresentActionId: .present
+        case Self.markAbsentActionId: .absent
+        case Self.markCancelledActionId: .cancelled
+        default: nil
+        }
+
+        if let actionStatus,
+           let classId = userInfo["classId"] as? String,
+           let courseId = userInfo["courseId"] as? String {
+            let dateStr = userInfo["date"] as? String
+            await MainActor.run {
+                TimetableStore.shared.markAttendance(
+                    classId: classId,
+                    courseId: courseId,
+                    date: dateStr,
+                    status: actionStatus
+                )
+            }
+            center.removeDeliveredNotifications(withIdentifiers: [response.notification.request.identifier])
+            return
+        }
+
+        let rawUrl = userInfo["url"] as? String
         if let rawUrl, let url = URL(string: rawUrl) {
             await MainActor.run {
                 handleIncomingURL(url)

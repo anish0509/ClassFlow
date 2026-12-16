@@ -6,12 +6,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.WbSunny
@@ -26,6 +30,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anish18.classflow.core.data.model.Attendance
@@ -111,7 +116,10 @@ fun HomeChronologicalTimeline(
     onTaskOptionsClick: (Task, Rect) -> Unit,
     onToggleExam: (Exam) -> Unit,
     onExamOptionsClick: (Exam, Rect) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    topContentPadding: Dp = 0.dp,
+    topSpacerHeight: Dp = 0.dp
 ) {
     val targetDateStr = targetDate.toString()
     val isDark = ThemeState.isDark
@@ -161,10 +169,20 @@ fun HomeChronologicalTimeline(
     }
 
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 130.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(top = topContentPadding, start = 16.dp, end = 16.dp, bottom = 130.dp)
     ) {
+        if (topSpacerHeight > 0.dp) {
+            item(key = "home_header_spacer_$targetDateStr") {
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(topSpacerHeight)
+                )
+            }
+        }
         if (currentHoliday != null) {
             item(key = "holiday_banner_$targetDateStr") {
                 LiquidCard(

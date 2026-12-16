@@ -730,4 +730,153 @@ final class DatabaseTests: XCTestCase {
         XCTAssertTrue(store.importJSON(cf1Payload))
         XCTAssertEqual(store.tasks.count, 600)
     }
+
+    func testNotificationActionMetadataAndLiveClassPayload() throws {
+        let cal = Calendar(identifier: .gregorian)
+        let db = try TimetableDatabase(inMemory: true)
+        let store = TimetableStore(database: db)
+
+        let sem = SemesterItem(id: "sem-live", name: "Autumn", startDate: "2026-08-01", endDate: "2026-12-31", isActive: true)
+        store.addSemester(sem)
+        let c1 = Course(id: "c1", name: "Computational Methods", shortName: "EP-302", professor: "Roy", room: "A17-1C", colorHex: "#E91E63", semesterId: sem.id)
+        let c2 = Course(id: "c2", name: "Design of Algorithms", shortName: "CS-212", professor: "Sood", room: "A13-1A", colorHex: "#00BCD4", semesterId: sem.id)
+        store.addCourse(c1)
+        store.addCourse(c2)
+
+        let s1 = ClassSession(id: "s1", courseId: c1.id, dayOfWeek: "monday", startTime: "08:00", endTime: "08:50", room: "A17-1C", semesterId: sem.id)
+        let s2 = ClassSession(id: "s2", courseId: c2.id, dayOfWeek: "monday", startTime: "09:00", endTime: "09:50", room: "A13-1A", semesterId: sem.id)
+        store.addClassSession(s1)
+        store.addClassSession(s2)
+
+        let morning = cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 7, minute: 0))!
+        let planned = NotificationManager.planNotifications(
+            daysWithSessions: [(cal.startOfDay(for: morning), [s1, s2])],
+            courses: store.courses,
+            tasks: [],
+            exams: [],
+            holidays: [],
+            attendances: [],
+            config: NotificationScheduleConfig(),
+            now: morning,
+            calendar: cal
+        )
+        let firstClassAlert = try XCTUnwrap(planned.first(where: { $0.identifier == "cf_class_s1_2026-12-07" }))
+        XCTAssertEqual(firstClassAlert.categoryIdentifier, NotificationManager.classReminderCategoryId)
+        XCTAssertEqual(firstClassAlert.userInfo["classId"], "s1")
+        XCTAssertEqual(firstClassAlert.userInfo["courseId"], "c1")
+        XCTAssertEqual(firstClassAlert.userInfo["date"], "2026-12-07")
+
+        let midLecture = cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 8, minute: 32))!
+        let payload = LiveClassActivityManager.computeOngoingPayload(
+            now: midLecture,
+            semester: sem,
+            daySessions: [s1, s2],
+            courses: store.courses,
+            attendances: [],
+            holidays: [],
+            calendar: cal
+        )
+        XCTAssertEqual(payload?.classId, "s1")
+        XCTAssertEqual(payload?.courseCode, "EP-302")
+        XCTAssertEqual(payload?.nextCourseCode, "CS-212")
+        XCTAssertEqual(payload?.nextRoom, "A13-1A")
+        XCTAssertEqual(payload?.nextStartTime, "09:00")
+
+        // Cancelled current session hides live payload cleanly
+        store.markAttendance(classId: s1.id, courseId: c1.id, date: "2026-12-07", status: .cancelled)
+        let cancelledPayload = LiveClassActivityManager.computeOngoingPayload(
+            now: midLecture,
+            semester: sem,
+            daySessions: [s1, s2],
+            courses: store.courses,
+            attendances: store.attendances,
+            holidays: [],
+            calendar: cal
+        )
+        XCTAssertNil(cancelledPayload)
+    }
+
+    func testSyllabusTopicsSchemaAndFreeSlotRevisionPlanner() throws {
+        let cal = Calendar(identifier: .gregorian)
+        let db = try TimetableDatabase(inMemory: true)
+        let store = TimetableStore(database: db)
+
+        let sem = SemesterItem(id: "sem-syl", name: "Autumn", startDate: "2026-08-01", endDate: "2026-12-31", isActive: true)
+        store.addSemester(sem)
+        let course = Course(id: "c-syl", name: "Design of Algorithms", shortName: "CS-212", professor: "Sood", room: "A13", colorHex: "#00BCD4", semesterId: sem.id)
+        store.addCourse(course)
+
+        // Monday 08:00-11:00 occupied; Tuesday 2026-12-08 is an academic holiday
+        store.addClassSession(ClassSession(id: "s-m", courseId: course.id, dayOfWeek: "monday", startTime: "08:00", endTime: "11:00", room: "A13", semesterId: sem.id))
+        store.addHoliday(HolidayItem(id: "h-t", date: "2026-12-08", reason: "Campus Break", isAcademic: true))
+
+        let exam = ExamItem(id: "ex-algo", title: "Midterm", examType: "Midterm", courseId: course.id, examDate: "2026-12-10", semesterId: sem.id)
+        store.addExam(exam)
+
+        store.addSyllabusTopic(SyllabusTopic(id: "top-done", courseId: course.id, unitTitle: "Unit 1", topicTitle: "Asymptotics", isCompleted: true, linkedExamId: exam.id, sortOrder: 0))
+        let created = store.saveSyllabusTopics(
+            courseId: course.id,
+            entries: [
+                ("Unit 2", "Dynamic Programming", 45),
+                ("Unit 3", "Shortest Paths", 45)
+            ],
+            linkedExamId: exam.id
+        )
+        XCTAssertEqual(created.count, 2)
+        XCTAssertEqual(store.syllabusCompletion(for: course.id).completed, 1)
+        XCTAssertEqual(store.syllabusCompletion(for: course.id).total, 3)
+
+        let morning = cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 7, minute: 0))!
+        let planned = store.generateRevisionPlan(forCourseId: course.id, targetExamId: exam.id, now: morning)
+        XCTAssertEqual(planned.count, 2)
+        XCTAssertFalse(planned.contains(where: { $0.dueDate == "2026-12-08" }))
+        if let monTask = planned.first(where: { $0.dueDate == "2026-12-07" }) {
+            XCTAssertEqual(monTask.dueTime, "11:00")
+        }
+    }
+
+    func testLanSyncCryptoRoundTripPairingUriAndAutoBackup() throws {
+        let env = LanSyncEnvelope(
+            senderDevice: "Pixel 9",
+            semestersCount: 1,
+            coursesCount: 4,
+            classesCount: 10,
+            tasksCount: 3,
+            examsCount: 2,
+            topicsCount: 8,
+            backupPayload: "CF1:sample"
+        )
+        let encoded = try JSONEncoder().encode(env)
+        let packet = try LanSyncCrypto.encryptPacket(encoded, syncCode: "482915")
+        XCTAssertEqual(String(data: packet.prefix(4), encoding: .utf8), "CFS1")
+
+        let decrypted = try LanSyncCrypto.decryptPacket(packet, syncCode: "482915")
+        let decoded = try JSONDecoder().decode(LanSyncEnvelope.self, from: decrypted)
+        XCTAssertEqual(decoded, env)
+
+        XCTAssertThrowsError(try LanSyncCrypto.decryptPacket(packet, syncCode: "999999"))
+
+        let uri = LanSyncCrypto.buildPairingURI(host: "192.168.1.42", port: 51423, syncCode: "482915")
+        let parsed = LanSyncCrypto.parsePairingURI(uri)
+        XCTAssertEqual(parsed?.host, "192.168.1.42")
+        XCTAssertEqual(parsed?.port, 51423)
+        XCTAssertEqual(parsed?.code, "482915")
+
+        // Verify DatabaseSnapshot syllabusTopics round-trip cleanly
+        let db = try TimetableDatabase(inMemory: true)
+        let store = TimetableStore(database: db)
+        let sem = SemesterItem(id: "s-bak", name: "Fall", startDate: "2026-08-01", endDate: "2026-12-20", isActive: true)
+        let course = Course(id: "c-bak", name: "OS", shortName: "CS-301", professor: "Hopper", room: "L1", colorHex: "#00BCD4", semesterId: sem.id)
+        store.addSemester(sem)
+        store.addCourse(course)
+        _ = store.saveSyllabusTopics(courseId: course.id, entries: [("Unit 1", "Virtual Memory", 45)])
+
+        let json = store.exportJSON()
+        XCTAssertTrue(json.contains("Virtual Memory"))
+        let cf1 = TimetableQR.compressCF1(json)
+        let restoreDB = try TimetableDatabase(inMemory: true)
+        try restoreDB.importJSON(cf1)
+        let restoredTopics = try restoreDB.syllabusTopicDao.getForCourse(course.id)
+        XCTAssertEqual(restoredTopics.map(\.topicTitle), ["Virtual Memory"])
+    }
 }

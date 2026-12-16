@@ -190,6 +190,27 @@ object GeminiTools {
         requiredParameters = listOf("startDate", "endDate")
     )
 
+    val saveSyllabusTopics = defineFunction(
+        name = "saveSyllabusTopics",
+        description = "Save structured syllabus units and topics to a course's Syllabus Checklist after extracting them from an attached syllabus PDF/image or pasted text. topicsJson must be a JSON array string of objects with keys: unitTitle (string), topicTitle (string), estimatedMinutes (integer, optional, default 45).",
+        parameters = listOf(
+            Schema.str("courseName", "Course name or course code e.g. CS 305, Algorithms"),
+            Schema.str("topicsJson", "JSON array of objects [{\"unitTitle\":\"Unit 1\",\"topicTitle\":\"BFS & DFS\",\"estimatedMinutes\":45}]"),
+            Schema.str("examTitle", "Optional upcoming exam title to link topics to")
+        ),
+        requiredParameters = listOf("courseName", "topicsJson")
+    )
+
+    val generateRevisionPlan = defineFunction(
+        name = "generateRevisionPlan",
+        description = "Generate and schedule study/revision blocks for uncompleted syllabus topics into free timetable gaps ahead of upcoming exams.",
+        parameters = listOf(
+            Schema.str("courseName", "Course name or course code"),
+            Schema.str("examTitle", "Optional exam title to prioritize linked topics")
+        ),
+        requiredParameters = listOf("courseName")
+    )
+
     val allTools: Tool = Tool(
         listOf(
             addClass,
@@ -210,7 +231,9 @@ object GeminiTools {
             simulateAttendance,
             reportClassCancelled,
             swapClasses,
-            declareHolidayRange
+            declareHolidayRange,
+            saveSyllabusTopics,
+            generateRevisionPlan
         )
     )
 }

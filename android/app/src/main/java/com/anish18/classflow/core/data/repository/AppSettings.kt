@@ -52,6 +52,16 @@ class AppSettings @Inject constructor(
     private val _examReminderEnabled = MutableStateFlow(prefs.getBoolean("exam_reminder_enabled", true))
     val examReminderEnabled: StateFlow<Boolean> = _examReminderEnabled.asStateFlow()
 
+    private val _liveClassNotificationEnabled = MutableStateFlow(
+        prefs.getBoolean("live_class_notification_enabled", true)
+    )
+    val liveClassNotificationEnabled: StateFlow<Boolean> = _liveClassNotificationEnabled.asStateFlow()
+
+    fun setLiveClassNotificationEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("live_class_notification_enabled", enabled).apply()
+        _liveClassNotificationEnabled.value = enabled
+    }
+
     fun setBackgroundStyle(style: String) {
         prefs.edit().putString("background_style", style).apply()
         _backgroundStyle.value = style
@@ -241,5 +251,35 @@ class AppSettings @Inject constructor(
         val clean = if (model.contains("1.5") || model.contains("2.0")) "gemini-2.5-flash" else model
         prefs.edit().putString("gemini_model", clean).apply()
         _geminiModel.value = clean
+    }
+
+    // ─── Auto-Backup Settings ─────────────────────────────────────────────────────
+    private val _autoBackupEnabled = MutableStateFlow(prefs.getBoolean("auto_backup_enabled", true))
+    val autoBackupEnabled: StateFlow<Boolean> = _autoBackupEnabled.asStateFlow()
+
+    private val _autoBackupFolderUri = MutableStateFlow(prefs.getString("auto_backup_folder_uri", null))
+    val autoBackupFolderUri: StateFlow<String?> = _autoBackupFolderUri.asStateFlow()
+
+    private val _lastAutoBackupAt = MutableStateFlow(prefs.getLong("last_auto_backup_at", 0L))
+    val lastAutoBackupAt: StateFlow<Long> = _lastAutoBackupAt.asStateFlow()
+
+    fun setAutoBackupEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("auto_backup_enabled", enabled).apply()
+        _autoBackupEnabled.value = enabled
+    }
+
+    fun setAutoBackupFolderUri(uri: String?) {
+        if (uri.isNullOrBlank()) {
+            prefs.edit().remove("auto_backup_folder_uri").apply()
+            _autoBackupFolderUri.value = null
+        } else {
+            prefs.edit().putString("auto_backup_folder_uri", uri).apply()
+            _autoBackupFolderUri.value = uri
+        }
+    }
+
+    fun setLastAutoBackupAt(timestampMillis: Long) {
+        prefs.edit().putLong("last_auto_backup_at", timestampMillis).apply()
+        _lastAutoBackupAt.value = timestampMillis
     }
 }

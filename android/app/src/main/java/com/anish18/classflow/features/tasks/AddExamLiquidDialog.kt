@@ -7,16 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -25,14 +19,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anish18.classflow.core.data.model.Course
 import com.anish18.classflow.core.data.model.Exam
+import com.anish18.classflow.core.designsystem.components.IosLiquidDropdownMenu
 import com.anish18.classflow.core.designsystem.components.LiquidDeleteConfirmationDialog
 import com.anish18.classflow.core.designsystem.components.LiquidDialog
 import com.anish18.classflow.core.designsystem.components.LiquidFormDestructiveRow
 import com.anish18.classflow.core.designsystem.components.LiquidFormDivider
+import com.anish18.classflow.core.designsystem.components.LiquidFormPickerPillContent
 import com.anish18.classflow.core.designsystem.components.LiquidFormPickerRow
 import com.anish18.classflow.core.designsystem.components.LiquidFormScheduleValueRow
 import com.anish18.classflow.core.designsystem.components.LiquidFormSection
@@ -40,9 +35,14 @@ import com.anish18.classflow.core.designsystem.components.LiquidFormTextRow
 import com.anish18.classflow.core.designsystem.components.LiquidSheetTopBar
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
 import com.anish18.classflow.core.designsystem.components.LocalLiquidDialogDismiss
+import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.components.WheelDatePickerInline
 import com.anish18.classflow.core.designsystem.components.WheelTimePickerInline
+import com.anish18.classflow.core.designsystem.components.liquidFormPickerBorderColor
+import com.anish18.classflow.core.designsystem.components.liquidFormPickerSurfaceColor
+import com.anish18.classflow.core.designsystem.components.liquidIosSheetBackground
 import com.anish18.classflow.core.designsystem.components.parseCourseColorSafe
+import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
 import com.anish18.classflow.core.designsystem.theme.NeonPink
 import com.anish18.classflow.core.designsystem.theme.TextSecondary
@@ -113,6 +113,12 @@ fun AddExamLiquidDialog(
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var courseAnchorBounds by remember { mutableStateOf<Rect?>(null) }
+    var typeAnchorBounds by remember { mutableStateOf<Rect?>(null) }
+    var reminderAnchorBounds by remember { mutableStateOf<Rect?>(null) }
+    var isCourseOriginHidden by remember { mutableStateOf(false) }
+    var isTypeOriginHidden by remember { mutableStateOf(false) }
+    var isReminderOriginHidden by remember { mutableStateOf(false) }
 
     val examTypes = remember { listOf("Quiz", "Midterm", "Final", "Practical", "Viva") }
     val reminderOptions = remember {
@@ -127,6 +133,14 @@ fun AddExamLiquidDialog(
     val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.US) }
     val selectedCourse = remember(selectedCourseId, courses) { courses.find { it.id == selectedCourseId } }
     val courseLabel = selectedCourse?.let { "${it.shortName}: ${it.name}" } ?: "General / None"
+    val courseAccent = if (selectedCourse != null) WaterBlue else TextSecondary
+    val courseDot = selectedCourse?.let { parseCourseColorSafe(it.color) }
+    val courseMenuItems = remember(courses) {
+        listOf<Pair<String?, String>>(null to "General / None") + courses.map { it.id to "${it.shortName}: ${it.name}" }
+    }
+    val courseDots = remember(courses) {
+        courses.associate { it.id as String? to parseCourseColorSafe(it.color) }
+    }
     val reminderLabel = reminderOptions.find { it.first == reminderMinutesBefore }?.second ?: "1 hour before"
     val canSave = title.trim().isNotEmpty()
 
@@ -135,9 +149,98 @@ fun AddExamLiquidDialog(
         title = null,
         onDismissRequest = onDismissRequest,
         anchorBounds = anchorBounds,
-        dialogHeight = null,
+        dialogHeight = 9999.dp,
+        topGap = 10.dp,
+        cornerRadius = 32.dp,
         avoidNavBar = true,
-        backdrop = backdrop
+        showDragHandle = true,
+        containerColor = liquidIosSheetBackground(),
+        solidContainer = true,
+        backdrop = backdrop,
+        overlay = {
+            val overlayBackdrop = LocalLiquidGlassBackdrop.current ?: backdrop.toLiquidGlassBackdrop()
+            val courseSurface = liquidFormPickerSurfaceColor(courseAccent)
+            val courseBorder = liquidFormPickerBorderColor(courseAccent)
+            val typeSurface = liquidFormPickerSurfaceColor(NeonPink)
+            val typeBorder = liquidFormPickerBorderColor(NeonPink)
+            val reminderSurface = liquidFormPickerSurfaceColor(WaterBlue)
+            val reminderBorder = liquidFormPickerBorderColor(WaterBlue)
+
+            IosLiquidDropdownMenu(
+                visible = showCourseMenu,
+                onDismissRequest = { showCourseMenu = false },
+                items = courseMenuItems,
+                selectedItem = selectedCourseId,
+                onItemSelected = { selectedCourseId = it },
+                anchorBounds = courseAnchorBounds,
+                backdrop = backdrop,
+                liquidBackdrop = overlayBackdrop,
+                accentColor = WaterBlue,
+                width = 248.dp,
+                cornerRadius = 30.dp,
+                leadingDots = courseDots,
+                dividerAfterIndices = if (courses.isNotEmpty()) setOf(0) else emptySet(),
+                anchorSurfaceColor = courseSurface,
+                anchorBorderColor = courseBorder,
+                anchorContent = {
+                    LiquidFormPickerPillContent(
+                        valueText = courseLabel,
+                        accentColor = courseAccent,
+                        leadingDotColor = courseDot
+                    )
+                },
+                onOriginVisibilityChanged = { isCourseOriginHidden = it },
+                onDismissFinished = { isCourseOriginHidden = false }
+            )
+
+            IosLiquidDropdownMenu(
+                visible = showTypeMenu,
+                onDismissRequest = { showTypeMenu = false },
+                items = examTypes.map { it to it },
+                selectedItem = examType,
+                onItemSelected = { examType = it },
+                anchorBounds = typeAnchorBounds,
+                backdrop = backdrop,
+                liquidBackdrop = overlayBackdrop,
+                accentColor = NeonPink,
+                width = 186.dp,
+                cornerRadius = 30.dp,
+                anchorSurfaceColor = typeSurface,
+                anchorBorderColor = typeBorder,
+                anchorContent = {
+                    LiquidFormPickerPillContent(
+                        valueText = examType,
+                        accentColor = NeonPink
+                    )
+                },
+                onOriginVisibilityChanged = { isTypeOriginHidden = it },
+                onDismissFinished = { isTypeOriginHidden = false }
+            )
+
+            IosLiquidDropdownMenu(
+                visible = showReminderMenu,
+                onDismissRequest = { showReminderMenu = false },
+                items = reminderOptions,
+                selectedItem = reminderMinutesBefore,
+                onItemSelected = { reminderMinutesBefore = it },
+                anchorBounds = reminderAnchorBounds,
+                backdrop = backdrop,
+                liquidBackdrop = overlayBackdrop,
+                accentColor = WaterBlue,
+                width = 204.dp,
+                cornerRadius = 30.dp,
+                anchorSurfaceColor = reminderSurface,
+                anchorBorderColor = reminderBorder,
+                anchorContent = {
+                    LiquidFormPickerPillContent(
+                        valueText = reminderLabel,
+                        accentColor = WaterBlue
+                    )
+                },
+                onOriginVisibilityChanged = { isReminderOriginHidden = it },
+                onDismissFinished = { isReminderOriginHidden = false }
+            )
+        }
     ) {
         val dismissDialog = LocalLiquidDialogDismiss.current
 
@@ -178,7 +281,6 @@ fun AddExamLiquidDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .wrapContentHeight()
                 .navigationBarsPadding()
         ) {
             LiquidSheetTopBar(
@@ -191,10 +293,10 @@ fun AddExamLiquidDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .weight(1f)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 LiquidFormSection(header = "Exam Information") {
                     LiquidFormTextRow(
@@ -207,63 +309,22 @@ fun AddExamLiquidDialog(
                     LiquidFormPickerRow(
                         title = "Course",
                         valueText = courseLabel,
-                        leadingDotColor = selectedCourse?.let { parseCourseColorSafe(it.color) },
-                        accentColor = if (selectedCourse != null) WaterBlue else TextSecondary,
-                        dropdownExpanded = showCourseMenu,
-                        onClick = { showCourseMenu = true },
-                        onDismissDropdown = { showCourseMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("General / None") },
-                            trailingIcon = {
-                                if (selectedCourseId == null) Icon(Icons.Default.Check, null, tint = WaterBlue)
-                            },
-                            onClick = {
-                                selectedCourseId = null
-                                showCourseMenu = false
-                            }
-                        )
-                        if (courses.isNotEmpty()) {
-                            HorizontalDivider()
-                        }
-                        courses.forEach { course ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text("${course.shortName}: ${course.name}", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                },
-                                trailingIcon = {
-                                    if (selectedCourseId == course.id) Icon(Icons.Default.Check, null, tint = WaterBlue)
-                                },
-                                onClick = {
-                                    selectedCourseId = course.id
-                                    showCourseMenu = false
-                                }
-                            )
-                        }
-                    }
+                        leadingDotColor = courseDot,
+                        accentColor = courseAccent,
+                        pickerHidden = isCourseOriginHidden,
+                        onPickerBoundsChanged = { courseAnchorBounds = it },
+                        onClick = { showCourseMenu = true }
+                    )
 
                     LiquidFormDivider()
                     LiquidFormPickerRow(
                         title = "Exam Type",
                         valueText = examType,
                         accentColor = NeonPink,
-                        dropdownExpanded = showTypeMenu,
-                        onClick = { showTypeMenu = true },
-                        onDismissDropdown = { showTypeMenu = false }
-                    ) {
-                        examTypes.forEach { type ->
-                            DropdownMenuItem(
-                                text = { Text(type) },
-                                trailingIcon = {
-                                    if (examType == type) Icon(Icons.Default.Check, null, tint = WaterBlue)
-                                },
-                                onClick = {
-                                    examType = type
-                                    showTypeMenu = false
-                                }
-                            )
-                        }
-                    }
+                        pickerHidden = isTypeOriginHidden,
+                        onPickerBoundsChanged = { typeAnchorBounds = it },
+                        onClick = { showTypeMenu = true }
+                    )
                 }
 
                 LiquidFormSection(header = "Schedule & Venue") {
@@ -307,23 +368,10 @@ fun AddExamLiquidDialog(
                         title = "Reminder",
                         valueText = reminderLabel,
                         accentColor = WaterBlue,
-                        dropdownExpanded = showReminderMenu,
-                        onClick = { showReminderMenu = true },
-                        onDismissDropdown = { showReminderMenu = false }
-                    ) {
-                        reminderOptions.forEach { (mins, label) ->
-                            DropdownMenuItem(
-                                text = { Text(label) },
-                                trailingIcon = {
-                                    if (reminderMinutesBefore == mins) Icon(Icons.Default.Check, null, tint = WaterBlue)
-                                },
-                                onClick = {
-                                    reminderMinutesBefore = mins
-                                    showReminderMenu = false
-                                }
-                            )
-                        }
-                    }
+                        pickerHidden = isReminderOriginHidden,
+                        onPickerBoundsChanged = { reminderAnchorBounds = it },
+                        onClick = { showReminderMenu = true }
+                    )
 
                     LiquidFormDivider()
                     LiquidFormTextRow(
@@ -348,7 +396,7 @@ fun AddExamLiquidDialog(
                     LiquidFormSection {
                         LiquidFormDestructiveRow(
                             text = "Delete Exam",
-                            icon = Icons.Default.Delete,
+                            icon = Icons.Outlined.Delete,
                             onClick = { showDeleteConfirm = true }
                         )
                     }

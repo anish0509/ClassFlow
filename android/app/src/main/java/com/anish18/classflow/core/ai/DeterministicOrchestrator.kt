@@ -23,15 +23,18 @@ class DeterministicOrchestrator @Inject constructor(
     override suspend fun process(
         userText: String,
         history: List<ChatMessage>,
-        imageBitmap: android.graphics.Bitmap?
+        imageBitmap: android.graphics.Bitmap?,
+        extraImages: List<android.graphics.Bitmap>,
+        documentName: String?
     ): AssistantResponse {
         // Proactively clean up any accidental duplicate courses
         executor.cleanupDuplicateCourses()
 
-        if (imageBitmap != null) {
+        if (imageBitmap != null || extraImages.isNotEmpty()) {
+            val label = documentName ?: "timetable or syllabus image"
             return AssistantResponse(
-                text = "📷 Received timetable image! To automatically extract and schedule classes using multimodal vision, please connect your Gemini API key in Settings (or top header) to enable live AI photo parsing.",
-                suggestions = listOf("Add class", "Today's schedule", "Show attendance")
+                text = "📄 Received **$label**! To extract syllabus topics or classes automatically with Gemini Vision, connect your Gemini API key in Settings (or top header).",
+                suggestions = listOf("Connect Gemini", "Today's schedule", "Show attendance")
             )
         }
 
@@ -291,29 +294,43 @@ class DeterministicOrchestrator @Inject constructor(
                 }
             } else null
 
-            val freeTime = executor.getFreeTimeToday()
-            val freeSlotsText = if (freeTime.windows.isNotEmpty()) {
-                freeTime.windows.joinToString(", ") { "${it.startTime}–${it.endTime}" }
-            } else "Evening study block after classes"
+            val generatedPlan = if (matchedCourse != null) {
+                executor.generateRevisionPlanIfTopicsExist(matchedCourse)
+            } else {
+                null
+            }
 
-            val courseTitle = if (matchedCourse != null) "for **${matchedCourse.name}** (${matchedCourse.shortName})"
-                else if (!intent.subject.isNullOrBlank()) "for **${intent.subject}**"
-                else "for your coursework"
+            if (generatedPlan != null && matchedCourse != null) {
+                AssistantResponse(
+                    text = "Generated a revision schedule for **${matchedCourse.name}** into your free timetable gaps:",
+                    card = generatedPlan,
+                    suggestions = listOf("Pending tasks", "Today's schedule", "Upcoming exams")
+                )
+            } else {
+                val freeTime = executor.getFreeTimeToday()
+                val freeSlotsText = if (freeTime.windows.isNotEmpty()) {
+                    freeTime.windows.joinToString(", ") { "${it.startTime}–${it.endTime}" }
+                } else "Evening study block after classes"
 
-            val text = """
-                |📚 **Study Plan & Recommended Focus $courseTitle**
-                |
-                |• **Available Free Slots Today**: $freeSlotsText
-                |• **Method**: 50 min Deep Focus + 10 min Active Recall
-                |• **Focus Goals**: Review latest lecture notes, summarize key formulas, and solve practice problems.
-                |
-                |⚡ *Connect Google Gemini in the top header to unlock dynamic AI syllabus generation, multi-week study schedules, and exam preparation.*
-            """.trimMargin()
+                val courseTitle = if (matchedCourse != null) "for **${matchedCourse.name}** (${matchedCourse.shortName})"
+                    else if (!intent.subject.isNullOrBlank()) "for **${intent.subject}**"
+                    else "for your coursework"
 
-            AssistantResponse(
-                text = text,
-                suggestions = listOf("Connect Gemini", "Today's schedule", "Upcoming tasks", "When am I free?")
-            )
+                val text = """
+                    |📚 **Study Plan & Recommended Focus $courseTitle**
+                    |
+                    |• **Available Free Slots Today**: $freeSlotsText
+                    |• **Method**: 50 min Deep Focus + 10 min Active Recall
+                    |• **Focus Goals**: Review latest lecture notes, summarize key formulas, and solve practice problems.
+                    |
+                    |⚡ *Connect Google Gemini in the top header to unlock dynamic AI syllabus generation, multi-week study schedules, and exam preparation.*
+                """.trimMargin()
+
+                AssistantResponse(
+                    text = text,
+                    suggestions = listOf("Connect Gemini", "Today's schedule", "Upcoming tasks", "When am I free?")
+                )
+            }
         }
 
         // ── Query: Upcoming Tasks ─────────────────────────────────────────────

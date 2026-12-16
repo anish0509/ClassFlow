@@ -46,10 +46,15 @@ class MainActivity : ComponentActivity() {
         
         destinationFlow.value = intent?.getStringExtra("destination")
 
-        // Request POST_NOTIFICATIONS permission on Android 13+ (API 33+)
+        // Request POST_NOTIFICATIONS permission once at first start on Android 13+ (API 33+)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             val permission = android.Manifest.permission.POST_NOTIFICATIONS
-            if (androidx.core.content.ContextCompat.checkSelfPermission(this, permission) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            val prefs = getSharedPreferences("classflow_prefs", MODE_PRIVATE)
+            val alreadyPrompted = prefs.getBoolean("notification_permission_prompted", false)
+            if (!alreadyPrompted &&
+                androidx.core.content.ContextCompat.checkSelfPermission(this, permission) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                prefs.edit().putBoolean("notification_permission_prompted", true).apply()
                 androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(permission), 101)
             }
         }

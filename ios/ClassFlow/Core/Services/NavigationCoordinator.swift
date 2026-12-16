@@ -41,6 +41,7 @@ public final class NavigationCoordinator: ObservableObject {
     @Published public var showingActionMenu: Bool = false
     @Published public var isSettingsSearchOpen: Bool = false
     @Published public var settingsSearchQuery: String = ""
+    @Published public var pendingLanSyncEndpoint: LanSyncPairingEndpoint? = nil
     
     public var showingAddClassSheet: Bool {
         get { activeSheet == .addClass }

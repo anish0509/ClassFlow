@@ -78,6 +78,11 @@ public struct SettingsDao: Sendable {
         public static let geminiApiKey = "gemini_api_key"
         public static let geminiModel = "gemini_model"
         public static let recentRooms = "recent_rooms"
+        public static let liveActivityEnabled = "live_activity_enabled"
+        public static let autoBackupEnabled = "auto_backup_enabled"
+        public static let autoBackupFolderBookmark = "auto_backup_folder_bookmark"
+        public static let autoBackupFolderName = "auto_backup_folder_name"
+        public static let lastAutoBackupAt = "last_auto_backup_at"
     }
     
     private let engine: SQLiteEngine

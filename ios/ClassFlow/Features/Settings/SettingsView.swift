@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -15,10 +16,10 @@ public struct SettingsView: View {
     @State private var showingAddSemester = false
     @State private var showingManageSemesters = false
     @State private var showingHolidaysSheet = false
-    @State private var showingResetDemoAlert = false
     @State private var showingClearAlert = false
     @State private var showingImportAlert = false
     @State private var importJsonText = ""
+    @State private var resultAlertTitle = "Import Backup"
     @State private var importAlertMessage = ""
     @State private var showingImportResultAlert = false
     @State private var showingHelpSheet = false
@@ -26,6 +27,9 @@ public struct SettingsView: View {
 
     @State private var showQR = false
     @State private var scanQR = false
+    @State private var showingAutoBackupAlert = false
+    @State private var showingBackupFileImporter = false
+    @State private var showingBackupFolderPicker = false
 
     public init() {}
 
@@ -100,16 +104,41 @@ public struct SettingsView: View {
             }
             .sheet(isPresented: $showQR) { TimetableQRShareView(store: store) }
             .sheet(isPresented: $scanQR) { TimetableQRImportView(store: store) }
+            .fileImporter(
+                isPresented: $showingBackupFileImporter,
+                allowedContentTypes: [.json, .plainText, .data],
+                allowsMultipleSelection: false
+            ) { result in
+                handleImportedBackupFile(result)
+            }
+            .fileImporter(
+                isPresented: $showingBackupFolderPicker,
+                allowedContentTypes: [.folder],
+                allowsMultipleSelection: false
+            ) { result in
+                if case .success(let urls) = result, let folderURL = urls.first {
+                    store.setAutoBackupFolder(url: folderURL)
+                    resultAlertTitle = "Auto-Backup (.cf1)"
+                    importAlertMessage = "Auto-backup folder linked: \(folderURL.lastPathComponent)"
+                    showingImportResultAlert = true
+                }
+            }
             .sheet(item: $shareSheetItem) { item in
                 ShareSheetPresenter(item: item)
             }
-            .alert("Load Sample Data?", isPresented: $showingResetDemoAlert) {
-                Button("Load Sample", role: .destructive) {
-                    store.resetToDemoData()
+            .alert("Auto-Backup (.cf1)", isPresented: $showingAutoBackupAlert) {
+                Button(store.autoBackupFolderName != nil ? "Change Mirror Folder" : "Choose Mirror Folder") {
+                    showingBackupFolderPicker = true
+                }
+                Button("Back Up Snapshot Now") {
+                    let ok = store.runAutoBackupNow()
+                    resultAlertTitle = "Auto-Backup (.cf1)"
+                    importAlertMessage = ok ? "Saved .cf1 backup snapshot." : "Auto-backup failed."
+                    showingImportResultAlert = true
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This restores the default sample timetable, courses, tasks, exams, and holidays.")
+                Text(autoBackupDialogMessage)
             }
             .alert("Clear All Data?", isPresented: $showingClearAlert) {
                 Button("Clear Everything", role: .destructive) {
@@ -123,6 +152,7 @@ public struct SettingsView: View {
                 TextField("Paste JSON or CF1 payload here", text: $importJsonText)
                 Button("Import") {
                     let ok = store.importJSON(importJsonText)
+                    resultAlertTitle = "Import Backup"
                     importAlertMessage = ok
                         ? "Backup imported successfully."
                         : (store.lastErrorMessage ?? "Invalid JSON or CF1 payload.")
@@ -135,7 +165,7 @@ public struct SettingsView: View {
             } message: {
                 Text("Paste a ClassFlow exported JSON or CF1 backup string to restore your schedule.")
             }
-            .alert("Import Backup", isPresented: $showingImportResultAlert) {
+            .alert(resultAlertTitle, isPresented: $showingImportResultAlert) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(importAlertMessage)
@@ -331,8 +361,10 @@ public struct SettingsView: View {
                 if sharing {
                     Button("Show QR Code", systemImage: "qrcode") { showQR = true }
                     Button("Share JSON Backup", systemImage: "square.and.arrow.up") { exportJSONShare() }
+                    Button("Share .cf1 Archive", systemImage: "archivebox") { exportCF1Share() }
                 } else {
                     Button("Scan QR Code", systemImage: "qrcode.viewfinder") { scanQR = true }
+                    Button("Import File (.json / .cf1)", systemImage: "folder") { showingBackupFileImporter = true }
                     Button("Paste Backup", systemImage: "document.on.clipboard") { showingImportAlert = true }
                 }
             } label: {
@@ -360,6 +392,45 @@ public struct SettingsView: View {
 
                 SettingsDivider()
 
+                HStack(spacing: 12) {
+                    Button {
+                        ThemeManager.shared.triggerHaptic()
+                        showingAutoBackupAlert = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            SettingsIconBadge(systemImage: "externaldrive.badge.timemachine", color: .green)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Auto-Backup (.cf1)")
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundColor(.primary)
+                                    .lineLimit(1)
+                                Text(autoBackupSubtitle)
+                                    .font(.system(size: 12))
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 8)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("settingsRowAutoBackup")
+
+                    Toggle("", isOn: Binding(
+                        get: { store.autoBackupEnabled },
+                        set: { newValue in
+                            ThemeManager.shared.triggerHaptic()
+                            store.setAutoBackupEnabled(newValue)
+                        }
+                    ))
+                    .labelsHidden()
+                    .tint(.green)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+
+                SettingsDivider()
+
                 SettingsNavigationRow(
                     icon: "calendar.badge.plus",
                     iconColor: .orange,
@@ -369,19 +440,6 @@ public struct SettingsView: View {
                 ) {
                     ThemeManager.shared.triggerHaptic()
                     exportICSShare()
-                }
-
-                SettingsDivider()
-
-                SettingsNavigationRow(
-                    icon: "arrow.counterclockwise",
-                    iconColor: .teal,
-                    title: "Load Sample Data",
-                    showChevron: false,
-                    accessibilityId: "settingsRowSampleData"
-                ) {
-                    ThemeManager.shared.triggerHaptic()
-                    showingResetDemoAlert = true
                 }
 
                 SettingsDivider()
@@ -588,17 +646,6 @@ public struct SettingsView: View {
                 exportICSShare()
             },
             SearchableSettingEntry(
-                id: "sample_data",
-                icon: "arrow.counterclockwise",
-                iconColor: .teal,
-                title: "Load Sample Data",
-                section: "Data & Backup",
-                keywords: ["sample", "demo", "reset", "seed"],
-                isDestructive: false
-            ) {
-                showingResetDemoAlert = true
-            },
-            SearchableSettingEntry(
                 id: "clear_data",
                 icon: "trash.fill",
                 iconColor: .red,
@@ -725,6 +772,59 @@ public struct SettingsView: View {
         } else {
             shareSheetItem = ShareItem(items: [json])
         }
+    }
+
+    private func exportCF1Share() {
+        let cf1 = TimetableQR.compressCF1(store.exportJSON())
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("classflow_backup.cf1")
+        if let _ = try? cf1.write(to: url, atomically: true, encoding: .utf8) {
+            shareSheetItem = ShareItem(items: [url])
+        } else {
+            shareSheetItem = ShareItem(items: [cf1])
+        }
+    }
+
+    private var lastAutoBackupSummary: String {
+        guard store.lastAutoBackupAt > 0 else { return "Not backed up yet" }
+        let fmt = DateFormatter()
+        fmt.dateFormat = "d MMM, HH:mm"
+        return fmt.string(from: Date(timeIntervalSince1970: store.lastAutoBackupAt))
+    }
+
+    private var autoBackupSubtitle: String {
+        let hasFolder = store.autoBackupFolderName != nil
+        let hasTime = store.lastAutoBackupAt > 0
+        if hasFolder && hasTime {
+            return "Mirror folder • \(lastAutoBackupSummary)"
+        } else if hasFolder {
+            return "Mirror folder linked"
+        } else if hasTime {
+            return "Last: \(lastAutoBackupSummary)"
+        } else {
+            return "Tap to link folder or back up"
+        }
+    }
+
+    private var autoBackupDialogMessage: String {
+        let state = store.autoBackupEnabled ? "Auto-backup is On" : "Auto-backup is Off"
+        let folder = store.autoBackupFolderName.map { "Folder: \($0)" } ?? "No mirror folder"
+        return "\(state) • \(folder)\nLast snapshot: \(lastAutoBackupSummary)"
+    }
+
+    private func handleImportedBackupFile(_ result: Result<[URL], Error>) {
+        guard case .success(let urls) = result, let url = urls.first else { return }
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        guard let rawText = try? String(contentsOf: url, encoding: .utf8) else {
+            resultAlertTitle = "Import Backup"
+            importAlertMessage = "Could not read backup file."
+            showingImportResultAlert = true
+            return
+        }
+        let ok = store.importJSON(rawText, sharedSemesterOnly: false)
+        resultAlertTitle = "Import Backup"
+        importAlertMessage = ok ? "Backup restored successfully." : (store.lastErrorMessage ?? "Unrecognized backup format.")
+        showingImportResultAlert = true
     }
 
     private func exportICSShare() {
@@ -1094,7 +1194,7 @@ private struct HelpSheetView: View {
                 ),
                 HelpGuideItem(
                     question: "How do backups, calendar exports, and delete protections work?",
-                    answer: "In Settings, use Share Timetable (.cf1 / JSON), Import Timetable, Export Calendar (.ics), Load Sample Data, or Clear All Data. Every destructive action across Today, Week, Month, Course Details, Settings, and Flow AI asks for confirmation before deleting."
+                    answer: "In Settings, use Share Timetable (.cf1 / JSON), Import Timetable, Auto-Backup (.cf1), Export Calendar (.ics), or Clear All Data. Every destructive action across Today, Week, Month, Course Details, Settings, and Flow AI asks for confirmation before deleting."
                 )
             ]
         )

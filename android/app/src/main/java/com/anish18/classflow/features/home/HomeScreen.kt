@@ -3,19 +3,24 @@ package com.anish18.classflow.features.home
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollableDefaults
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,27 +28,30 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,14 +61,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.anish18.classflow.core.data.model.ClassSession
@@ -69,32 +82,32 @@ import com.anish18.classflow.core.data.model.Holiday
 import com.anish18.classflow.core.data.model.Task
 import com.anish18.classflow.core.data.model.isActiveOnDate
 import com.anish18.classflow.core.designsystem.components.AttendanceDialog
+import com.anish18.classflow.core.designsystem.components.CupertinoTopAppBar
 import com.anish18.classflow.core.designsystem.components.ExamActionDialog
 import com.anish18.classflow.core.designsystem.components.LiquidDeleteConfirmationDialog
-import com.anish18.classflow.core.designsystem.components.LiquidHeader
+import com.anish18.classflow.core.designsystem.components.LiquidFlowAiOrbButton
+import com.anish18.classflow.core.designsystem.components.LiquidHeaderTextPillButton
 import com.anish18.classflow.core.designsystem.components.LiquidWeekSelector
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
 import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.components.ShiftClassLiquidDialog
 import com.anish18.classflow.core.designsystem.components.TaskActionDialog
-import com.anish18.classflow.core.designsystem.components.WheelDatePickerDialog
 import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.depth.LiquidDepthShadow
+import com.anish18.classflow.core.designsystem.glass.agsl.drawLiquidGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.applyIos27RegularGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackSpecular
+import com.anish18.classflow.core.designsystem.glass.agsl.shapes.LiquidRoundedRectangle
 import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.layerBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberLayerBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.drawBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.blur
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.lens
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.vibrancy
-import com.anish18.classflow.core.designsystem.glass.backdrop.highlight.Highlight
-import com.anish18.classflow.core.designsystem.glass.shapes.RoundedRectangle
 import com.anish18.classflow.core.designsystem.theme.InterFontFamily
 import com.anish18.classflow.core.designsystem.theme.NeonGreen
 import com.anish18.classflow.core.designsystem.theme.TextMuted
 import com.anish18.classflow.core.designsystem.theme.TextPrimary
 import com.anish18.classflow.core.designsystem.theme.ThemeState
-import com.anish18.classflow.core.designsystem.theme.WaterBlue
 import com.anish18.classflow.features.holiday.AddHolidayLiquidDialog
 import com.anish18.classflow.features.tasks.AddExamLiquidDialog
 import com.anish18.classflow.features.tasks.AddTaskLiquidDialog
@@ -103,12 +116,11 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalAnimationApi::class)
 @Composable
@@ -169,7 +181,6 @@ fun HomeScreen(
     var selectedCardBounds by remember { mutableStateOf<Rect?>(null) }
     var selectedBadgeBounds by remember { mutableStateOf<Rect?>(null) }
     var showOptionsDialog by remember { mutableStateOf(false) }
-    var showHeaderDatePickerDialog by remember { mutableStateOf(false) }
     var autoDismissJob by remember { mutableStateOf<Job?>(null) }
 
     val baseDate = remember { LocalDate.now() }
@@ -243,73 +254,103 @@ fun HomeScreen(
         }
     }
 
+    val currentBackdrop = LocalBackdrop.current
     val homeCardsBackdrop = rememberLayerBackdrop()
-    val combinedAttendanceBackdrop = rememberCombinedBackdrop(LocalBackdrop.current, homeCardsBackdrop)
+    val combinedAttendanceBackdrop = rememberCombinedBackdrop(currentBackdrop, homeCardsBackdrop)
+    val rootLiquidBackdrop = LocalLiquidGlassBackdrop.current ?: remember(currentBackdrop) {
+        currentBackdrop.toLiquidGlassBackdrop()
+    }
+    val combinedAttendanceLiquidBackdrop = remember(combinedAttendanceBackdrop) {
+        combinedAttendanceBackdrop.toLiquidGlassBackdrop()
+    }
+    val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val dateTitle = selectedDate.format(DateTimeFormatter.ofPattern("EEEE, d MMM", Locale.US))
+    val isTodaySelected = selectedDate.isEqual(LocalDate.now())
+    val coroutineScope = rememberCoroutineScope()
+    val layoutDirection = LocalLayoutDirection.current
+
+    val pageListStates = remember { mutableStateMapOf<Int, LazyListState>() }
+    var headerBlockHeightPx by remember {
+        mutableIntStateOf(with(density) { 138.dp.roundToPx() })
+    }
+    val headerBlockHeightDp = with(density) { headerBlockHeightPx.toDp() }
+    val headerTopOffsetDp = statusBarHeight + 6.dp
+
+    val spacerBottomGapPx = with(density) { 14.dp.toPx() }
+    val statusBarHeightPx = with(density) { statusBarHeight.toPx() }
+    val maxHeaderHidePx = headerBlockHeightPx.toFloat() + statusBarHeightPx + with(density) { 32.dp.toPx() }
+    val fadeSpanPx = with(density) { 18.dp.toPx() }
+    val inlineThresholdPx = with(density) { 14.dp.toPx() }
+    val edgeSpanPx = with(density) { 20.dp.toPx() }
+
+    fun LazyListState.computeHeaderScrollPx(): Float {
+        return when {
+            firstVisibleItemIndex == 0 -> firstVisibleItemScrollOffset.toFloat()
+            firstVisibleItemIndex == 1 -> (headerBlockHeightPx.toFloat() + spacerBottomGapPx + firstVisibleItemScrollOffset.toFloat())
+            else -> maxHeaderHidePx
+        }.coerceIn(0f, maxHeaderHidePx)
+    }
+
+    val effectiveScrollPx by remember(headerBlockHeightPx, maxHeaderHidePx) {
+        derivedStateOf {
+            val currentPage = dayPagerState.currentPage
+            val fraction = dayPagerState.currentPageOffsetFraction
+            val adjacentPage = when {
+                fraction > 0f -> currentPage + 1
+                fraction < 0f -> currentPage - 1
+                else -> currentPage
+            }
+            val currentScroll = pageListStates[currentPage]?.computeHeaderScrollPx() ?: 0f
+            val adjacentScroll = pageListStates[adjacentPage]?.computeHeaderScrollPx() ?: 0f
+            lerp(currentScroll, adjacentScroll, abs(fraction).coerceIn(0f, 1f))
+        }
+    }
+
+    val largeTitleAlpha by remember {
+        derivedStateOf {
+            (1f - (effectiveScrollPx / fadeSpanPx)).coerceIn(0f, 1f)
+        }
+    }
+    val navTitleVisible by remember {
+        derivedStateOf {
+            effectiveScrollPx < inlineThresholdPx
+        }
+    }
+    val scrollEdgeProgress by animateFloatAsState(
+        targetValue = (effectiveScrollPx / edgeSpanPx).coerceIn(0f, 1f),
+        animationSpec = spring(dampingRatio = 1f, stiffness = 750f),
+        label = "HomeTopScrollEdge"
+    )
+
+    val headerVerticalScrollState = rememberScrollableState { delta ->
+        val activeListState = pageListStates[dayPagerState.currentPage]
+        activeListState?.dispatchRawDelta(delta) ?: 0f
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
-        val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        Column(
+        // Scrollable Home canvas (Cards + Collapsing Header/Date Strip) captured cleanly behind CupertinoTopAppBar
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .layerBackdrop(homeCardsBackdrop)
                 .haze(localHazeState)
-                .padding(top = statusBarHeight + 64.dp)
         ) {
-            // Day / Date Selector Pill Bar (True Liquid Glass matching iOS groupedCardFill)
-            val isDarkTheme = ThemeState.isDark
-            val containerShape = remember { RoundedRectangle(32.dp) }
-
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .drawBackdrop(
-                        backdrop = LocalBackdrop.current,
-                        shape = { containerShape },
-                        effects = {
-                            vibrancy()
-                            blur(16f.dp.toPx())
-                            lens(8f.dp.toPx(), 16f.dp.toPx())
-                        },
-                        highlight = { Highlight.Plain },
-                        onDrawSurface = {
-                            if (isDarkTheme) drawRect(Color.White.copy(alpha = 0.065f))
-                            else drawRect(Color.White.copy(alpha = 0.88f))
-                        }
-                    )
-                    .clip(containerShape)
-                    .border(
-                        width = 0.75.dp,
-                        color = if (isDarkTheme) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.07f),
-                        shape = containerShape
-                    )
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-            ) { page ->
-                val weekStart = remember(page) {
-                    baseDate.plusWeeks((page - 5000).toLong())
-                        .let { d -> d.minusDays((d.dayOfWeek.value % 7).toLong()) }
-                }
-                val weekDays = remember(weekStart) { (0..6).map { weekStart.plusDays(it.toLong()) } }
-
-                LiquidWeekSelector(
-                    weekDays = weekDays,
-                    selectedDate = selectedDate,
-                    onDateSelected = { date -> viewModel.selectDate(date) },
-                    backdrop = LocalBackdrop.current
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
             HorizontalPager(
                 state = dayPagerState,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                    .fillMaxSize()
                     .clipToBounds()
             ) { page ->
                 val targetDate = remember(page) { baseDate.plusDays((page - 50000).toLong()) }
+                val pageListState = rememberLazyListState()
+                DisposableEffect(page, pageListState) {
+                    pageListStates[page] = pageListState
+                    onDispose {
+                        if (pageListStates[page] === pageListState) {
+                            pageListStates.remove(page)
+                        }
+                    }
+                }
 
                 val classesForTargetDate = remember(targetDate, classes, attendance, activeSemester) {
                     if (activeSemester != null) {
@@ -369,77 +410,217 @@ fun HomeScreen(
                     currentHoliday == null &&
                     overdueTasks.isEmpty()
 
-                Box(modifier = Modifier.fillMaxSize()) {
-                    if (hasNothingForDay) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(bottom = 80.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            EmptyDayCelebrationCard(
-                                isHoliday = isHolidayTargetDay,
-                                holidayTitle = currentHoliday?.reason,
-                                date = targetDate,
-                                modifier = if (isHolidayTargetDay) {
-                                    Modifier.clickable {
-                                        selectedHolidayForEdit = currentHoliday
-                                        showHolidayDialog = true
-                                    }
-                                } else Modifier
+                if (hasNothingForDay) {
+                    LazyColumn(
+                        state = pageListState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = headerTopOffsetDp, start = 16.dp, end = 16.dp, bottom = 130.dp)
+                    ) {
+                        item(key = "home_empty_spacer_$targetDateStr") {
+                            Spacer(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(headerBlockHeightDp)
                             )
                         }
-                    } else {
-                        HomeChronologicalTimeline(
-                            targetDate = targetDate,
-                            currentHoliday = currentHoliday,
-                            isAcademicHolidayDay = isAcademicHolidayDay,
-                            classesForTargetDate = classesForTargetDate,
-                            tasksForTargetDate = tasksForTargetDate,
-                            examsForTargetDate = examsForTargetDate,
-                            overdueTasks = overdueTasks,
-                            courses = courses,
-                            attendance = attendance,
-                            onHolidayClick = {
-                                selectedHolidayForEdit = currentHoliday
-                                showHolidayDialog = true
-                            },
-                            onClassClick = { session, bounds, cardKey ->
-                                selectedCardBounds = bounds
-                                val isPillBounds = bounds.height > 0f && bounds.height <= with(density) { 48.dp.toPx() }
-                                selectedBadgeBounds = if (isPillBounds) {
-                                    bounds
-                                } else {
-                                    with(density) {
-                                        Rect(
-                                            left = bounds.right - 92.dp.toPx(),
-                                            top = bounds.top + 12.dp.toPx(),
-                                            right = bounds.right - 14.dp.toPx(),
-                                            bottom = bounds.top + 40.dp.toPx()
-                                        )
-                                    }
+                        item(key = "home_empty_card_$targetDateStr") {
+                            Box(
+                                modifier = Modifier
+                                    .fillParentMaxHeight(0.66f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                EmptyDayCelebrationCard(
+                                    isHoliday = isHolidayTargetDay,
+                                    holidayTitle = currentHoliday?.reason,
+                                    date = targetDate,
+                                    modifier = if (isHolidayTargetDay) {
+                                        Modifier.clickable {
+                                            selectedHolidayForEdit = currentHoliday
+                                            showHolidayDialog = true
+                                        }
+                                    } else Modifier
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    HomeChronologicalTimeline(
+                        targetDate = targetDate,
+                        currentHoliday = currentHoliday,
+                        isAcademicHolidayDay = isAcademicHolidayDay,
+                        classesForTargetDate = classesForTargetDate,
+                        tasksForTargetDate = tasksForTargetDate,
+                        examsForTargetDate = examsForTargetDate,
+                        overdueTasks = overdueTasks,
+                        courses = courses,
+                        attendance = attendance,
+                        onHolidayClick = {
+                            selectedHolidayForEdit = currentHoliday
+                            showHolidayDialog = true
+                        },
+                        onClassClick = { session, bounds, cardKey ->
+                            selectedCardBounds = bounds
+                            val isPillBounds = bounds.height > 0f && bounds.height <= with(density) { 48.dp.toPx() }
+                            selectedBadgeBounds = if (isPillBounds) {
+                                bounds
+                            } else {
+                                with(density) {
+                                    Rect(
+                                        left = bounds.right - 92.dp.toPx(),
+                                        top = bounds.top + 12.dp.toPx(),
+                                        right = bounds.right - 14.dp.toPx(),
+                                        bottom = bounds.top + 40.dp.toPx()
+                                    )
                                 }
-                                activeAttendanceCardKey = cardKey
-                                selectedClassForOptions = session
-                                showOptionsDialog = true
+                            }
+                            activeAttendanceCardKey = cardKey
+                            selectedClassForOptions = session
+                            showOptionsDialog = true
+                        },
+                        hiddenClassSessionKey = if (isAttendanceOriginHidden) activeAttendanceCardKey else null,
+                        hiddenTaskId = if (isTaskOriginHidden) selectedTaskForOptions?.id else null,
+                        hiddenExamId = if (isExamOriginHidden) selectedExamForOptions?.id else null,
+                        onHolidayBlockedClassClick = {
+                            Toast.makeText(context, "Academic holiday — no class scheduled today.", Toast.LENGTH_SHORT).show()
+                        },
+                        onToggleTask = { task -> viewModel.toggleTaskStatus(task) },
+                        onTaskOptionsClick = { task, bounds ->
+                            selectedTaskCardBounds = bounds
+                            selectedTaskForOptions = task
+                            showTaskOptionsDialog = true
+                        },
+                        onToggleExam = { exam -> viewModel.toggleExamCompleted(exam) },
+                        onExamOptionsClick = { exam, bounds ->
+                            selectedExamCardBounds = bounds
+                            selectedExamForOptions = exam
+                            showExamOptionsDialog = true
+                        },
+                        listState = pageListState,
+                        topContentPadding = headerTopOffsetDp,
+                        topSpacerHeight = headerBlockHeightDp
+                    )
+                }
+            }
+
+            // Collapsing iOS-style InlineLarge Title + Liquid Glass 7-Day Date Capsule
+            val isDarkTheme = ThemeState.isDark
+            val dateCapsuleShape = remember { LiquidRoundedRectangle(32.dp) }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = headerTopOffsetDp)
+                    .graphicsLayer {
+                        translationY = -effectiveScrollPx
+                    }
+                    .scrollable(
+                        state = headerVerticalScrollState,
+                        orientation = Orientation.Vertical,
+                        reverseDirection = ScrollableDefaults.reverseDirection(layoutDirection, Orientation.Vertical, false),
+                        flingBehavior = ScrollableDefaults.flingBehavior()
+                    )
+                    .onSizeChanged { size ->
+                        if (size.height > 0 && size.height != headerBlockHeightPx) {
+                            headerBlockHeightPx = size.height
+                        }
+                    }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp)
+                        .padding(
+                            start = 20.dp,
+                            end = if (!isTodaySelected) 144.dp else 72.dp
+                        )
+                        .graphicsLayer { alpha = largeTitleAlpha },
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text(
+                        text = dateTitle,
+                        fontSize = 29.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = InterFontFamily,
+                        letterSpacing = (-0.6).sp,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .drawLiquidGlass(
+                            backdrop = rootLiquidBackdrop,
+                            shape = { dateCapsuleShape },
+                            specular = if (LiquidGlass.supportsRefraction) null else {
+                                { ios27FallbackSpecular(!isDarkTheme) }
                             },
-                            hiddenClassSessionKey = if (isAttendanceOriginHidden) activeAttendanceCardKey else null,
-                            hiddenTaskId = if (isTaskOriginHidden) selectedTaskForOptions?.id else null,
-                            hiddenExamId = if (isExamOriginHidden) selectedExamForOptions?.id else null,
-                            onHolidayBlockedClassClick = {
-                                Toast.makeText(context, "Academic holiday — no class scheduled today.", Toast.LENGTH_SHORT).show()
+                            depthShadow = {
+                                LiquidDepthShadow(
+                                    radius = 8.dp,
+                                    offset = DpOffset(0.dp, 3.dp),
+                                    color = Color.Black.copy(alpha = if (isDarkTheme) 0.25f else 0.08f)
+                                )
                             },
-                            onToggleTask = { task -> viewModel.toggleTaskStatus(task) },
-                            onTaskOptionsClick = { task, bounds ->
-                                selectedTaskCardBounds = bounds
-                                selectedTaskForOptions = task
-                                showTaskOptionsDialog = true
+                            effects = {
+                                applyIos27RegularGlass(
+                                    density = density,
+                                    isLightTheme = !isDarkTheme,
+                                    tint = if (isDarkTheme) Color.Transparent else Color.White,
+                                    tintAmount = if (isDarkTheme) 0f else 0.50f,
+                                    frostDp = if (isDarkTheme) 5.dp else 8.dp,
+                                    refractionHeightDp = 12.dp,
+                                    refractionAmountDp = 24.dp,
+                                    lightIntensity = if (isDarkTheme) 0.45f else 0.50f,
+                                    contourStrength = if (isDarkTheme) 0.34f else 0.25f,
+                                    bevelShadowStrength = 0.03f,
+                                    rimWrap = 0.14f,
+                                )
                             },
-                            onToggleExam = { exam -> viewModel.toggleExamCompleted(exam) },
-                            onExamOptionsClick = { exam, bounds ->
-                                selectedExamCardBounds = bounds
-                                selectedExamForOptions = exam
-                                showExamOptionsDialog = true
+                            onDrawSurface = if (LiquidGlass.supportsRefraction) null else {
+                                {
+                                    drawRect(
+                                        if (isDarkTheme) Color(0xFF1F1F21).copy(alpha = 0.85f)
+                                        else Color.White.copy(alpha = 0.90f)
+                                    )
+                                }
+                            }
+                        )
+                        .clip(dateCapsuleShape)
+                ) {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) { page ->
+                        val weekStart = remember(page) {
+                            baseDate.plusWeeks((page - 5000).toLong())
+                                .let { d -> d.minusDays((d.dayOfWeek.value % 7).toLong()) }
+                        }
+                        val weekDays = remember(weekStart) { (0..6).map { weekStart.plusDays(it.toLong()) } }
+                        val weekStartOffsetFromBase = remember(weekStart, baseDate) {
+                            java.time.temporal.ChronoUnit.DAYS.between(baseDate, weekStart).toFloat()
+                        }
+
+                        LiquidWeekSelector(
+                            weekDays = weekDays,
+                            selectedDate = selectedDate,
+                            onDateSelected = { date -> viewModel.selectDate(date) },
+                            backdrop = currentBackdrop,
+                            swipeDayPositionProvider = {
+                                if (!isProgrammaticScroll && dayPagerState.isScrollInProgress) {
+                                    (dayPagerState.currentPage - 50000) +
+                                        dayPagerState.currentPageOffsetFraction -
+                                        weekStartOffsetFromBase
+                                } else {
+                                    null
+                                }
                             }
                         )
                     }
@@ -447,109 +628,58 @@ fun HomeScreen(
             }
         }
 
-        // Joined Liquid Glass Header action matching iOS: single [✦] orb on today, expanding smoothly into [Today | ✦] pill on other days
-        val dateTitle = selectedDate.format(DateTimeFormatter.ofPattern("EEEE, d MMM", Locale.US))
-        val isTodaySelected = selectedDate.isEqual(LocalDate.now())
-        val headerIsDark = ThemeState.isDark
-        val orbTint = if (headerIsDark) Color(0xFF1C1C1E).copy(alpha = 0.56f) else Color.White.copy(alpha = 0.72f)
-        val orbBorder = Brush.linearGradient(
-            if (headerIsDark) listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f))
-            else listOf(Color.White.copy(alpha = 0.92f), Color.Black.copy(alpha = 0.08f))
-        )
-        val todayBlue = if (headerIsDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
-        val aiSparkleTint = if (isTodaySelected) {
-            todayBlue
-        } else {
-            if (headerIsDark) Color(0xFFBF5AF2) else Color(0xFFAF52DE)
-        }
-        val pillShape = remember { com.anish18.classflow.core.designsystem.glass.shapes.Capsule() }
-
-        LiquidHeader(
+        // Floating iOS 26/27 CupertinoTopAppBar: collapses "Monday, 14 Dec" inline with progressive blur
+        // and hosts the independent Liquid Glass [Today] pill (when away from today) & [✦] Flow AI orb.
+        CupertinoTopAppBar(
             title = dateTitle,
-            hazeState = localHazeState,
-            onTitleClick = { showHeaderDatePickerDialog = true },
+            scrollEdgeProgress = scrollEdgeProgress,
+            navTitleVisible = navTitleVisible,
+            backdrop = combinedAttendanceBackdrop,
+            modifier = Modifier.align(Alignment.TopCenter),
             actions = {
                 Row(
-                    modifier = Modifier
-                        .height(38.dp)
-                        .animateContentSize(
-                            animationSpec = spring(
-                                dampingRatio = 0.76f,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
-                        )
-                        .drawBackdrop(
-                            backdrop = combinedAttendanceBackdrop,
-                            shape = { pillShape },
-                            effects = {
-                                vibrancy()
-                                blur(16f.dp.toPx())
-                                lens(8f.dp.toPx(), 16f.dp.toPx())
-                            },
-                            highlight = { Highlight.Plain },
-                            onDrawSurface = { drawRect(orbTint) }
-                        )
-                        .clip(pillShape)
-                        .border(0.8.dp, orbBorder, pillShape),
+                    modifier = Modifier.padding(end = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     AnimatedVisibility(
                         visible = !isTodaySelected,
-                        enter = expandHorizontally(spring(0.78f, Spring.StiffnessMediumLow)) + fadeIn(),
-                        exit = shrinkHorizontally(spring(0.82f, Spring.StiffnessMedium)) + fadeOut()
+                        enter = scaleIn(
+                            initialScale = 0.72f,
+                            animationSpec = spring(0.76f, Spring.StiffnessMediumLow)
+                        ) + fadeIn(),
+                        exit = scaleOut(
+                            targetScale = 0.72f,
+                            animationSpec = spring(0.84f, Spring.StiffnessMedium)
+                        ) + fadeOut()
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .height(38.dp)
-                                .clickable { viewModel.selectToday() }
-                                .padding(start = 13.dp, end = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Today",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = InterFontFamily,
-                                color = todayBlue,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(width = if (isTodaySelected) 38.dp else 36.dp, height = 38.dp)
-                            .clickable { onOpenFlowAi() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = "Open Flow AI",
-                            tint = aiSparkleTint,
-                            modifier = Modifier.size(18.dp)
+                        LiquidHeaderTextPillButton(
+                            text = "Today",
+                            liquidBackdrop = combinedAttendanceLiquidBackdrop,
+                            height = 44.dp,
+                            horizontalPadding = 15.dp,
+                            onClick = {
+                                viewModel.selectToday()
+                                coroutineScope.launch {
+                                    pageListStates[50000]?.animateScrollToItem(0)
+                                }
+                            }
                         )
                     }
+
+                    LiquidFlowAiOrbButton(
+                        liquidBackdrop = combinedAttendanceLiquidBackdrop,
+                        onClick = onOpenFlowAi
+                    )
                 }
             }
         )
     }
 
-    val liquidHomeBackdrop = remember(combinedAttendanceBackdrop) { combinedAttendanceBackdrop.toLiquidGlassBackdrop() }
     CompositionLocalProvider(
         LocalBackdrop provides combinedAttendanceBackdrop,
-        LocalLiquidGlassBackdrop provides liquidHomeBackdrop
+        LocalLiquidGlassBackdrop provides combinedAttendanceLiquidBackdrop
     ) {
-        if (showHeaderDatePickerDialog) {
-            WheelDatePickerDialog(
-                visible = showHeaderDatePickerDialog,
-                initialDate = selectedDate,
-                onDismiss = { showHeaderDatePickerDialog = false },
-                onConfirm = { pickedDate ->
-                    viewModel.selectDate(pickedDate)
-                    showHeaderDatePickerDialog = false
-                }
-            )
-        }
 
         selectedExamForDetail?.let { activeExam ->
             ExamDetailsLiquidDialog(

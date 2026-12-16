@@ -22,6 +22,7 @@ public final class TimetableStore: ObservableObject {
     @Published public var exams: [ExamItem] = []
     @Published public var holidays: [HolidayItem] = []
     @Published public var attachments: [CourseAttachment] = []
+    @Published public var syllabusTopics: [SyllabusTopic] = []
     
     @Published public var minAttendanceGoal: Int = 75
     @Published public var notificationsEnabled: Bool = true
@@ -32,6 +33,10 @@ public final class TimetableStore: ObservableObject {
     @Published public var dailyDigestEnabled: Bool = false
     @Published public var dailyDigestHour: Int = 7
     @Published public var dailyDigestMinute: Int = 30
+    @Published public var liveActivityEnabled: Bool = true
+    @Published public var autoBackupEnabled: Bool = true
+    @Published public var autoBackupFolderName: String? = nil
+    @Published public var lastAutoBackupAt: TimeInterval = 0
     @Published public var recentRooms: [String] = []
     @Published public var geminiApiKey: String? = nil
     @Published public var geminiModel: String = "gemini-2.5-flash"
@@ -72,6 +77,7 @@ public final class TimetableStore: ObservableObject {
             }
             self.holidays = try database.holidayDao.getAll()
             self.attachments = try database.attachmentDao.getAll()
+            self.syllabusTopics = try database.syllabusTopicDao.getAll()
             
             self.minAttendanceGoal = try database.settingsDao.getInt(SettingsDao.Keys.minAttendanceGoal, default: 75)
             self.notificationsEnabled = try database.settingsDao.getBool(SettingsDao.Keys.notificationsEnabled, default: true)
@@ -82,6 +88,15 @@ public final class TimetableStore: ObservableObject {
             self.dailyDigestEnabled = try database.settingsDao.getBool(SettingsDao.Keys.dailyDigestEnabled, default: false)
             self.dailyDigestHour = try database.settingsDao.getInt(SettingsDao.Keys.dailyDigestHour, default: 7)
             self.dailyDigestMinute = try database.settingsDao.getInt(SettingsDao.Keys.dailyDigestMinute, default: 30)
+            self.liveActivityEnabled = try database.settingsDao.getBool(SettingsDao.Keys.liveActivityEnabled, default: true)
+            self.autoBackupEnabled = try database.settingsDao.getBool(SettingsDao.Keys.autoBackupEnabled, default: true)
+            self.autoBackupFolderName = try database.settingsDao.getString(SettingsDao.Keys.autoBackupFolderName)
+            if let lastTsStr = try database.settingsDao.getString(SettingsDao.Keys.lastAutoBackupAt),
+               let ts = TimeInterval(lastTsStr) {
+                self.lastAutoBackupAt = ts
+            } else {
+                self.lastAutoBackupAt = 0
+            }
             self.recentRooms = try database.settingsDao.getStringList(SettingsDao.Keys.recentRooms)
 
             // Migrate any legacy plaintext API key from SQLite into iOS Keychain transparently.
@@ -119,6 +134,7 @@ public final class TimetableStore: ObservableObject {
             try database.settingsDao.setBool(SettingsDao.Keys.dailyDigestEnabled, value: dailyDigestEnabled)
             try database.settingsDao.setInt(SettingsDao.Keys.dailyDigestHour, value: dailyDigestHour)
             try database.settingsDao.setInt(SettingsDao.Keys.dailyDigestMinute, value: dailyDigestMinute)
+            try database.settingsDao.setBool(SettingsDao.Keys.liveActivityEnabled, value: liveActivityEnabled)
             if syncSystemIntegrations && hasCompletedInit {
                 syncExternalIntegrations()
             }
@@ -240,6 +256,23 @@ public final class TimetableStore: ObservableObject {
         exams.filter { $0.courseId == courseId }
     }
 
+    public func syllabusTopics(for courseId: String) -> [SyllabusTopic] {
+        syllabusTopics
+            .filter { $0.courseId == courseId }
+            .sorted { lhs, rhs in
+                if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
+                if lhs.unitTitle != rhs.unitTitle { return lhs.unitTitle < rhs.unitTitle }
+                return lhs.topicTitle < rhs.topicTitle
+            }
+    }
+
+    public func syllabusCompletion(for courseId: String) -> (completed: Int, total: Int, percentage: Double) {
+        let items = syllabusTopics(for: courseId)
+        guard !items.isEmpty else { return (0, 0, 0) }
+        let done = items.filter { $0.isCompleted }.count
+        return (done, items.count, (Double(done) / Double(items.count)) * 100.0)
+    }
+
     public func tasks(forDate date: Date) -> [TaskItem] {
         let dateStr = ClassSession.dateString(for: date)
         return tasks
@@ -321,6 +354,8 @@ public final class TimetableStore: ObservableObject {
                 ? "You can safely miss the next \(safeBunks) class\(safeBunks == 1 ? "" : "es") and remain above \(Int(target))%."
                 : "You are currently at \(Int(round(currentPct)))%. You cannot miss the next class without falling below \(Int(target))%."
             return (true, safeBunks, msg)
+        } else if target >= 100.0 {
+            return (false, 0, "100% requires perfect attendance. No missed classes can recover 100%.")
         } else {
             let divisor = 100.0 - target
             let needed = divisor > 0 ? Int(ceil((target * totalHeld - 100.0 * attended) / divisor)) : 1
@@ -765,6 +800,338 @@ public final class TimetableStore: ObservableObject {
             lastErrorMessage = error.localizedDescription
         }
     }
+
+    // MARK: - Syllabus Checklist & AI Revision Plan
+
+    public func addSyllabusTopic(_ topic: SyllabusTopic) {
+        do {
+            try database.syllabusTopicDao.upsert(topic)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    @discardableResult
+    public func saveSyllabusTopics(
+        courseId: String,
+        entries: [(unitTitle: String, topicTitle: String, estimatedMinutes: Int)],
+        linkedExamId: String? = nil
+    ) -> [SyllabusTopic] {
+        let existing = syllabusTopics(for: courseId)
+        var existingKeys = Set(existing.map { "\($0.unitTitle.lowercased())|\($0.topicTitle.lowercased())" })
+        var nextOrder = (existing.map(\.sortOrder).max() ?? -1) + 1
+        var created: [SyllabusTopic] = []
+
+        for entry in entries {
+            let unit = entry.unitTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            let title = entry.topicTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { continue }
+            let resolvedUnit = unit.isEmpty ? "Unit 1" : unit
+            let key = "\(resolvedUnit.lowercased())|\(title.lowercased())"
+            guard existingKeys.insert(key).inserted else { continue }
+
+            let item = SyllabusTopic(
+                courseId: courseId,
+                unitTitle: resolvedUnit,
+                topicTitle: title,
+                linkedExamId: linkedExamId,
+                estimatedMinutes: max(15, min(180, entry.estimatedMinutes)),
+                sortOrder: nextOrder
+            )
+            created.append(item)
+            nextOrder += 1
+        }
+
+        guard !created.isEmpty else { return [] }
+        do {
+            try database.engine.transaction {
+                try database.syllabusTopicDao.upsertBatch(created)
+            }
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+        return created
+    }
+
+    public func toggleSyllabusTopic(id: String) {
+        guard var topic = syllabusTopics.first(where: { $0.id == id }) else { return }
+        topic.isCompleted.toggle()
+        do {
+            try database.syllabusTopicDao.upsert(topic)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func linkSyllabusTopic(id: String, examId: String?) {
+        guard var topic = syllabusTopics.first(where: { $0.id == id }) else { return }
+        topic.linkedExamId = examId
+        do {
+            try database.syllabusTopicDao.upsert(topic)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func deleteSyllabusTopic(id: String) {
+        do {
+            try database.syllabusTopicDao.delete(id: id)
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    @discardableResult
+    public func generateRevisionPlan(
+        forCourseId courseId: String,
+        targetExamId: String? = nil,
+        now: Date = Date()
+    ) -> [TaskItem] {
+        guard let course = course(for: courseId) else { return [] }
+        let generated = Self.planRevisionTasks(
+            now: now,
+            course: course,
+            topics: syllabusTopics(for: courseId),
+            courseExams: exams(for: courseId),
+            allClasses: allClasses,
+            allAttendances: attendances,
+            existingTasks: allTasks,
+            holidays: holidays,
+            targetExamId: targetExamId
+        )
+        guard !generated.isEmpty else { return [] }
+        do {
+            try database.engine.transaction {
+                for task in generated {
+                    try database.taskDao.upsert(task)
+                }
+            }
+            reloadFromDatabase()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+        return generated
+    }
+
+    public static func planRevisionTasks(
+        now: Date = Date(),
+        course: Course,
+        topics: [SyllabusTopic],
+        courseExams: [ExamItem],
+        allClasses: [ClassSession],
+        allAttendances: [Attendance],
+        existingTasks: [TaskItem],
+        holidays: [HolidayItem],
+        targetExamId: String? = nil,
+        calendar: Calendar = .current
+    ) -> [TaskItem] {
+        let incomplete = topics.filter { !$0.isCompleted }.sorted {
+            if $0.sortOrder != $1.sortOrder { return $0.sortOrder < $1.sortOrder }
+            if $0.unitTitle != $1.unitTitle { return $0.unitTitle < $1.unitTitle }
+            return $0.topicTitle < $1.topicTitle
+        }
+        let targeted: [SyllabusTopic] = {
+            if let targetExamId {
+                let matching = incomplete.filter { $0.linkedExamId == targetExamId }
+                if !matching.isEmpty { return matching }
+            }
+            return incomplete
+        }()
+
+        let courseLabel = course.shortName.isEmpty ? course.name : course.shortName
+        let existingPendingTitles = Set(
+            existingTasks
+                .filter { $0.status != .completed }
+                .map { $0.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        )
+        let candidates = targeted.filter { topic in
+            let key = "revise \(courseLabel): \(topic.topicTitle)".trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return !existingPendingTitles.contains(key)
+        }.prefix(12)
+
+        guard !candidates.isEmpty else { return [] }
+
+        let today = calendar.startOfDay(for: now)
+        let todayStr = ClassSession.dateString(for: today)
+        let selectedExam: ExamItem? = {
+            if let targetExamId, let match = courseExams.first(where: { $0.id == targetExamId }) {
+                return match
+            }
+            return courseExams
+                .filter { !$0.isCompleted && $0.examDate >= todayStr }
+                .sorted { $0.examDate < $1.examDate }
+                .first
+        }()
+
+        let examDate = selectedExam.flatMap { ClassSession.parseDate($0.examDate) }.map { calendar.startOfDay(for: $0) }
+        let horizonDays: Int = {
+            guard let examDate, examDate >= today else { return 7 }
+            let diff = calendar.dateComponents([.day], from: today, to: examDate).day ?? 6
+            let studyEnd = diff >= 1 ? diff - 1 : 0
+            return max(1, min(21, studyEnd + 1))
+        }()
+
+        let academicHolidays = Set(holidays.filter { $0.isAcademic }.map(\.date))
+        let sessionById = Dictionary(allClasses.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let nowComps = calendar.dateComponents([.hour, .minute], from: now)
+        let nowMinutes = (nowComps.hour ?? 0) * 60 + (nowComps.minute ?? 0)
+
+        struct TimeRange { var start: Int; var end: Int }
+        var dayBuckets: [(dateStr: String, freeSlots: [TimeRange])] = []
+
+        for offset in 0..<horizonDays {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
+            let dateStr = ClassSession.dateString(for: day)
+            guard !academicHolidays.contains(dateStr) else { continue }
+
+            var busy: [TimeRange] = []
+            let dayAtt = Dictionary(
+                allAttendances.filter { $0.date == dateStr }.map { ($0.classId, $0) },
+                uniquingKeysWith: { first, second in first.markedAt >= second.markedAt ? first : second }
+            )
+
+            for session in allClasses where session.isActive(on: day) {
+                if let status = dayAtt[session.id]?.status,
+                   status == .cancelled || status == .holiday || status == .shifted {
+                    continue
+                }
+                if session.endMinutes > session.startMinutes {
+                    busy.append(TimeRange(start: session.startMinutes, end: session.endMinutes))
+                }
+            }
+
+            for att in allAttendances where att.status == .shifted && att.shiftedToDate == dateStr {
+                guard let session = sessionById[att.classId] else { continue }
+                let s = ClassSession.parseTimeMinutes(att.shiftedStartTime ?? session.startTime) ?? session.startMinutes
+                let e = ClassSession.parseTimeMinutes(att.shiftedEndTime ?? session.endTime) ?? session.endMinutes
+                if e > s { busy.append(TimeRange(start: s, end: e)) }
+            }
+
+            for task in existingTasks where task.status != .completed && task.dueDate == dateStr {
+                if let s = task.dueMinutes {
+                    busy.append(TimeRange(start: s, end: min(23 * 60 + 50, s + 45)))
+                }
+            }
+
+            let windowStart = offset == 0 ? max(8 * 60, nowMinutes + 15) : (8 * 60)
+            let windowEnd = 21 * 60 + 30
+            guard windowStart < windowEnd else { continue }
+
+            let clipped = busy.compactMap { b -> TimeRange? in
+                let s = max(windowStart, min(windowEnd, b.start))
+                let e = max(windowStart, min(windowEnd, b.end))
+                return e > s ? TimeRange(start: s, end: e) : nil
+            }.sorted { $0.start < $1.start }
+
+            var merged: [TimeRange] = []
+            for block in clipped {
+                if let last = merged.last, block.start <= last.end {
+                    merged[merged.count - 1].end = max(last.end, block.end)
+                } else {
+                    merged.append(block)
+                }
+            }
+
+            var free: [TimeRange] = []
+            var cursor = windowStart
+            for block in merged {
+                if block.start - cursor >= 30 {
+                    free.append(TimeRange(start: cursor, end: block.start))
+                }
+                cursor = max(cursor, block.end)
+            }
+            if windowEnd - cursor >= 30 {
+                free.append(TimeRange(start: cursor, end: windowEnd))
+            }
+
+            if !free.isEmpty {
+                dayBuckets.append((dateStr, free))
+            }
+        }
+
+        guard !dayBuckets.isEmpty else { return [] }
+
+        let perDayCap = max(2, Int(ceil(Double(candidates.count) / Double(dayBuckets.count))))
+        var countPerDay = Array(repeating: 0, count: dayBuckets.count)
+        let isNearExam: Bool = {
+            guard let examDate else { return false }
+            let diff = calendar.dateComponents([.day], from: today, to: examDate).day ?? 99
+            return diff <= 5
+        }()
+        let priority: TaskPriority = isNearExam ? .high : .medium
+        let examNote = selectedExam.map { " • Prep for \($0.title) (\($0.examDate))" } ?? ""
+
+        var tasks: [TaskItem] = []
+        var cursorIdx = 0
+
+        for topic in candidates {
+            let blockLen = max(30, min(60, topic.estimatedMinutes))
+            var placed = false
+
+            for attempt in 0..<dayBuckets.count {
+                let idx = (cursorIdx + attempt) % dayBuckets.count
+                guard countPerDay[idx] < perDayCap else { continue }
+                if let slotIdx = dayBuckets[idx].freeSlots.firstIndex(where: { ($0.end - $0.start) >= blockLen })
+                    ?? dayBuckets[idx].freeSlots.firstIndex(where: { ($0.end - $0.start) >= 30 }) {
+                    let chosen = dayBuckets[idx].freeSlots[slotIdx]
+                    let usedEnd = min(chosen.end, chosen.start + blockLen + 10)
+                    if chosen.end - usedEnd >= 30 {
+                        dayBuckets[idx].freeSlots[slotIdx].start = usedEnd
+                    } else {
+                        dayBuckets[idx].freeSlots.remove(at: slotIdx)
+                    }
+                    tasks.append(
+                        TaskItem(
+                            courseId: course.id,
+                            semesterId: course.semesterId,
+                            title: "Revise \(courseLabel): \(topic.topicTitle)",
+                            description: "\(topic.unitTitle) (\(topic.estimatedMinutes) min)\(examNote)",
+                            dueDate: dayBuckets[idx].dateStr,
+                            dueTime: ClassSession.format24Hour(chosen.start),
+                            priority: priority
+                        )
+                    )
+                    countPerDay[idx] += 1
+                    cursorIdx = (idx + 1) % dayBuckets.count
+                    placed = true
+                    break
+                }
+            }
+
+            if !placed {
+                for idx in dayBuckets.indices {
+                    if let slotIdx = dayBuckets[idx].freeSlots.firstIndex(where: { ($0.end - $0.start) >= 30 }) {
+                        let chosen = dayBuckets[idx].freeSlots[slotIdx]
+                        let usedEnd = min(chosen.end, chosen.start + 40)
+                        if chosen.end - usedEnd >= 30 {
+                            dayBuckets[idx].freeSlots[slotIdx].start = usedEnd
+                        } else {
+                            dayBuckets[idx].freeSlots.remove(at: slotIdx)
+                        }
+                        tasks.append(
+                            TaskItem(
+                                courseId: course.id,
+                                semesterId: course.semesterId,
+                                title: "Revise \(courseLabel): \(topic.topicTitle)",
+                                description: "\(topic.unitTitle) (\(topic.estimatedMinutes) min)\(examNote)",
+                                dueDate: dayBuckets[idx].dateStr,
+                                dueTime: ClassSession.format24Hour(chosen.start),
+                                priority: priority
+                            )
+                        )
+                        break
+                    }
+                }
+            }
+        }
+
+        return tasks
+    }
     
     public func addSemester(_ semester: SemesterItem) {
         do {
@@ -972,6 +1339,57 @@ public final class TimetableStore: ObservableObject {
             lastErrorMessage = error.localizedDescription
         }
     }
+
+    public func setLiveActivityEnabled(_ enabled: Bool) {
+        liveActivityEnabled = enabled
+        do {
+            try database.settingsDao.setBool(SettingsDao.Keys.liveActivityEnabled, value: enabled)
+            if syncSystemIntegrations && hasCompletedInit {
+                syncExternalIntegrations()
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func setAutoBackupEnabled(_ enabled: Bool) {
+        autoBackupEnabled = enabled
+        try? database.settingsDao.setBool(SettingsDao.Keys.autoBackupEnabled, value: enabled)
+        if enabled {
+            _ = runAutoBackupNow()
+        }
+    }
+
+    public func setAutoBackupFolder(url: URL?) {
+        guard let url else {
+            try? database.settingsDao.remove(SettingsDao.Keys.autoBackupFolderBookmark)
+            try? database.settingsDao.remove(SettingsDao.Keys.autoBackupFolderName)
+            autoBackupFolderName = nil
+            return
+        }
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        if let bookmark = try? url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil) {
+            let b64 = bookmark.base64EncodedString()
+            try? database.settingsDao.setString(SettingsDao.Keys.autoBackupFolderBookmark, value: b64)
+            try? database.settingsDao.setString(SettingsDao.Keys.autoBackupFolderName, value: url.lastPathComponent)
+            autoBackupFolderName = url.lastPathComponent
+            _ = runAutoBackupNow()
+        }
+    }
+
+    @discardableResult
+    public func runAutoBackupNow() -> Bool {
+        let cf1 = TimetableQR.compressCF1(exportJSON())
+        let bookmark = try? database.settingsDao.getString(SettingsDao.Keys.autoBackupFolderBookmark)
+        guard AutoBackupManager.writeSnapshot(cf1Payload: cf1, customFolderBookmarkBase64: bookmark) != nil else {
+            return false
+        }
+        let nowTs = Date().timeIntervalSince1970
+        lastAutoBackupAt = nowTs
+        try? database.settingsDao.setString(SettingsDao.Keys.lastAutoBackupAt, value: String(nowTs))
+        return true
+    }
     
     private func widgetClassEntries(for date: Date) -> [WidgetClassEntry] {
         let dateStr = ClassSession.dateString(for: date)
@@ -1059,6 +1477,13 @@ public final class TimetableStore: ObservableObject {
         WidgetSnapshotStore.save(snapshot, reloadTimelines: true)
         Task { @MainActor in
             await NotificationManager.shared.syncFromStore(self)
+            await LiveClassActivityManager.shared.sync(with: self)
+        }
+        if autoBackupEnabled && (!courses.isEmpty || !semesters.isEmpty) {
+            let nowTs = Date().timeIntervalSince1970
+            if nowTs - lastAutoBackupAt >= 300 {
+                _ = runAutoBackupNow()
+            }
         }
     }
     

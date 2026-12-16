@@ -54,6 +54,7 @@ public class LayerBackdrop internal constructor(
     ) {
         val coordinates = coordinates ?: return
         val layerCoordinates = layerCoordinates ?: return
+        if (!coordinates.isAttached || !layerCoordinates.isAttached) return
         withTransform({
             if (layerBlock != null) {
                 with(obtainInverseLayerScope()) { inverseTransform(density, layerBlock) }
@@ -61,10 +62,14 @@ public class LayerBackdrop internal constructor(
             val offset = try {
                 layerCoordinates.localPositionOf(coordinates)
             } catch (_: RuntimeException) {
-                // Thrown when the two nodes are not in the same layout tree yet. Falling back to
-                // window coordinates keeps the frame usable; it is only wrong under an outer
-                // transform, which resolves on the next layout pass anyway.
-                coordinates.positionInWindow() - layerCoordinates.positionInWindow()
+                if (!coordinates.isAttached || !layerCoordinates.isAttached) {
+                    androidx.compose.ui.geometry.Offset.Zero
+                } else {
+                    // Thrown when the two nodes are not in the same layout tree yet. Falling back to
+                    // window coordinates keeps the frame usable; it is only wrong under an outer
+                    // transform, which resolves on the next layout pass anyway.
+                    coordinates.positionInWindow() - layerCoordinates.positionInWindow()
+                }
             }
             translate(-offset.x, -offset.y)
         }) {

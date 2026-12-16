@@ -28,7 +28,9 @@ class HybridOrchestrator @Inject constructor(
     override suspend fun process(
         userText: String,
         history: List<ChatMessage>,
-        imageBitmap: android.graphics.Bitmap?
+        imageBitmap: android.graphics.Bitmap?,
+        extraImages: List<android.graphics.Bitmap>,
+        documentName: String?
     ): AssistantResponse {
         // 1. Zero-Quota Deterministic Pre-filter:
         // Intercept Off-Topic prompts and App Guidance questions immediately.
@@ -42,10 +44,10 @@ class HybridOrchestrator @Inject constructor(
 
         if (!apiKey.isNullOrBlank() && isNetworkAvailable()) {
             try {
-                return geminiClient.process(userText, history, imageBitmap)
+                return geminiClient.process(userText, history, imageBitmap, extraImages, documentName)
             } catch (e: Exception) {
                 android.util.Log.e("HybridOrchestrator", "Gemini online call failed", e)
-                val fallback = deterministicOrchestrator.process(userText, history, imageBitmap)
+                val fallback = deterministicOrchestrator.process(userText, history, imageBitmap, extraImages, documentName)
                 val rawMsg = e.localizedMessage ?: e.message ?: "Unknown error"
                 val isQuota = rawMsg.contains("429") || rawMsg.contains("RESOURCE_EXHAUSTED") || rawMsg.contains("quota", ignoreCase = true)
                 val isTimeout = rawMsg.contains("timeout", ignoreCase = true) || rawMsg.contains("ConnectException", ignoreCase = true)
@@ -54,7 +56,7 @@ class HybridOrchestrator @Inject constructor(
             }
         }
 
-        return deterministicOrchestrator.process(userText, history, imageBitmap)
+        return deterministicOrchestrator.process(userText, history, imageBitmap, extraImages, documentName)
     }
 
     private fun isNetworkAvailable(): Boolean {

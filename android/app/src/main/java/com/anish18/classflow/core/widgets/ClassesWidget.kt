@@ -2,6 +2,7 @@ package com.anish18.classflow.core.widgets
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -18,6 +19,7 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
@@ -90,7 +92,8 @@ class ClassesWidget : GlanceAppWidget() {
 
         provideContent {
             GlanceTheme {
-                UnifiedLiquidGlassClassesContent(
+                ClassesWidgetContent(
+                    context = context,
                     todayClasses = todayClasses,
                     coursesMap = coursesMap,
                     courseShortMap = courseShortMap,
@@ -103,7 +106,8 @@ class ClassesWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun UnifiedLiquidGlassClassesContent(
+    private fun ClassesWidgetContent(
+        context: Context,
         todayClasses: List<ClassSession>,
         coursesMap: Map<String, String>,
         courseShortMap: Map<String, String>,
@@ -118,6 +122,11 @@ class ClassesWidget : GlanceAppWidget() {
         val isNarrow = width < 185.dp
         val isShort = height < 130.dp
         val isCompact = isNarrow || isShort
+        val isMedium = !isCompact && height < 245.dp
+
+        val cornerDp = remember {
+            resolveSystemWidgetCornerDp(context)
+        }
 
         val textPrimary = ColorProvider(R.color.widget_text_primary)
         val textSecondary = ColorProvider(R.color.widget_text_secondary)
@@ -139,201 +148,221 @@ class ClassesWidget : GlanceAppWidget() {
 
         val todayDateFormatted = rememberTodayFormatted()
 
-        Column(
+        val horizPad = if (isCompact) 11.dp else 14.dp
+        val vertPad = if (isCompact) 10.dp else 12.dp
+        val headerBottomPad = when {
+            isCompact -> 5.dp
+            isMedium -> 5.5.dp
+            else -> 8.dp
+        }
+        val rowBottomSpacing = when {
+            isCompact -> 4.dp
+            isMedium -> 4.5.dp
+            else -> 5.5.dp
+        }
+
+        Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .cornerRadius(26.dp)
+                .appWidgetBackground()
+                .cornerRadius(cornerDp.dp)
                 .background(ImageProvider(R.drawable.widget_glass_classes_bg))
-                .padding(if (isCompact) 11.dp else 14.dp)
         ) {
-            // iOS 26/27 Liquid Glass Header Row
-            Row(
+            Column(
                 modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .padding(bottom = if (isCompact) 7.dp else 9.dp)
-                    .clickable(openHomeAction),
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxSize()
+                    .padding(horizontal = horizPad, vertical = vertPad)
             ) {
-                Box(
+                // Header Row
+                Row(
                     modifier = GlanceModifier
-                        .size(21.dp)
-                        .cornerRadius(11.dp)
-                        .background(ImageProvider(R.drawable.widget_header_icon_cyan_bg)),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(bottom = headerBottomPad)
+                        .clickable(openHomeAction),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        provider = ImageProvider(R.drawable.ic_widget_calendar),
-                        contentDescription = null,
-                        modifier = GlanceModifier.size(12.dp)
-                    )
-                }
-                Spacer(modifier = GlanceModifier.width(6.dp))
+                    Box(
+                        modifier = GlanceModifier
+                            .size(if (isCompact || isMedium) 20.dp else 21.dp)
+                            .cornerRadius(11.dp)
+                            .background(ImageProvider(R.drawable.widget_header_icon_cyan_bg)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            provider = ImageProvider(R.drawable.ic_widget_calendar),
+                            contentDescription = null,
+                            modifier = GlanceModifier.size(11.5.dp)
+                        )
+                    }
+                    Spacer(modifier = GlanceModifier.width(6.dp))
 
-                Column(modifier = GlanceModifier.defaultWeight()) {
-                    Text(
-                        text = if (isNarrow) "CLASSES" else "Today's Classes",
-                        style = TextStyle(
-                            color = if (isNarrow) textSecondary else textPrimary,
-                            fontSize = if (isNarrow) 10.5.sp else 14.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        maxLines = 1
-                    )
-                    if (!isCompact && !isNarrow) {
+                    Column(modifier = GlanceModifier.defaultWeight()) {
                         Text(
-                            text = todayDateFormatted,
+                            text = if (isNarrow) "CLASSES" else "Today's Classes",
                             style = TextStyle(
-                                color = textMuted,
+                                color = if (isNarrow) textSecondary else textPrimary,
+                                fontSize = if (isNarrow) 10.5.sp else 13.5.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            maxLines = 1
+                        )
+                        if (!isCompact && !isNarrow) {
+                            Text(
+                                text = todayDateFormatted,
+                                style = TextStyle(
+                                    color = textMuted,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    val markedCount = attendanceMap.size
+                    val totalCount = todayClasses.size
+                    val isAllMarked = markedCount == totalCount && totalCount > 0
+
+                    Box(
+                        modifier = GlanceModifier
+                            .cornerRadius(12.dp)
+                            .background(ImageProvider(R.drawable.widget_pill_glass))
+                            .padding(horizontal = if (isNarrow) 7.dp else 8.5.dp, vertical = 3.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val statusText = when {
+                            todayHoliday?.isAcademic == true -> "Holiday"
+                            totalCount > 0 && isNarrow -> "$totalCount"
+                            totalCount > 0 && markedCount > 0 -> "$markedCount/$totalCount done"
+                            totalCount > 0 -> "$totalCount Classes"
+                            else -> "Free"
+                        }
+                        val badgeColor = when {
+                            todayHoliday?.isAcademic == true || isAllMarked -> greenTint
+                            else -> cyanTint
+                        }
+                        Text(
+                            text = statusText,
+                            style = TextStyle(
+                                color = badgeColor,
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Bold
                             ),
                             maxLines = 1
                         )
                     }
                 }
 
-                val markedCount = attendanceMap.size
-                val totalCount = todayClasses.size
-                val isAllMarked = markedCount == totalCount && totalCount > 0
-
-                Box(
-                    modifier = GlanceModifier
-                        .cornerRadius(12.dp)
-                        .background(ImageProvider(R.drawable.widget_pill_glass))
-                        .padding(horizontal = if (isNarrow) 7.dp else 8.5.dp, vertical = 3.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val statusText = when {
-                        todayHoliday?.isAcademic == true -> "Holiday"
-                        totalCount > 0 && isNarrow -> "$totalCount"
-                        totalCount > 0 && markedCount > 0 -> "$markedCount/$totalCount done"
-                        totalCount > 0 -> "$totalCount Classes"
-                        else -> "Free"
-                    }
-                    val badgeColor = when {
-                        todayHoliday?.isAcademic == true || isAllMarked -> greenTint
-                        else -> cyanTint
-                    }
-                    Text(
-                        text = statusText,
-                        style = TextStyle(
-                            color = badgeColor,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        maxLines = 1
-                    )
-                }
-            }
-
-            if (todayHoliday?.isAcademic == true) {
-                Box(
-                    modifier = GlanceModifier
-                        .fillMaxSize()
-                        .cornerRadius(14.dp)
-                        .background(ImageProvider(R.drawable.widget_row_glass))
-                        .clickable(openHomeAction)
-                        .padding(12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            provider = ImageProvider(R.drawable.ic_widget_sun),
-                            contentDescription = null,
-                            modifier = GlanceModifier.size(20.dp)
-                        )
-                        Spacer(modifier = GlanceModifier.width(9.dp))
-                        Column {
-                            Text(
-                                text = "Academic Holiday",
-                                style = TextStyle(
-                                    color = greenTint,
-                                    fontSize = if (isCompact) 13.sp else 14.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                maxLines = 1
+                if (todayHoliday?.isAcademic == true) {
+                    Box(
+                        modifier = GlanceModifier
+                            .fillMaxSize()
+                            .cornerRadius(15.dp)
+                            .background(ImageProvider(R.drawable.widget_row_glass))
+                            .clickable(openHomeAction)
+                            .padding(12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(
+                                provider = ImageProvider(R.drawable.ic_widget_sun),
+                                contentDescription = null,
+                                modifier = GlanceModifier.size(20.dp)
                             )
-                            Text(
-                                text = todayHoliday.reason.ifBlank { "No classes scheduled today." },
-                                style = TextStyle(
-                                    color = textSecondary,
-                                    fontSize = 11.sp
-                                ),
-                                maxLines = 2
-                            )
+                            Spacer(modifier = GlanceModifier.width(9.dp))
+                            Column {
+                                Text(
+                                    text = "Academic Holiday",
+                                    style = TextStyle(
+                                        color = greenTint,
+                                        fontSize = if (isCompact) 13.sp else 14.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = todayHoliday.reason.ifBlank { "No classes scheduled today." },
+                                    style = TextStyle(
+                                        color = textSecondary,
+                                        fontSize = 11.sp
+                                    ),
+                                    maxLines = 2
+                                )
+                            }
                         }
                     }
-                }
-            } else if (todayClasses.isEmpty()) {
-                Box(
-                    modifier = GlanceModifier
-                        .fillMaxSize()
-                        .cornerRadius(14.dp)
-                        .background(ImageProvider(R.drawable.widget_row_glass))
-                        .clickable(openHomeAction)
-                        .padding(12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            provider = ImageProvider(R.drawable.ic_widget_check_seal),
-                            contentDescription = null,
-                            modifier = GlanceModifier.size(20.dp)
-                        )
-                        Spacer(modifier = GlanceModifier.width(9.dp))
-                        Column {
-                            Text(
-                                text = if (isNarrow) "Free Day" else "All Clear Today",
-                                style = TextStyle(
-                                    color = textPrimary,
-                                    fontSize = if (isCompact) 12.5.sp else 13.5.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                maxLines = 1
+                } else if (todayClasses.isEmpty()) {
+                    Box(
+                        modifier = GlanceModifier
+                            .fillMaxSize()
+                            .cornerRadius(15.dp)
+                            .background(ImageProvider(R.drawable.widget_row_glass))
+                            .clickable(openHomeAction)
+                            .padding(12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(
+                                provider = ImageProvider(R.drawable.ic_widget_check_seal),
+                                contentDescription = null,
+                                modifier = GlanceModifier.size(20.dp)
                             )
-                            Text(
-                                text = "No classes scheduled today.",
-                                style = TextStyle(
-                                    color = textSecondary,
-                                    fontSize = 11.sp
-                                ),
-                                maxLines = 1
-                            )
+                            Spacer(modifier = GlanceModifier.width(9.dp))
+                            Column {
+                                Text(
+                                    text = if (isNarrow) "Free Day" else "All Clear Today",
+                                    style = TextStyle(
+                                        color = textPrimary,
+                                        fontSize = if (isCompact) 12.5.sp else 13.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "No classes scheduled today.",
+                                    style = TextStyle(
+                                        color = textSecondary,
+                                        fontSize = 11.sp
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
-                }
-            } else {
-                LazyColumn(modifier = GlanceModifier.fillMaxWidth()) {
-                    items(todayClasses) { session ->
-                        val subjectName = coursesMap[session.courseId] ?: "Class Session"
-                        val courseCode = courseShortMap[session.courseId]
-                        val hexColor = courseColorMap[session.courseId]
-                        val stripeColor = parseHexColor(
-                            hexColor,
-                            accentPalette[todayClasses.indexOf(session) % accentPalette.size]
-                        )
-                        val attendanceStatus = attendanceMap[session.id]
-
-                        Box(
-                            modifier = GlanceModifier
-                                .fillMaxWidth()
-                                .padding(bottom = if (isCompact) 5.dp else 6.dp)
-                        ) {
-                            SplitTimeLiquidClassRow(
-                                session = session,
-                                subjectName = subjectName,
-                                courseCode = courseCode,
-                                attendanceStatus = attendanceStatus,
-                                stripeColor = stripeColor,
-                                textPrimary = textPrimary,
-                                textSecondary = textSecondary,
-                                textMuted = textMuted,
-                                cyanTint = cyanTint,
-                                greenTint = greenTint,
-                                isNarrow = isNarrow,
-                                isCompact = isCompact,
-                                openHomeAction = openHomeAction
+                } else {
+                    LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
+                        items(todayClasses) { session ->
+                            val subjectName = coursesMap[session.courseId] ?: "Class Session"
+                            val courseCode = courseShortMap[session.courseId]
+                            val hexColor = courseColorMap[session.courseId]
+                            val stripeColor = parseHexColor(
+                                hexColor,
+                                accentPalette[todayClasses.indexOf(session) % accentPalette.size]
                             )
+                            val attendanceStatus = attendanceMap[session.id]
+
+                            Box(
+                                modifier = GlanceModifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = rowBottomSpacing)
+                            ) {
+                                ClassRow(
+                                    session = session,
+                                    subjectName = subjectName,
+                                    courseCode = courseCode,
+                                    attendanceStatus = attendanceStatus,
+                                    stripeColor = stripeColor,
+                                    textPrimary = textPrimary,
+                                    textSecondary = textSecondary,
+                                    textMuted = textMuted,
+                                    cyanTint = cyanTint,
+                                    greenTint = greenTint,
+                                    isNarrow = isNarrow,
+                                    isCompact = isCompact,
+                                    isMedium = isMedium,
+                                    openHomeAction = openHomeAction
+                                )
+                            }
                         }
                     }
                 }
@@ -342,7 +371,7 @@ class ClassesWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun SplitTimeLiquidClassRow(
+    private fun ClassRow(
         session: ClassSession,
         subjectName: String,
         courseCode: String?,
@@ -355,6 +384,7 @@ class ClassesWidget : GlanceAppWidget() {
         greenTint: ColorProvider,
         isNarrow: Boolean,
         isCompact: Boolean,
+        isMedium: Boolean,
         openHomeAction: androidx.glance.action.Action
     ) {
         val isMarkedPresent = AttendanceStatus.isAttended(attendanceStatus)
@@ -378,12 +408,19 @@ class ClassesWidget : GlanceAppWidget() {
 
         val timeBadge = rememberClassTimeLabel(session.startTime, session.endTime)
 
+        val rowVertPad = when {
+            isCompact -> 4.5.dp
+            isMedium -> 5.dp
+            else -> 7.dp
+        }
+        val stripeH = if (isCompact || isMedium) 22.dp else 25.dp
+
         Row(
             modifier = GlanceModifier
                 .fillMaxWidth()
-                .cornerRadius(14.dp)
+                .cornerRadius(15.dp)
                 .background(ImageProvider(R.drawable.widget_row_glass))
-                .padding(horizontal = 9.dp, vertical = if (isCompact) 6.5.dp else 8.dp),
+                .padding(horizontal = 9.dp, vertical = rowVertPad),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Left Split-Time Column
@@ -405,7 +442,7 @@ class ClassesWidget : GlanceAppWidget() {
                         text = session.endTime.take(5),
                         style = TextStyle(
                             color = textMuted,
-                            fontSize = 9.sp,
+                            fontSize = 8.5.sp,
                             fontWeight = FontWeight.Medium
                         ),
                         maxLines = 1
@@ -423,7 +460,7 @@ class ClassesWidget : GlanceAppWidget() {
             Box(
                 modifier = GlanceModifier
                     .width(3.dp)
-                    .height(26.dp)
+                    .height(stripeH)
                     .cornerRadius(2.dp)
                     .background(activeStripe)
             ) {}
@@ -479,13 +516,13 @@ class ClassesWidget : GlanceAppWidget() {
 
             Spacer(modifier = GlanceModifier.width(6.dp))
 
-            // 1-Tap Liquid Attendance Pills
+            // 1-Tap Attendance Pills
             when {
                 isMarkedPresent -> {
                     Box(
                         modifier = GlanceModifier
-                            .cornerRadius(9.dp)
-                            .background(ColorProvider(R.color.widget_present_bg))
+                            .cornerRadius(100.dp)
+                            .background(ImageProvider(R.drawable.widget_present_pill_bg))
                             .padding(horizontal = if (isNarrow) 7.dp else 8.dp, vertical = 3.5.dp)
                             .clickable(presentAction),
                         contentAlignment = Alignment.Center
@@ -504,8 +541,8 @@ class ClassesWidget : GlanceAppWidget() {
                 isMarkedAbsent -> {
                     Box(
                         modifier = GlanceModifier
-                            .cornerRadius(9.dp)
-                            .background(ColorProvider(R.color.widget_absent_bg))
+                            .cornerRadius(100.dp)
+                            .background(ImageProvider(R.drawable.widget_absent_pill_bg))
                             .padding(horizontal = if (isNarrow) 7.dp else 8.dp, vertical = 3.5.dp)
                             .clickable(absentAction),
                         contentAlignment = Alignment.Center
@@ -525,8 +562,8 @@ class ClassesWidget : GlanceAppWidget() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = GlanceModifier
-                                .cornerRadius(8.dp)
-                                .background(ColorProvider(R.color.widget_present_bg))
+                                .cornerRadius(100.dp)
+                                .background(ImageProvider(R.drawable.widget_present_pill_bg))
                                 .padding(horizontal = 6.5.dp, vertical = 3.5.dp)
                                 .clickable(presentAction),
                             contentAlignment = Alignment.Center
@@ -545,8 +582,8 @@ class ClassesWidget : GlanceAppWidget() {
 
                         Box(
                             modifier = GlanceModifier
-                                .cornerRadius(8.dp)
-                                .background(ColorProvider(R.color.widget_absent_bg))
+                                .cornerRadius(100.dp)
+                                .background(ImageProvider(R.drawable.widget_absent_pill_bg))
                                 .padding(horizontal = 6.5.dp, vertical = 3.5.dp)
                                 .clickable(absentAction),
                             contentAlignment = Alignment.Center
@@ -608,5 +645,18 @@ class ClassesWidget : GlanceAppWidget() {
         } catch (_: Exception) {
             fallback
         }
+    }
+}
+
+internal fun resolveSystemWidgetCornerDp(context: Context): Float {
+    val fallback = 24f
+    return try {
+        val id = android.R.dimen.system_app_widget_background_radius
+        val px = context.resources.getDimension(id)
+        val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+        val dp = px / density
+        if (dp in 12f..36f) dp else fallback
+    } catch (_: Throwable) {
+        fallback
     }
 }

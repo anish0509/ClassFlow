@@ -9,7 +9,6 @@ import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -44,31 +43,25 @@ import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Bold
 import com.adamglin.phosphoricons.bold.Plus
+import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlass
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.glass.agsl.depth.LiquidDepthShadow
 import com.anish18.classflow.core.designsystem.glass.agsl.drawLiquidGlass
-import com.anish18.classflow.core.designsystem.glass.agsl.effects.applyLiquidGlassEffects
-import com.anish18.classflow.core.designsystem.glass.agsl.shapes.LiquidCapsule
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.applyIos27RegularGlass
 import com.anish18.classflow.core.designsystem.glass.agsl.shapes.LiquidRoundedCornerStyle
 import com.anish18.classflow.core.designsystem.glass.agsl.shapes.LiquidRoundedRectangle
 import com.anish18.classflow.core.designsystem.glass.agsl.sources.LiquidEmptySource
@@ -112,10 +105,11 @@ fun LiquidAddMenu(
     @Suppress("UNUSED_PARAMETER") accentColor: Color = Color.Unspecified,
     backdrop: Backdrop = LocalBackdrop.current,
     liquidBackdrop: LiquidGlassBackdrop = LocalLiquidGlassBackdrop.current ?: remember(backdrop) { backdrop.toLiquidGlassBackdrop() },
-    buttonSize: Dp = 60.dp,
+    buttonSize: Dp = 62.dp,
     panelWidth: Dp = 232.dp,
     panelHeight: Dp = 310.dp,
     panelGap: Dp = 10.dp,
+    showButton: Boolean = true,
     onButtonPositioned: ((Rect) -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
@@ -144,6 +138,7 @@ fun LiquidAddMenu(
 
     val closing = !transition.targetState
     val isMenuAlive = isOpen || progress > 0.005f
+    if (!showButton && !isMenuAlive) return
 
     val contentColor = if (isDark) Color.White else Color(0xFF0B0F16)
     val panelSurfaceColor = if (isDark) {
@@ -224,21 +219,24 @@ fun LiquidAddMenu(
                         backdrop = effectiveLiquidGlassBackdrop,
                         shape = { LiquidRoundedRectangle(26.dp, LiquidRoundedCornerStyle.Continuous) },
                         effects = {
-                            applyLiquidGlassEffects(
+                            applyIos27RegularGlass(
                                 density = density,
-                                adaptiveLuminance = false,
-                                luminance = if (!isDark) 0.72f else 0.26f,
-                                blurRadiusPx = with(density) { 26.dp.toPx() },
-                                refractionHeightPx = with(density) { 20.dp.toPx() },
-                                refractionAmountPx = with(density) { 36.dp.toPx() },
-                                useVibrancy = true
+                                isLightTheme = !isDark,
+                                tint = if (isDark) Color(0xFF1F1F24) else Color.White,
+                                tintAmount = if (isDark) 0.48f else 0.44f,
+                                frostDp = 16.dp,
+                                refractionHeightDp = 22.dp,
+                                refractionAmountDp = 42.dp,
+                                lightIntensity = 0.65f,
                             )
                         },
-                        specular = {
-                            LiquidSpecular.Default.copy(alpha = if (!isDark) 0.36f else 0.22f)
+                        specular = if (LiquidGlass.supportsRefraction) null else {
+                            { LiquidSpecular.Default.copy(alpha = if (!isDark) 0.36f else 0.22f) }
                         },
                         depthShadow = { LiquidDepthShadow.Default },
-                        onDrawSurface = { drawRect(panelSurfaceColor) }
+                        onDrawSurface = if (LiquidGlass.supportsRefraction) null else {
+                            { drawRect(panelSurfaceColor) }
+                        }
                     )
                     .pointerInput(isOpen, items) {
                         if (!isOpen || items.isEmpty()) return@pointerInput
@@ -390,81 +388,29 @@ fun LiquidAddMenu(
             }
         }
 
-        // Action Button — positioned at bottom end, matching iOS (keeps crisp + icon even while Quick Add is open)
-        Box(
-            modifier = Modifier
-                .padding(end = 16.dp, bottom = 14.dp)
-                .size(buttonSize)
-                .onGloballyPositioned { coordinates ->
-                    onButtonPositioned?.invoke(coordinates.boundsInWindow())
-                }
-                .drawLiquidGlass(
-                    backdrop = effectiveLiquidGlassBackdrop,
-                    shape = { LiquidCapsule() },
-                    specular = {
-                        LiquidSpecular.Default.copy(
-                            width = 0.70.dp,
-                            blurRadius = 0.28.dp,
-                            alpha = if (!isDark) 0.58f else 0.34f
-                        )
-                    },
-                    depthShadow = {
-                        LiquidDepthShadow(
-                            radius = 16.dp,
-                            offset = DpOffset(0.dp, 6.dp),
-                            color = Color.Black.copy(alpha = if (!isDark) 0.10f else 0.40f)
-                        )
-                    },
-                    effects = {
-                        applyLiquidGlassEffects(
-                            density = density,
-                            adaptiveLuminance = false,
-                            luminance = if (!isDark) 0.72f else 0.28f,
-                            blurRadiusPx = with(density) { 2.0.dp.toPx() },
-                            refractionHeightPx = with(density) { 10.5.dp.toPx() },
-                            refractionAmountPx = with(density) { 22.dp.toPx() },
-                            depthEffect = true,
-                            useVibrancy = true
-                        )
-                    },
-                    onDrawSurface = {
-                        val containerColor = if (!isDark) {
-                            Color(0xFFFAFAFC).copy(alpha = 0.42f)
-                        } else {
-                            Color(0xFF17171C).copy(alpha = 0.24f)
+        if (showButton) {
+            LiquidFloatingActionOrb(
+                onClick = onToggleOpen,
+                contentDescription = if (isOpen) "Close menu" else "Add item",
+                buttonSize = buttonSize,
+                backdrop = backdrop,
+                liquidBackdrop = effectiveLiquidGlassBackdrop,
+                onButtonPositioned = onButtonPositioned,
+                modifier = Modifier.padding(end = 16.dp, bottom = 14.dp)
+            ) {
+                Icon(
+                    imageVector = PhosphorIcons.Bold.Plus,
+                    contentDescription = null,
+                    tint = if (isDark) Color(0xFFFFFFFF) else Color(0xFF000000),
+                    modifier = Modifier
+                        .size(21.dp)
+                        .graphicsLayer {
+                            val s = 1f - 0.06f * progress.coerceIn(0f, 1f)
+                            scaleX = s
+                            scaleY = s
                         }
-                        drawRect(containerColor)
-                    }
                 )
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onPress = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            tryAwaitRelease()
-                        },
-                        onTap = {
-                            onToggleOpen()
-                        }
-                    )
-                }
-                .semantics {
-                    role = Role.Button
-                    contentDescription = if (isOpen) "Close menu" else "Add item"
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = PhosphorIcons.Bold.Plus,
-                contentDescription = null,
-                tint = if (isDark) Color(0xFFFFFFFF) else Color(0xFF000000),
-                modifier = Modifier
-                    .size(21.dp)
-                    .graphicsLayer {
-                        val s = 1f - 0.06f * progress.coerceIn(0f, 1f)
-                        scaleX = s
-                        scaleY = s
-                    }
-            )
+            }
         }
     }
 }

@@ -86,7 +86,9 @@ class LiquidGlassLayer internal constructor(
     ) {
         if (!isAGSLShaderSupported()) contentVersion
         val coordinates = coordinates ?: return
+        if (!coordinates.isAttached) return
         val layerCoordinates = layerCoordinates
+        if (layerCoordinates != null && !layerCoordinates.isAttached) return
         withTransform({
             if (layerBlock != null) {
                 with(obtainLiquidLayerTransformScope()) { inverseTransform(density, layerBlock) }
@@ -96,8 +98,12 @@ class LiquidGlassLayer internal constructor(
                     try {
                         layerCoordinates.localPositionOf(coordinates)
                     } catch (_: Exception) {
-                        // TODO: outer transformations lead to wrong position calculation
-                        coordinates.positionInWindow() - layerCoordinates.positionInWindow()
+                        if (!coordinates.isAttached || !layerCoordinates.isAttached) {
+                            androidx.compose.ui.geometry.Offset.Zero
+                        } else {
+                            // TODO: outer transformations lead to wrong position calculation
+                            coordinates.positionInWindow() - layerCoordinates.positionInWindow()
+                        }
                     }
                 translate(-offset.x, -offset.y)
             }

@@ -18,6 +18,9 @@ interface AttendanceDao {
     @Query("SELECT * FROM attendance WHERE classId = :classId AND date = :date LIMIT 1")
     suspend fun getAttendanceForClassAndDate(classId: String, date: String): Attendance?
 
+    @Query("SELECT * FROM attendance WHERE date = :date OR shiftedToDate = :date")
+    suspend fun getAttendanceForDateOrShiftedTo(date: String): List<Attendance>
+
     @Query("SELECT * FROM attendance WHERE id = :id")
     suspend fun getAttendanceById(id: String): Attendance?
 
