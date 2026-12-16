@@ -44,13 +44,13 @@ On Android, custom **AGSL RuntimeShaders** (`API 33+`) with smooth `RenderEffect
 
 <div align="center">
 
-| Today (Android Dark) | Week Grid (Android) | Course Details & Goal Menu |
+| Today View | Week Timetable | Course Details & Goal Menu |
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/today.png" width="215" alt="Today View" /> | <img src="docs/screenshots/week.png" width="215" alt="Week Timetable" /> | <img src="docs/screenshots/course-details.png" width="215" alt="Course Details & Attendance Goal" /> |
 
-| Flow AI Assistant | Home Widgets Preview | Today (iOS Dark) |
+| Flow AI Assistant | Home Widgets Preview | Settings |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/flow-ai.png" width="215" alt="Flow AI Assistant" /> | <img src="docs/screenshots/widgets.png" width="215" alt="Home Screen Widgets" /> | <img src="docs/screenshots/ios-today.png" width="215" alt="Native iOS Today View" /> |
+| <img src="docs/screenshots/flow-ai.png" width="215" alt="Flow AI Assistant" /> | <img src="docs/screenshots/widgets.png" width="215" alt="Home Screen Widgets" /> | <img src="docs/screenshots/settings.png" width="215" alt="Settings" /> |
 
 </div>
 
