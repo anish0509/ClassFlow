@@ -7,12 +7,8 @@
     <item name="android:scrollbarTrackVertical">@android:color/transparent</item>
   </style>
 
-  <style name="Theme.App.SplashScreen" parent="Theme.AppCompat.DayNight.NoActionBar">
-    <item name="android:windowBackground">@android:color/black</item>
-  </style>
-
   <!-- Override Glance.AppWidget.List to completely remove scrollbars from Glance LazyColumn widgets -->
-  <style name="Glance.AppWidget.List" parent="">
+  <style name="Glance.AppWidget.List" parent="" tools:override="true">
     <item name="android:scrollbars">none</item>
     <item name="android:fastScrollEnabled">false</item>
     <item name="android:scrollbarThumbVertical">@android:color/transparent</item>

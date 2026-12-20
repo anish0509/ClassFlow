@@ -486,7 +486,7 @@ private fun LiquidGlassMenuOverlaySurface(
         if (supportsGlass) GlassRenderer(composeDensity.density, composeDensity.density * FieldStepDp) else null
     }
     val nodes = remember(supportsGlass) {
-        if (supportsGlass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             RenderNodesHolder()
         } else {
             null

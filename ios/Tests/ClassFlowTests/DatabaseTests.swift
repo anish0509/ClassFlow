@@ -201,10 +201,11 @@ final class DatabaseTests: XCTestCase {
         XCTAssertTrue(forecast.canBunk)
         XCTAssertEqual(forecast.count, 1)
         
-        // Adding an academic holiday clears attendance on that date
+        // Non-destructive policy: academic holidays preserve existing attendance rows
+        // while flagging the date as an academic holiday for display & reminder suppression.
         store.addHoliday(HolidayItem(id: "hol-dec2", date: "2026-12-02", reason: "Founders Day", isAcademic: true))
         XCTAssertTrue(store.isAcademicHoliday(date: "2026-12-02"))
-        XCTAssertNil(store.attendanceRecord(for: "manual", courseId: c2.id, date: "2026-12-02"))
+        XCTAssertNotNil(store.attendanceRecord(for: "manual", courseId: c2.id, date: "2026-12-02"))
     }
     
     func testActiveSemesterScopingAndClashDetection() throws {
@@ -573,11 +574,13 @@ final class DatabaseTests: XCTestCase {
 
         store.addHoliday(HolidayItem(id: "hol-a", date: "2026-12-18", reason: "Old Holiday", isAcademic: false))
         store.addHoliday(HolidayItem(id: "hol-b", date: "2026-12-18", reason: "Convocation Break", isAcademic: true))
+        store.addHoliday(HolidayItem(id: "hol-c", date: "2026-12-18", reason: "Convocation Break", isAcademic: true))
 
         let persisted = try db.holidayDao.getByDate("2026-12-18")
-        XCTAssertEqual(persisted.count, 1)
-        XCTAssertEqual(persisted.first?.reason, "Convocation Break")
-        XCTAssertEqual(persisted.first?.isAcademic, true)
+        // Schema v5 aligns with Android Room: UNIQUE(date, reason) deduplicates exact duplicates
+        // while allowing distinct holiday reasons on the same date.
+        XCTAssertEqual(persisted.count, 2)
+        XCTAssertTrue(persisted.contains(where: { $0.reason == "Convocation Break" && $0.isAcademic }))
 
         // Direct planner call with duplicate dates must never crash and prefers academic holiday
         let cal = Calendar(identifier: .gregorian)
@@ -672,7 +675,9 @@ final class DatabaseTests: XCTestCase {
         store.addCourse(course)
         let monBiWeekly = ClassSession(id: "s-ics", courseId: course.id, dayOfWeek: "monday", startTime: "09:00", endTime: "10:00", room: "Room A, 101", semesterId: sem.id, repeatMode: "bi-weekly")
         store.addClassSession(monBiWeekly)
-        store.addHoliday(HolidayItem(id: "h-ics", date: "2026-10-05", reason: "Fall Break", isAcademic: true))
+        // 2026-08-03 is Monday (week 0); bi-weekly Monday occurs on 2026-10-12 (week 10), not 2026-10-05 (week 9).
+        store.addHoliday(HolidayItem(id: "h-ics-even", date: "2026-10-12", reason: "Fall Break", isAcademic: true))
+        store.addHoliday(HolidayItem(id: "h-ics-odd", date: "2026-10-05", reason: "Off-Cycle Holiday", isAcademic: true))
 
         let ics = store.exportICS()
         XCTAssertTrue(ics.contains("DTSTART;TZID="))
@@ -680,7 +685,8 @@ final class DatabaseTests: XCTestCase {
         XCTAssertFalse(ics.contains(":20260801T090000"))
         XCTAssertTrue(ics.contains("RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO;UNTIL=20261220T235959Z"))
         XCTAssertTrue(ics.contains("EXDATE;TZID="))
-        XCTAssertTrue(ics.contains(":20261005T090000"))
+        XCTAssertTrue(ics.contains(":20261012T090000"))
+        XCTAssertFalse(ics.contains("EXDATE;TZID=\(TimeZone.current.identifier):20261005T090000"))
         XCTAssertTrue(ics.contains("Systems\\, C++ & OS\\; Lab"))
         XCTAssertTrue(ics.contains("Room A\\, 101"))
     }
@@ -715,20 +721,10 @@ final class DatabaseTests: XCTestCase {
         let jsonData = try JSONEncoder().encode(snapshot)
         XCTAssertGreaterThan(jsonData.count, 80_000)
 
-        // Compress raw deflate and wrap in minimal valid RFC 1952 GZIP frame + 8-byte trailer
-        let dstCapacity = jsonData.count + 512
-        let dst = UnsafeMutablePointer<UInt8>.allocate(capacity: dstCapacity)
-        defer { dst.deallocate() }
-        let compressedCount = jsonData.withUnsafeBytes { raw -> Int in
-            guard let ptr = raw.bindMemory(to: UInt8.self).baseAddress else { return 0 }
-            return compression_encode_buffer(dst, dstCapacity, ptr, jsonData.count, nil, COMPRESSION_ZLIB)
-        }
-        XCTAssertGreaterThan(compressedCount, 0)
-        XCTAssertLessThan(compressedCount * 8, jsonData.count) // Would fail fixed 8x buffer!
-
-        var gzip = Data([0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03])
-        gzip.append(dst, count: compressedCount)
-        gzip.append(Data(repeating: 0, count: 8))
+        // Produce a valid RFC 1952 GZIP stream (including CRC32 + ISIZE trailer) with >8x compression.
+        let gzip = try AutoBackupManager.gzip(jsonData)
+        XCTAssertGreaterThan(gzip.count, 18)
+        XCTAssertLessThan(gzip.count * 8, jsonData.count) // Would fail fixed 8x buffer!
 
         let b64url = gzip.base64EncodedString()
             .replacingOccurrences(of: "+", with: "-")
@@ -956,7 +952,7 @@ final class DatabaseTests: XCTestCase {
         }
 
         let db = try TimetableDatabase(url: url, migrateLegacyJSONIfNeeded: false)
-        XCTAssertEqual(try db.engine.schemaVersion, 4)
+        XCTAssertEqual(try db.engine.schemaVersion, TimetableSchema.currentVersion)
 
         let records = try db.attendanceDao.getAll()
         XCTAssertEqual(records.count, 1)

@@ -31,12 +31,12 @@ val hasKeystore = !keystorePath.isNullOrBlank() &&
 
 android {
     namespace = "com.anish18.classflow"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.anish18.classflow"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 20427
         versionName = "1.0.0"
 
@@ -98,12 +98,12 @@ ksp {
 
 dependencies {
     // Core AndroidX
-    implementation("androidx.core:core-ktx:1.12.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
-    implementation("androidx.activity:activity-compose:1.8.2")
-    implementation("androidx.appcompat:appcompat:1.6.1")
-    implementation("androidx.startup:startup-runtime:1.1.1")
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.startup:startup-runtime:1.2.0")
 
     // Compose
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
@@ -118,7 +118,7 @@ dependencies {
     implementation("com.adamglin:phosphor-icon:1.0.0")
 
     // Navigation
-    implementation("androidx.navigation:navigation-compose:2.7.7")
+    implementation("androidx.navigation:navigation-compose:2.8.9")
 
     // Hilt DI
     implementation("com.google.dagger:hilt-android:2.56.2")
@@ -126,19 +126,19 @@ dependencies {
     implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
 
     // Room Database
-    val roomVersion = "2.7.0"
+    val roomVersion = "2.7.1"
     implementation("androidx.room:room-runtime:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
 
     // Lifecycle Viewmodel
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
 
     // Coil Image Loading (Useful for backgrounds/wallpapers)
     implementation("io.coil-kt:coil-compose:2.5.0")
 
     // JSON Serialization
-    implementation("com.google.code.gson:gson:2.10.1")
+    implementation("com.google.code.gson:gson:2.11.0")
 
     // QR Code generation and decoding
     implementation("com.google.zxing:core:3.5.3")
@@ -150,14 +150,14 @@ dependencies {
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
 
     // Jetpack Glance (Compose for App Widgets)
-    implementation("androidx.glance:glance-appwidget:1.0.0")
-    implementation("androidx.glance:glance-material3:1.0.0")
+    implementation("androidx.glance:glance-appwidget:1.1.1")
+    implementation("androidx.glance:glance-material3:1.1.1")
 
     // Testing
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
-    androidTestImplementation("androidx.test.ext:junit:1.1.5")
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.10.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-tooling")
