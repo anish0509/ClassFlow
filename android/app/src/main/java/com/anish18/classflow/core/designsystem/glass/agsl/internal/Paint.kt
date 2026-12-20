@@ -13,7 +13,10 @@ internal fun Paint.blur(radius: Float) {
 }
 
 internal fun Paint.setAGSLShader(runtimeShader: LiquidShader?) {
-    this.asFrameworkPaint().shader =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) runtimeShader?.asPlatformShaderOrNull()
-        else null
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val shader: android.graphics.Shader? = runtimeShader?.asPlatformShaderOrNull()
+        this.asFrameworkPaint().shader = shader
+    } else {
+        this.asFrameworkPaint().shader = null
+    }
 }

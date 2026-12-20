@@ -300,9 +300,10 @@ fun Modifier.iosProgressiveTopBarBackdrop(
             // blur() expands the offscreen layer by `padding` pixels around all edges,
             // so composable-local Y=0 starts at `coord.y = padding` inside the shader.
             val layerYPadding = padding
-            runtimeShaderEffect(
-                "ProgressiveTopEdgeFade",
-                """
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                runtimeShaderEffect(
+                    "ProgressiveTopEdgeFade",
+                    """
     uniform shader content;
     uniform float2 size;
     uniform float yOffset;
@@ -326,15 +327,16 @@ fun Modifier.iosProgressiveTopBarBackdrop(
         float tintStrength = mix(topTintAlpha, bottomTintAlpha, tt);
         return mix(blurred, tint, tintStrength) * mask;
     }""",
-                "content"
-            ) {
-                setFloatUniform("size", size.width, size.height)
-                setFloatUniform("yOffset", layerYPadding)
-                setColorUniform("tint", tintColor)
-                setFloatUniform("topTintAlpha", topTintAlpha)
-                setFloatUniform("bottomTintAlpha", bottomTintAlpha)
-                setFloatUniform("edgeProgress", progress)
-                setFloatUniform("fadeStartFraction", fadeStartFraction)
+                    "content"
+                ) {
+                    setFloatUniform("size", size.width, size.height)
+                    setFloatUniform("yOffset", layerYPadding)
+                    setColorUniform("tint", tintColor)
+                    setFloatUniform("topTintAlpha", topTintAlpha)
+                    setFloatUniform("bottomTintAlpha", bottomTintAlpha)
+                    setFloatUniform("edgeProgress", progress)
+                    setFloatUniform("fadeStartFraction", fadeStartFraction)
+                }
             }
         }
     )

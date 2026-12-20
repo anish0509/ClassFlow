@@ -17,7 +17,10 @@ internal fun Paint.blur(radius: Float) {
 }
 
 internal fun Paint.setRuntimeShader(runtimeShader: RuntimeShader?) {
-    asFrameworkPaint().shader =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) runtimeShader?.platformShader
-        else null
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val shader: android.graphics.Shader? = runtimeShader?.platformShader
+        asFrameworkPaint().shader = shader
+    } else {
+        asFrameworkPaint().shader = null
+    }
 }
