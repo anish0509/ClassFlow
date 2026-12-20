@@ -11,6 +11,13 @@ import com.anish18.classflow.core.ai.ChatMessage
 import com.anish18.classflow.core.ai.ConfirmationStatus
 import com.anish18.classflow.core.ai.GeminiAssistantClient
 import com.anish18.classflow.core.ai.PendingActionKind
+import com.anish18.classflow.core.ai.generateRevisionPlan
+import com.anish18.classflow.core.ai.getProactiveSuggestions
+import com.anish18.classflow.core.ai.markExamDoneById
+import com.anish18.classflow.core.ai.markSessionAttendance
+import com.anish18.classflow.core.ai.markTaskDoneById
+import com.anish18.classflow.core.ai.removeHolidayById
+import com.anish18.classflow.core.ai.toggleSyllabusTopicById
 import com.anish18.classflow.core.data.model.AttendanceStatus
 import com.anish18.classflow.core.data.repository.AppSettings
 import dagger.hilt.android.lifecycle.HiltViewModel

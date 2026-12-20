@@ -21,6 +21,9 @@
 		7B11141155DB45AAB68ACEEE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3FF4FD77857944CBA88648C2 /* Assets.xcassets */; };
 		7B2FA71AF78B44E0AE8C0AF8 /* Exam.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42151B05578B4806A74C7503 /* Exam.swift */; };
 		80DF15F27BBB4FE0AF23523D /* FlowAiView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EC555992A264F7C8203DD5A /* FlowAiView.swift */; };
+		CF4000000000000000000001 /* FlowAiModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3000000000000000000001 /* FlowAiModels.swift */; };
+		CF4000000000000000000002 /* FlowAiGeminiClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3000000000000000000002 /* FlowAiGeminiClient.swift */; };
+		CF4000000000000000000003 /* FlowAiToolExecutor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3000000000000000000003 /* FlowAiToolExecutor.swift */; };
 		8521F3E6714B480AB32BB238 /* LiquidGlassBottomTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05862D6DA1BB45AAB5FA64F6 /* LiquidGlassBottomTabs.swift */; };
 		87810323F7FE46D99A74A61E /* Course.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0C02BBF5884C13BA165420 /* Course.swift */; };
 		98DB7B8786C54AD8B806A446 /* Holiday.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4C3B8F9F8F141A9816CC56A /* Holiday.swift */; };
@@ -140,6 +143,9 @@
 		7CAE5FD82D014C8784B1EAD0 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		7DED6DA16B4D4D9291BC962F /* LiquidGlassModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidGlassModifier.swift; sourceTree = "<group>"; };
 		8EC555992A264F7C8203DD5A /* FlowAiView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiView.swift; sourceTree = "<group>"; };
+		CF3000000000000000000001 /* FlowAiModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiModels.swift; sourceTree = "<group>"; };
+		CF3000000000000000000002 /* FlowAiGeminiClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiGeminiClient.swift; sourceTree = "<group>"; };
+		CF3000000000000000000003 /* FlowAiToolExecutor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiToolExecutor.swift; sourceTree = "<group>"; };
 		90D032EF055140859B3C3974 /* TimetableStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableStore.swift; sourceTree = "<group>"; };
 		93E3190109E8468E869B1D89 /* ClassesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassesView.swift; sourceTree = "<group>"; };
 		A11E48301548483B89912001 /* AppleGlassSDK.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleGlassSDK.swift; sourceTree = "<group>"; };
@@ -302,6 +308,9 @@
 			isa = PBXGroup;
 			children = (
 				8EC555992A264F7C8203DD5A /* FlowAiView.swift */,
+				CF3000000000000000000001 /* FlowAiModels.swift */,
+				CF3000000000000000000002 /* FlowAiGeminiClient.swift */,
+				CF3000000000000000000003 /* FlowAiToolExecutor.swift */,
 			);
 			path = Assistant;
 			sourceTree = "<group>";
@@ -664,6 +673,9 @@
 				C791AC8DF1934B83BE9C5282 /* SettingsView.swift in Sources */,
 				14BC5092FF204B3C957C4021 /* TimetableQR.swift in Sources */,
 				80DF15F27BBB4FE0AF23523D /* FlowAiView.swift in Sources */,
+				CF4000000000000000000001 /* FlowAiModels.swift in Sources */,
+				CF4000000000000000000002 /* FlowAiGeminiClient.swift in Sources */,
+				CF4000000000000000000003 /* FlowAiToolExecutor.swift in Sources */,
 				D64ADAE2EFF748D0B271ED16 /* AddClassDialog.swift in Sources */,
 				C11E48301548483B89912005 /* AddCourseDialog.swift in Sources */,
 				992373B2E28D4D3FAB8BD30A /* AddTaskDialog.swift in Sources */,
