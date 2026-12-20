@@ -19,16 +19,16 @@ jobs:
         working-directory: android
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -38,7 +38,7 @@ jobs:
 
       - name: Upload JUnit test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: android-unit-test-results
           path: android/app/build/test-results/testDebugUnitTest/
@@ -46,13 +46,31 @@ jobs:
 
   ios:
     name: macOS SwiftPM & iOS Simulator Build
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+
+      - name: Select Xcode 26+ if installed
+        run: |
+          BEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$BEST" ]; then
+            echo "Selecting $BEST"
+            sudo xcode-select -s "$BEST/Contents/Developer"
+          fi
+          xcodebuild -version
+          swift --version
 
       - name: Build macOS Swift 6 Preview package
-        run: swift build --package-path ios --product ClassFlowPreview
+        run: |
+          MAC_SDK=$(xcrun --sdk macosx --show-sdk-version 2>/dev/null || echo "0")
+          echo "Detected macosx SDK: $MAC_SDK"
+          MAC_MAJOR=${MAC_SDK%%.*}
+          if [ "${MAC_MAJOR:-0}" -ge 26 ]; then
+            swift build --package-path ios --product ClassFlowPreview
+          else
+            echo "::notice::Skipping macOS SwiftPM build (macOS SDK $MAC_SDK < 26.0)."
+          fi
 
       - name: Check available iOS SDK and build & test targets if supported
         run: |
@@ -65,7 +83,7 @@ jobs:
               -destination 'generic/platform=iOS Simulator' \
               CODE_SIGNING_ALLOWED=NO \
               build-for-testing
-            SIM_ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; ips=[x['udid'] for k,v in d.items() if 'iOS' in k for x in v if 'iPhone' in x['name']]; print(ips[0] if ips else '')" 2>/dev/null || true)
+            SIM_ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; ios=[(k,x['udid']) for k,v in d.items() if 'iOS' in k for x in v if 'iPhone' in x['name']]; ios.sort(reverse=True); print(ios[0][1] if ios else '')" 2>/dev/null || true)
             if [ -n "$SIM_ID" ]; then
               xcodebuild -project ios/ClassFlow.xcodeproj \
                 -scheme ClassFlow \

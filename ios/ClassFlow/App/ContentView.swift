@@ -72,6 +72,7 @@ public struct ContentView: View {
             Tab("Settings", image: "TabSettings", value: AppTab.settings) {
                 SettingsView()
             }
+            #if compiler(>=6.4)
             if #available(iOS 27.0, macOS 27.0, *) {
                 Tab(
                     selectedTab == .settings ? "Search" : "Add",
@@ -91,6 +92,16 @@ public struct ContentView: View {
                     Color.clear
                 }
             }
+            #else
+            Tab(
+                selectedTab == .settings ? "Search" : "Add",
+                systemImage: selectedTab == .settings ? "magnifyingglass" : (nav.showingActionMenu ? "xmark" : "plus"),
+                value: AppTab.action,
+                role: .search
+            ) {
+                Color.clear
+            }
+            #endif
         }
         #if os(iOS)
         .background(ActionTabLocator(frame: $actionFrame, active: nav.showingActionMenu || nav.isSettingsSearchOpen))
