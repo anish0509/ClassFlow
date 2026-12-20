@@ -42,7 +42,7 @@ import com.anish18.classflow.core.designsystem.components.liquidIosSheetBackgrou
 import com.anish18.classflow.core.designsystem.components.parseCourseColorSafe
 import com.anish18.classflow.core.designsystem.components.parseMinutesFromTimeString
 import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
+import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
 import com.anish18.classflow.core.designsystem.theme.NeonGreen
 import com.anish18.classflow.core.designsystem.theme.NeonOrange
 import com.anish18.classflow.core.designsystem.theme.NeonRed

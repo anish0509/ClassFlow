@@ -30,18 +30,18 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.lerp
-import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.layerBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberLayerBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.interaction.DampedDragAnimation
-import com.anish18.classflow.core.designsystem.glass.backdrop.drawBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.blur
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.lens
-import com.anish18.classflow.core.designsystem.glass.backdrop.highlight.Highlight
-import com.anish18.classflow.core.designsystem.glass.backdrop.shadow.InnerShadow
-import com.anish18.classflow.core.designsystem.glass.backdrop.shadow.Shadow
+import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.interaction.DampedDragAnimation
+import com.anish18.classflow.core.designsystem.glass.engine.drawBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.effects.blur
+import com.anish18.classflow.core.designsystem.glass.engine.effects.lens
+import com.anish18.classflow.core.designsystem.glass.engine.highlight.Highlight
+import com.anish18.classflow.core.designsystem.glass.engine.shadow.InnerShadow
+import com.anish18.classflow.core.designsystem.glass.engine.shadow.Shadow
 import com.anish18.classflow.core.designsystem.glass.shapes.Capsule
 import kotlinx.coroutines.flow.collectLatest
 
@@ -210,7 +210,7 @@ fun LiquidToggle(
                         Highlight(
                             width = 1.dp,
                             alpha = progress,
-                            style = com.anish18.classflow.core.designsystem.glass.backdrop.highlight.HighlightStyle.Default(
+                            style = com.anish18.classflow.core.designsystem.glass.engine.highlight.HighlightStyle.Default(
                                 angle = 45f,
                                 color = Color.White.copy(alpha = 0.50f),
                                 falloff = 2f

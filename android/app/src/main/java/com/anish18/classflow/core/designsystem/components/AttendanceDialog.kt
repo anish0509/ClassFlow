@@ -37,14 +37,13 @@ import com.anish18.classflow.core.designsystem.theme.InterFontFamily
 import com.anish18.classflow.core.designsystem.theme.TextPrimary
 import com.anish18.classflow.core.designsystem.theme.TextSecondary
 import com.anish18.classflow.core.designsystem.theme.ThemeState
-import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
+import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenu
 import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuDivider
 import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuItem
 import com.anish18.classflow.core.designsystem.glass.agsl.components.liquidMenuItemReveal
 import com.anish18.classflow.core.designsystem.glass.agsl.sources.emptyLiquidGlassSource
-import dev.chrisbanes.haze.HazeState
 
 /**
  * Authentic Apple iOS Liquid Glass Context Menu for Marking Attendance,
@@ -63,7 +62,6 @@ fun AttendanceDialog(
     @Suppress("UNUSED_PARAMETER") badgeText: String? = null,
     @Suppress("UNUSED_PARAMETER") badgeColor: Color = Color.Unspecified,
     @Suppress("UNUSED_PARAMETER") badgeBgColor: Color? = null,
-    @Suppress("UNUSED_PARAMETER") hazeState: HazeState? = null,
     isExtraClass: Boolean = false,
     onDeleteExtraClass: (() -> Unit)? = null,
     isShiftedIn: Boolean = false,

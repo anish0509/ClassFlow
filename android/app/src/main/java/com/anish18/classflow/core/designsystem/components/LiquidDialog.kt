@@ -61,7 +61,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import dev.chrisbanes.haze.hazeChild
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -70,10 +69,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.compose.material3.Text
 import com.anish18.classflow.core.designsystem.theme.ThemeState
-import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.layerBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberLayerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlass
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassEffectProvider

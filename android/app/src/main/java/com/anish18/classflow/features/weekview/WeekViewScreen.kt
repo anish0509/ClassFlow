@@ -78,8 +78,6 @@ import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FloatingC
 import com.anish18.classflow.core.designsystem.glass.agsl.shapes.LiquidCapsule
 import com.anish18.classflow.core.designsystem.icons.AppIcons
 import com.anish18.classflow.core.designsystem.theme.*
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.haze
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
@@ -91,14 +89,14 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.layerBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberLayerBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.drawBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.blur
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.lens
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.vibrancy
-import com.anish18.classflow.core.designsystem.glass.backdrop.highlight.Highlight
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.drawBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.effects.blur
+import com.anish18.classflow.core.designsystem.glass.engine.effects.lens
+import com.anish18.classflow.core.designsystem.glass.engine.effects.vibrancy
+import com.anish18.classflow.core.designsystem.glass.engine.highlight.Highlight
 import com.anish18.classflow.core.designsystem.glass.shapes.Capsule
 
 enum class ScheduleViewMode(val title: String, val daysCount: Int, val zoomLevel: Int) {
@@ -196,7 +194,6 @@ fun WeekViewScreen(
     val totalHours = 24
 
     val verticalScrollState = rememberScrollState()
-    val localHazeState = remember { HazeState() }
     var selectedClassForMenu by remember { mutableStateOf<Pair<ClassSession, String>?>(null) }
     var selectedBlockBounds by remember { mutableStateOf<Rect?>(null) }
     var selectedBlockShowAnchorSeed by remember { mutableStateOf(false) }
@@ -280,7 +277,6 @@ fun WeekViewScreen(
         Column(
             modifier = modifier
                 .fillMaxSize()
-                .haze(localHazeState)
                 .padding(top = statusBarHeight + 64.dp)
         ) {
             BoxWithConstraints(
@@ -1296,7 +1292,6 @@ fun WeekViewScreen(
         LiquidHeader(
             title = headerTitle,
             titleFontSize = if (isNotCurrentPeriod) 25.sp else null,
-            hazeState = localHazeState,
             backdrop = combinedBackdrop,
             actions = {
                 if (isNotCurrentPeriod) {
@@ -1496,7 +1491,6 @@ fun WeekViewScreen(
             isFuture = menuDate.isAfter(LocalDate.now()),
             visible = showAttendanceMenu && menuSession != null,
             anchorBounds = selectedBlockBounds,
-            hazeState = localHazeState,
             courseName = menuCourse?.shortName?.ifBlank { menuCourse.name } ?: menuCourse?.name,
             courseColorHex = menuCourse?.color,
             sessionTime = menuSessionTime,

@@ -49,7 +49,7 @@ import com.anish18.classflow.core.designsystem.glass.engine.highlight.Highlight
 import com.anish18.classflow.core.designsystem.glass.engine.highlight.HighlightStyle
 import com.anish18.classflow.core.designsystem.glass.engine.glassSurface
 import com.anish18.classflow.core.designsystem.glass.engine.shadow.Shadow
-import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
+import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
 import com.anish18.classflow.core.designsystem.glass.shapes.Capsule
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -84,7 +84,7 @@ fun LiquidWeekSelector(
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
 
-    val engineBackdrop = remember(backdrop) { backdrop.asGlassEngineBackdrop() }
+    val engineBackdrop = backdrop
 
     val targetDayIndex = remember(weekDays, selectedDate) {
         weekDays.indexOfFirst { it.isEqual(selectedDate) }.coerceAtLeast(0)

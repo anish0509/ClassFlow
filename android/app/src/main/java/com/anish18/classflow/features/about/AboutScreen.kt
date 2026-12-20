@@ -48,25 +48,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.anish18.classflow.core.designsystem.components.CupertinoTopAppBar
 import com.anish18.classflow.core.designsystem.components.rememberScrollEdgeProgress
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberLayerBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.layerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
-import com.anish18.classflow.core.designsystem.components.LocalHazeState
 import com.anish18.classflow.features.settings.IosSettingDivider
 import com.anish18.classflow.features.settings.LiquidSettingSectionCard
 import com.anish18.classflow.features.settings.SettingSectionHeader
 import com.anish18.classflow.core.designsystem.theme.*
-import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.interaction.InteractiveHighlight
-import com.anish18.classflow.core.designsystem.glass.backdrop.drawBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.blur
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.lens
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.vibrancy
-import com.anish18.classflow.core.designsystem.glass.backdrop.highlight.Highlight
+import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
+import com.anish18.classflow.core.designsystem.glass.engine.interaction.InteractiveHighlight
+import com.anish18.classflow.core.designsystem.glass.engine.drawBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.effects.blur
+import com.anish18.classflow.core.designsystem.glass.engine.effects.lens
+import com.anish18.classflow.core.designsystem.glass.engine.effects.vibrancy
+import com.anish18.classflow.core.designsystem.glass.engine.highlight.Highlight
 import com.anish18.classflow.core.designsystem.glass.shapes.Capsule
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.haze
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -79,7 +76,6 @@ fun AboutScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val hazeState = remember { HazeState() }
     val isDark = ThemeState.isDark
 
     val versionName = remember(context) {
@@ -122,18 +118,16 @@ fun AboutScreen(
         }
     }
 
-    CompositionLocalProvider(LocalHazeState provides hazeState) {
-        Box(
-            modifier = modifier.fillMaxSize()
-        ) {
-            // Scrollable proportioned container with status bar clearance
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .layerBackdrop(contentBackdrop)
-                    .verticalScroll(scrollState)
-                    .haze(hazeState)
-                    .padding(
+    Box(
+        modifier = modifier.fillMaxSize()
+    ) {
+        // Scrollable proportioned container with status bar clearance
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(contentBackdrop)
+                .verticalScroll(scrollState)
+                .padding(
                         top = statusBarHeight + 58.dp,
                         bottom = 32.dp,
                         start = 16.dp,
@@ -333,7 +327,6 @@ fun AboutScreen(
                 backdrop = combinedBackdrop,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
-        }
     }
 }
 

@@ -99,10 +99,10 @@ import com.anish18.classflow.core.designsystem.glass.agsl.drawLiquidGlass
 import com.anish18.classflow.core.designsystem.glass.agsl.effects.applyIos27RegularGlass
 import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackSpecular
 import com.anish18.classflow.core.designsystem.glass.agsl.shapes.LiquidRoundedRectangle
-import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.layerBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberLayerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
 import com.anish18.classflow.core.designsystem.theme.InterFontFamily
 import com.anish18.classflow.core.designsystem.theme.NeonGreen
 import com.anish18.classflow.core.designsystem.theme.TextMuted
@@ -112,8 +112,6 @@ import com.anish18.classflow.features.holiday.AddHolidayLiquidDialog
 import com.anish18.classflow.features.tasks.AddExamLiquidDialog
 import com.anish18.classflow.features.tasks.AddTaskLiquidDialog
 import com.anish18.classflow.features.tasks.ExamDetailsLiquidDialog
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.haze
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -160,7 +158,6 @@ fun HomeScreen(
     var pendingDeleteExam by remember { mutableStateOf<Exam?>(null) }
     var pendingDeleteExtraClass by remember { mutableStateOf<ClassSession?>(null) }
 
-    val localHazeState = remember { HazeState() }
     val context = LocalContext.current
 
     LaunchedEffect(viewModel) {
@@ -333,7 +330,6 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .layerBackdrop(homeCardsBackdrop)
-                .haze(localHazeState)
         ) {
             HorizontalPager(
                 state = dayPagerState,
@@ -858,7 +854,6 @@ fun HomeScreen(
             isFuture = isFuture,
             visible = showOptionsDialog && classSession != null,
             anchorBounds = selectedBadgeBounds ?: selectedCardBounds,
-            hazeState = localHazeState,
             courseName = currentCourse?.shortName?.ifBlank { currentCourse.name } ?: currentCourse?.name,
             courseColorHex = currentCourse?.color,
             sessionTime = sessionTime,

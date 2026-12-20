@@ -21,16 +21,15 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anish18.classflow.core.designsystem.theme.ThemeState
-import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.drawPlainBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.blur
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.runtimeShaderEffect
+import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
+import com.anish18.classflow.core.designsystem.glass.engine.drawPlainBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.effects.blur
+import com.anish18.classflow.core.designsystem.glass.engine.effects.runtimeShaderEffect
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.lens
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.vibrancy
-import dev.chrisbanes.haze.HazeState
+import com.anish18.classflow.core.designsystem.glass.engine.effects.lens
+import com.anish18.classflow.core.designsystem.glass.engine.effects.vibrancy
 
 /**
  * iOS-Style Edge-to-Edge Navigation Header with runtime shader AlphaMask Progressive Blur,
@@ -47,7 +46,6 @@ fun LiquidHeader(
     navigationIcon: (@Composable () -> Unit)? = null,
     centerTitle: Boolean = false,
     titleFontSize: TextUnit? = null,
-    hazeState: HazeState? = null,
     backdrop: Backdrop = LocalBackdrop.current,
     actions: @Composable RowScope.() -> Unit = {}
 ) {

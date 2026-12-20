@@ -58,20 +58,16 @@ import com.anish18.classflow.core.designsystem.components.IosIconBadge
 import com.anish18.classflow.core.designsystem.components.CupertinoTopAppBar
 import com.anish18.classflow.core.designsystem.components.rememberInlineLargeTitleState
 import com.anish18.classflow.core.designsystem.components.parseMinutesFromTimeString
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberLayerBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.layerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
 import androidx.compose.foundation.lazy.rememberLazyListState
-import dev.chrisbanes.haze.haze
 import com.anish18.classflow.core.designsystem.theme.*
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlin.math.roundToInt
-
-// Jetpack Compose Native Realtime Blur (Haze)
-import dev.chrisbanes.haze.HazeState
 
 internal data class CourseAttendanceStats(
     val attended: Int,
@@ -200,7 +196,6 @@ fun MyClassesScreen(
     val classesByCourseId = remember(classes) { classes.groupBy { it.courseId } }
     val attendanceByCourseId = remember(attendance) { attendance.groupBy { it.courseId } }
 
-    val localHazeState = remember { HazeState() }
     val screenBackdrop = com.anish18.classflow.core.designsystem.components.LocalBackdrop.current
     val classesContentBackdrop = rememberLayerBackdrop()
     val combinedBackdrop = rememberCombinedBackdrop(screenBackdrop, classesContentBackdrop)
@@ -217,8 +212,7 @@ fun MyClassesScreen(
             state = listState,
             modifier = modifier
                 .fillMaxSize()
-                .layerBackdrop(classesContentBackdrop)
-                .haze(localHazeState),
+                .layerBackdrop(classesContentBackdrop),
             contentPadding = PaddingValues(
                 top = statusBarHeight + 10.dp,
                 bottom = 130.dp,

@@ -61,11 +61,11 @@ import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackS
 import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackSurfaceColor
 import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FloatingChromeDepthShadow
 import com.anish18.classflow.core.designsystem.glass.agsl.shapes.LiquidCapsule
-import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.drawBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.blur
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.lens
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.vibrancy
+import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
+import com.anish18.classflow.core.designsystem.glass.engine.drawBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.effects.blur
+import com.anish18.classflow.core.designsystem.glass.engine.effects.lens
+import com.anish18.classflow.core.designsystem.glass.engine.effects.vibrancy
 import com.anish18.classflow.core.designsystem.glass.engine.interaction.InteractiveHighlight
 import com.anish18.classflow.core.designsystem.glass.shapes.Capsule
 import com.anish18.classflow.core.designsystem.glass.shapes.RoundedRectangle
@@ -75,7 +75,6 @@ import com.anish18.classflow.core.designsystem.theme.NeonRed
 import com.anish18.classflow.core.designsystem.theme.TextPrimary
 import com.anish18.classflow.core.designsystem.theme.ThemeState
 import com.anish18.classflow.core.designsystem.theme.WaterBlue
-import dev.chrisbanes.haze.HazeState
 
 fun Modifier.iosClickable(
     enabled: Boolean = true,
@@ -126,7 +125,6 @@ fun LiquidButton(
     enabled: Boolean = true,
     isInteractive: Boolean = true,
     consumesDrag: Boolean = true,
-    hazeState: HazeState? = null,
     content: @Composable RowScope.() -> Unit
 ) {
     val buttonMotion = rememberLiquidGlassButtonMotion(
@@ -207,7 +205,6 @@ fun LiquidSecondaryButton(
     cornerRadius: Dp = 24.dp,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
     enabled: Boolean = true,
-    hazeState: HazeState? = null,
     content: @Composable RowScope.() -> Unit
 ) {
     val isDark = ThemeState.isDark
@@ -225,7 +222,6 @@ fun LiquidSecondaryButton(
         contentPadding = contentPadding,
         enabled = enabled,
         isInteractive = true,
-        hazeState = hazeState,
         content = content
     )
 }
@@ -238,7 +234,6 @@ fun LiquidDangerButton(
     cornerRadius: Dp = 24.dp,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
     enabled: Boolean = true,
-    hazeState: HazeState? = null,
     content: @Composable RowScope.() -> Unit
 ) = LiquidButton(
     onClick = onClick,
@@ -250,7 +245,6 @@ fun LiquidDangerButton(
     contentPadding = contentPadding,
     enabled = enabled,
     isInteractive = true,
-    hazeState = hazeState,
     content = content
 )
 
@@ -263,7 +257,6 @@ fun LiquidDialogButton(
     isPrimary: Boolean = false,
     isDestructive: Boolean = false,
     enabled: Boolean = true,
-    hazeState: HazeState? = null,
     content: @Composable RowScope.() -> Unit
 ) {
     val isDark = ThemeState.isDark
@@ -292,7 +285,6 @@ fun LiquidDialogButton(
         contentPadding = PaddingValues(horizontal = 16.dp),
         enabled = enabled,
         isInteractive = true,
-        hazeState = null,
         content = content
     )
 }
@@ -306,8 +298,7 @@ fun LiquidDialogButton(
     accentColor: Color = WaterBlue,
     isPrimary: Boolean = false,
     isDestructive: Boolean = false,
-    enabled: Boolean = true,
-    hazeState: HazeState? = null
+    enabled: Boolean = true
 ) {
     val isDark = ThemeState.isDark
     val textColor = when {
@@ -321,8 +312,7 @@ fun LiquidDialogButton(
         accentColor = accentColor,
         isPrimary = isPrimary,
         isDestructive = isDestructive,
-        enabled = enabled,
-        hazeState = hazeState
+        enabled = enabled
     ) {
         Text(
             text = text,
@@ -347,7 +337,6 @@ fun LiquidIconButton(
     size: Dp = 40.dp,
     iconSize: Dp = 19.dp,
     shape: Shape = CircleShape,
-    hazeState: HazeState? = null,
     enabled: Boolean = true,
     consumesDrag: Boolean = true
 ) {
@@ -486,8 +475,7 @@ fun LiquidTransparentIconButton(
 fun LiquidGlassTodayButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    visible: Boolean = true,
-    hazeState: HazeState? = null
+    visible: Boolean = true
 ) {
     if (visible) {
         val isDark = ThemeState.isDark

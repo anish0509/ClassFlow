@@ -65,7 +65,7 @@ import com.anish18.classflow.core.designsystem.components.LiquidSheetTopBar
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
 import com.anish18.classflow.core.designsystem.components.LocalLiquidDialogDismiss
 import com.anish18.classflow.core.designsystem.components.WheelDatePickerInline
-import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
+import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
 import com.anish18.classflow.core.designsystem.theme.InterFontFamily
 import com.anish18.classflow.core.designsystem.theme.NeonGreen
 import com.anish18.classflow.core.designsystem.theme.NeonRed

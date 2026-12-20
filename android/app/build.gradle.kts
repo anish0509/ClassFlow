@@ -150,9 +150,6 @@ dependencies {
     // QR Code generation and decoding
     implementation("com.google.zxing:core:3.5.3")
 
-    // Realtime backdrop blur library (Haze)
-    implementation("dev.chrisbanes.haze:haze:0.6.0")
-
     // Google Code Scanner for live camera QR scanning
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 

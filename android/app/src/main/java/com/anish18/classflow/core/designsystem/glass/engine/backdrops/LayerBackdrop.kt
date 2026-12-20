@@ -82,41 +82,54 @@ public class LayerBackdrop internal constructor(
 }
 
 /** Marks this composable's drawing as the content of [backdrop]. */
-public fun Modifier.layerBackdrop(backdrop: LayerBackdrop): Modifier =
-    this then LayerBackdropElement(backdrop)
+public fun Modifier.layerBackdrop(
+    backdrop: LayerBackdrop,
+    captureEnabled: Boolean = true
+): Modifier =
+    this then LayerBackdropElement(backdrop, captureEnabled)
 
 private class LayerBackdropElement(
-    val backdrop: LayerBackdrop
+    val backdrop: LayerBackdrop,
+    val captureEnabled: Boolean = true
 ) : ModifierNodeElement<LayerBackdropNode>() {
 
-    override fun create(): LayerBackdropNode = LayerBackdropNode(backdrop)
+    override fun create(): LayerBackdropNode = LayerBackdropNode(backdrop, captureEnabled)
 
     override fun update(node: LayerBackdropNode) {
         if (node.backdrop != backdrop) {
             node.backdrop.layerCoordinates = null
             node.backdrop = backdrop
         }
+        node.captureEnabled = captureEnabled
         node.invalidateDraw()
     }
 
     override fun InspectorInfo.inspectableProperties() {
         name = "layerBackdrop"
         properties["backdrop"] = backdrop
+        properties["captureEnabled"] = captureEnabled
     }
 
     override fun equals(other: Any?): Boolean =
-        this === other || (other is LayerBackdropElement && backdrop == other.backdrop)
+        this === other || (
+            other is LayerBackdropElement &&
+                backdrop == other.backdrop &&
+                captureEnabled == other.captureEnabled
+            )
 
-    override fun hashCode(): Int = backdrop.hashCode()
+    override fun hashCode(): Int = 31 * backdrop.hashCode() + captureEnabled.hashCode()
 }
 
 private class LayerBackdropNode(
-    var backdrop: LayerBackdrop
+    var backdrop: LayerBackdrop,
+    var captureEnabled: Boolean = true
 ) : DrawModifierNode, GlobalPositionAwareModifierNode, Modifier.Node() {
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        recordLayer(backdrop.graphicsLayer, requireDensity()) { backdrop.onDraw(this@draw) }
+        if (captureEnabled) {
+            recordLayer(backdrop.graphicsLayer, requireDensity()) { backdrop.onDraw(this@draw) }
+        }
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {

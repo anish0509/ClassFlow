@@ -20,13 +20,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anish18.classflow.core.designsystem.theme.ThemeState
-import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.drawBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.blur
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.lens
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.vibrancy
+import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
+import com.anish18.classflow.core.designsystem.glass.engine.drawBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.effects.blur
+import com.anish18.classflow.core.designsystem.glass.engine.effects.lens
+import com.anish18.classflow.core.designsystem.glass.engine.effects.vibrancy
 import com.anish18.classflow.core.designsystem.glass.shapes.RoundedRectangle
-import dev.chrisbanes.haze.HazeState
 
 /**
  * 1:1 iOS Liquid Glass / Grouped Card Container (CFTheme.groupedCardFill + .liquidGlass):
@@ -47,8 +46,6 @@ fun LiquidCard(
     colorTag: Color? = null,
     @Suppress("UNUSED_PARAMETER") tint: Color = colorTag ?: glowColor ?: Color.Unspecified,
     surfaceColor: Color = Color.Unspecified,
-    @Suppress("UNUSED_PARAMETER") hazeEnabled: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") hazeState: HazeState? = null,
     @Suppress("UNUSED_PARAMETER") stripeWidth: Dp = 0.dp,
     @Suppress("UNUSED_PARAMETER") showColorTag: Boolean = false,
     @Suppress("UNUSED_PARAMETER") breathingGlow: Boolean = false,

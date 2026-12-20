@@ -33,20 +33,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anish18.classflow.core.designsystem.components.CupertinoTopAppBar
 import com.anish18.classflow.core.designsystem.components.rememberScrollEdgeProgress
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberLayerBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.layerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
 import com.anish18.classflow.core.designsystem.theme.*
-import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.drawBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.blur
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.lens
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.vibrancy
+import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
+import com.anish18.classflow.core.designsystem.glass.engine.drawBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.effects.blur
+import com.anish18.classflow.core.designsystem.glass.engine.effects.lens
+import com.anish18.classflow.core.designsystem.glass.engine.effects.vibrancy
 import com.anish18.classflow.core.designsystem.glass.shapes.Capsule
 import com.anish18.classflow.core.designsystem.glass.shapes.RoundedRectangle
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.haze
 
 // ─── Data Models ────────────────────────────────────────────────────────────
 
@@ -205,7 +203,6 @@ fun HelpScreen(
         }
     }
 
-    val localHazeState = remember { HazeState() }
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val scrollEdgeProgress = rememberScrollEdgeProgress(listState)
@@ -217,8 +214,7 @@ fun HelpScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(contentBackdrop)
-                .haze(localHazeState),
+                .layerBackdrop(contentBackdrop),
             contentPadding = PaddingValues(
                 top = statusBarHeight + 58.dp,
                 bottom = 100.dp,

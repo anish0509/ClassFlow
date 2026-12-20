@@ -118,20 +118,20 @@ import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
-import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.drawBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.blur
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.lens
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.vibrancy
-import com.anish18.classflow.core.designsystem.glass.backdrop.effects.runtimeShaderEffect
-import com.anish18.classflow.core.designsystem.glass.backdrop.highlight.Highlight
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberLayerBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.layerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
+import com.anish18.classflow.core.designsystem.glass.engine.drawBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.effects.blur
+import com.anish18.classflow.core.designsystem.glass.engine.effects.lens
+import com.anish18.classflow.core.designsystem.glass.engine.effects.vibrancy
+import com.anish18.classflow.core.designsystem.glass.engine.effects.runtimeShaderEffect
+import com.anish18.classflow.core.designsystem.glass.engine.highlight.Highlight
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
 import com.anish18.classflow.core.designsystem.glass.shapes.RoundedRectangle
 import com.anish18.classflow.core.designsystem.glass.shapes.Capsule
-import com.anish18.classflow.core.designsystem.glass.backdrop.drawPlainBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.shadow.Shadow
+import com.anish18.classflow.core.designsystem.glass.engine.drawPlainBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.shadow.Shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.platform.LocalDensity
@@ -167,8 +167,6 @@ import com.anish18.classflow.core.designsystem.components.LiquidDeleteConfirmati
 import com.anish18.classflow.core.designsystem.components.TasksWidgetPreviewCard
 import com.anish18.classflow.core.designsystem.components.triggerAllWidgetsRefresh
 import com.anish18.classflow.core.designsystem.components.WheelPicker
-import com.anish18.classflow.core.designsystem.components.LocalHazeState
-import com.anish18.classflow.core.designsystem.components.LocalScreenHazeState
 import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
 import com.anish18.classflow.features.holiday.AddHolidayLiquidDialog
@@ -1834,7 +1832,7 @@ fun SettingsScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "• Jetpack Compose & Material 3 (Apache 2.0)\n• Kotlin Coroutines & Flow (Apache 2.0)\n• Dagger Hilt Dependency Injection (Apache 2.0)\n• AndroidX Room & SQLite Engine (Apache 2.0)\n• AndroidX Glance Home Screen Widgets (Apache 2.0)\n• ZXing QR Code & ML Kit Scanning (Apache 2.0)\n• Google Generative AI SDK for Gemini (Apache 2.0)\n• Haze Blur Engine & RFC 5545 (.ics) Export",
+                                        text = "• Jetpack Compose & Material 3 (Apache 2.0)\n• Kotlin Coroutines & Flow (Apache 2.0)\n• Dagger Hilt Dependency Injection (Apache 2.0)\n• AndroidX Room & SQLite Engine (Apache 2.0)\n• AndroidX Glance Home Screen Widgets (Apache 2.0)\n• ZXing QR Code & ML Kit Scanning (Apache 2.0)\n• Google Generative AI SDK for Gemini (Apache 2.0)\n• Liquid Glass AGSL Engine & RFC 5545 (.ics) Export",
                                         color = TextSecondary,
                                         fontSize = 13.5.sp,
                                         lineHeight = 20.sp

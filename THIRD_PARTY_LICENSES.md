@@ -12,7 +12,6 @@ ClassFlow itself is distributed under the [MIT License](LICENSE). This file docu
 - **Google Generative AI SDK for Android** (`com.google.ai.client.generativeai:generativeai`) — Apache License 2.0
 - **ZXing** (`com.google.zxing:core`) — Apache License 2.0
 - **Google ML Kit Barcode Scanning / Play Services Code Scanner** — Google ML Kit Terms of Service (proprietary redistributable binaries)
-- **Haze** (`dev.chrisbanes.haze:haze`) — Apache License 2.0
 - **Inter Font Family** (`android/app/src/main/res/font/inter_*.ttf`) — SIL Open Font License 1.1 (verify font license inclusion if redistributing standalone)
 
 ## Ported / Adapted Design System Components (Android)

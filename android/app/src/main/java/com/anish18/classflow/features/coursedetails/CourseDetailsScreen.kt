@@ -96,9 +96,9 @@ import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackS
 import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackSurfaceColor
 import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FloatingChromeDepthShadow
 import com.anish18.classflow.core.designsystem.glass.agsl.shapes.LiquidCapsule
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.layerBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberLayerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
 import com.anish18.classflow.core.designsystem.theme.DarkBackground
 import com.anish18.classflow.core.designsystem.theme.InterFontFamily
 import com.anish18.classflow.core.designsystem.theme.NeonGreen

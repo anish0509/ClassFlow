@@ -70,8 +70,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.anish18.classflow.core.data.repository.AppSettings
 import com.anish18.classflow.core.designsystem.components.BackgroundMesh
-import com.anish18.classflow.core.designsystem.components.LocalHazeState
-import com.anish18.classflow.core.designsystem.components.LocalScreenHazeState
 import com.anish18.classflow.core.designsystem.components.LocalTutorialController
 import com.anish18.classflow.core.designsystem.components.TutorialController
 import com.anish18.classflow.core.designsystem.components.TutorialOverlay
@@ -85,14 +83,12 @@ import com.anish18.classflow.features.settings.SettingsScreen
 import com.anish18.classflow.features.weekview.WeekViewScreen
 import com.anish18.classflow.core.designsystem.theme.*
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.haze
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
 import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.layerBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
-import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberLayerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
 import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidCanvasSource
 import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidGlassLayer
 import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidMergedSource
@@ -480,8 +476,6 @@ fun MainScreen(
         }
     }
 
-    val backgroundHazeState = remember { HazeState() }
-    val hazeState = remember { HazeState() }
     val backgroundGraphicsLayer = rememberGraphicsLayer()
     val rootBackdrop = rememberLayerBackdrop(graphicsLayer = backgroundGraphicsLayer)
     val wallpaperLiquidGlassBackdrop = rememberLiquidGlassLayer(graphicsLayer = backgroundGraphicsLayer)
@@ -516,8 +510,6 @@ fun MainScreen(
     }
 
     CompositionLocalProvider(
-        LocalHazeState provides backgroundHazeState,
-        LocalScreenHazeState provides hazeState,
         LocalTutorialController provides tutorialController,
         LocalUndoManager provides undoManager,
         LocalBackdrop provides rootBackdrop,
@@ -532,7 +524,6 @@ fun MainScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .haze(backgroundHazeState)
                     .onGloballyPositioned { coords ->
                         if (coords.isAttached) {
                             wallpaperLiquidGlassBackdrop.layerCoordinates = coords
@@ -602,7 +593,6 @@ fun MainScreen(
                         val screenContentModifier = Modifier
                             .fillMaxSize()
                             .liquidGlassLayer(screenLiquidGlassBackdrop)
-                            .haze(hazeState)
                         Box(
                             modifier = screenContentModifier
                         ) {

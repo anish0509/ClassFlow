@@ -298,7 +298,7 @@ fun TaskCard(
         onToggle = onToggle,
         onDelete = onDelete,
         modifier = modifier
-    ) { hazeEnabled ->
+    ) { _ ->
         LiquidCard(
             modifier = Modifier
                 .fillMaxWidth()
@@ -306,7 +306,6 @@ fun TaskCard(
                     cardBounds = coordinates.boundsInRoot()
                 },
             glowColor = if (isOverdue) NeonRed else if (!isCompleted) courseColor else Color.Transparent,
-            hazeEnabled = hazeEnabled,
             onClick = {
                 if (onClickWithBounds != null) {
                     onClickWithBounds(cardBounds)
@@ -513,7 +512,7 @@ fun ExamDeadlineCard(
         onToggle = onToggle,
         onDelete = onDelete,
         modifier = modifier
-    ) { hazeEnabled ->
+    ) { _ ->
         LiquidCard(
             modifier = Modifier
                 .fillMaxWidth()
@@ -521,7 +520,6 @@ fun ExamDeadlineCard(
                     cardBounds = coordinates.boundsInRoot()
                 },
             glowColor = if (isOverdue) NeonRed else if (!exam.isCompleted) NeonOrange else Color.Transparent,
-            hazeEnabled = hazeEnabled,
             onClick = {
                 if (onClickWithBounds != null) {
                     onClickWithBounds(cardBounds)
