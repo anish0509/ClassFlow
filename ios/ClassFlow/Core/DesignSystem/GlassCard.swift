@@ -36,8 +36,8 @@ private struct TimelineSplitTimeColumn: View {
             }
         }
         .frame(width: 48, alignment: .trailing)
-        .padding(.leading, 12)
-        .padding(.vertical, 12)
+        .padding(.leading, 16)
+        .padding(.vertical, 10)
     }
 }
 
@@ -54,8 +54,8 @@ private struct TimelineAccentStripe: View {
                 )
             )
             .frame(width: 4)
-            .padding(.vertical, 10)
-            .padding(.leading, 9)
+            .padding(.vertical, 12)
+            .padding(.leading, 8)
             .shadow(color: color.opacity(0.35), radius: 4, x: 0, y: 0)
     }
 }
@@ -199,7 +199,7 @@ public struct ClassSessionGlassCard: View {
 
             TimelineAccentStripe(color: stripeColor)
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 2.5) {
                 HStack(alignment: .center, spacing: 8) {
                     HStack(spacing: 6) {
                         if let metaLine {
@@ -250,14 +250,14 @@ public struct ClassSessionGlassCard: View {
                 }
 
                 Text(course?.name ?? "Course")
-                    .font(.system(size: 16.5, weight: .bold))
+                    .font(.system(size: 15.5, weight: .bold))
                     .foregroundColor(.primary)
                     .multilineTextAlignment(.leading)
                     .lineLimit(2)
 
                 if let prof = course?.professor, !prof.isEmpty {
                     Label(prof, systemImage: "person.crop.circle.fill")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 11.5, weight: .medium))
                         .symbolRenderingMode(.hierarchical)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
@@ -281,21 +281,21 @@ public struct ClassSessionGlassCard: View {
                     .padding(.top, 2)
                 }
             }
-            .padding(.leading, 11)
-            .padding(.trailing, 14)
-            .padding(.vertical, 12)
+            .padding(.leading, 10)
+            .padding(.trailing, 16)
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .opacity(isShiftedAway || isHoliday ? 0.65 : 1.0)
-        .liquidGlass(cornerRadius: 20, specularAlpha: isNow ? 0.34 : 0.24, shadowRadius: 10)
+        .liquidGlass(cornerRadius: 32, specularAlpha: isNow ? 0.34 : 0.24, shadowRadius: 10)
         .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
+            RoundedRectangle(cornerRadius: 32, style: .continuous)
                 .strokeBorder(
                     isLiveUnmarked ? Color.mint.opacity(0.38) : Color.clear,
                     lineWidth: 1
                 )
         )
-        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
     }
 }
 
@@ -380,7 +380,7 @@ public struct TaskTimelineGlassCard: View {
 
             TimelineAccentStripe(color: accentColor)
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 2.5) {
                 HStack(alignment: .center, spacing: 8) {
                     Text(metaLine)
                         .font(.system(size: 11.5, weight: .bold, design: .rounded))
@@ -537,7 +537,7 @@ public struct ExamTimelineGlassCard: View {
 
             TimelineAccentStripe(color: accentColor)
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 2.5) {
                 HStack(alignment: .center, spacing: 8) {
                     Text(metaLine)
                         .font(.system(size: 11.5, weight: .bold, design: .rounded))

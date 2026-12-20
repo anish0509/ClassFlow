@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -70,6 +72,7 @@ import com.anish18.classflow.core.data.model.ClassSession
 import com.anish18.classflow.core.data.model.Course
 import com.anish18.classflow.core.data.model.Exam
 import com.anish18.classflow.core.data.model.Task
+import com.anish18.classflow.core.designsystem.glass.agsl.shapes.LiquidRoundedRectangle
 import com.anish18.classflow.core.designsystem.theme.InterFontFamily
 import com.anish18.classflow.core.designsystem.theme.NeonGreen
 import com.anish18.classflow.core.designsystem.theme.NeonOrange
@@ -219,8 +222,8 @@ private fun TimelineSplitTimeColumn(
 ) {
     Column(
         modifier = Modifier
-            .widthIn(min = 66.dp)
-            .padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
+            .widthIn(min = 60.dp)
+            .padding(start = 16.dp, top = 10.dp, bottom = 10.dp),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.Top
     ) {
@@ -229,7 +232,7 @@ private fun TimelineSplitTimeColumn(
             style = TextStyle(
                 fontFamily = InterFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
+                fontSize = 13.5.sp,
                 color = primaryColor,
                 fontFeatureSettings = "tnum"
             ),
@@ -237,13 +240,13 @@ private fun TimelineSplitTimeColumn(
             maxLines = 1
         )
         if (!secondaryText.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(1.dp))
             Text(
                 text = secondaryText,
                 style = TextStyle(
                     fontFamily = InterFontFamily,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 11.5.sp,
+                    fontSize = 11.sp,
                     color = TextSecondary,
                     fontFeatureSettings = "tnum"
                 ),
@@ -252,7 +255,7 @@ private fun TimelineSplitTimeColumn(
             )
         }
         if (!captionText.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = captionText,
                 style = TextStyle(
@@ -332,19 +335,19 @@ fun TimelineActionPillContent(
 ) {
     val labelTextColor = if (isEmphasized) tint else TextPrimary
     Row(
-        modifier = modifier.padding(horizontal = 10.dp, vertical = 5.5.dp),
+        modifier = modifier.padding(horizontal = 9.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.5.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(12.5.dp)
+            modifier = Modifier.size(12.dp)
         )
         Text(
             text = text,
-            fontSize = 12.sp,
+            fontSize = 11.5.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = InterFontFamily,
             color = labelTextColor,
@@ -355,7 +358,7 @@ fun TimelineActionPillContent(
                 imageVector = Icons.Default.KeyboardArrowDown,
                 contentDescription = null,
                 tint = (if (isEmphasized) tint else TextSecondary).copy(alpha = 0.85f),
-                modifier = Modifier.size(12.dp)
+                modifier = Modifier.size(11.5.dp)
             )
         }
     }
@@ -439,7 +442,7 @@ private fun IosGlassCardContainer(
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
         label = "ios_glass_card_press"
     )
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = remember(cornerRadius) { LiquidRoundedRectangle(cornerRadius) }
     // Match iOS 27 Glass.regular measured surface luminance (#202022 dark / #FFFFFF light)
     val surfaceColor = if (isDark) {
         if (ThemeState.wallpaperType == "default") Color(0xFF202022)
@@ -522,7 +525,7 @@ private fun Option1CardContainer(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) = IosGlassCardContainer(
-    cornerRadius = 20.dp,
+    cornerRadius = 32.dp,
     pressScale = 0.985f,
     isLiveUnmarked = isLiveUnmarked,
     onClick = onClick,
@@ -620,29 +623,30 @@ fun ClassSessionGlassCard(
 
             TimelineAccentStripe(
                 color = stripeColor,
-                modifier = Modifier.padding(start = 9.dp, top = 10.dp, bottom = 10.dp)
+                modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 12.dp)
             )
 
-            Column(
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 11.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                    .padding(start = 10.dp, end = 16.dp, top = 11.dp, bottom = 10.dp)
             ) {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Row(
-                        modifier = Modifier.weight(1f).padding(end = 6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 24.dp)
+                            .padding(end = 96.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (metaLine.isNotEmpty()) {
                             Text(
                                 text = metaLine,
-                                fontSize = 11.5.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = InterFontFamily,
                                 color = stripeColor,
@@ -657,13 +661,13 @@ fun ClassSessionGlassCard(
                                 color = IosMintColor.copy(alpha = 0.14f)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(3.5.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(5.5.dp)
+                                            .size(5.dp)
                                             .clip(CircleShape)
                                             .background(IosMintColor)
                                     )
@@ -679,105 +683,111 @@ fun ClassSessionGlassCard(
                         }
                     }
 
-                    if (isHoliday) {
-                        Surface(
-                            shape = CircleShape,
-                            color = NeonGreen.copy(alpha = 0.16f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.WbSunny,
-                                    contentDescription = null,
-                                    tint = NeonGreen,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Text(
-                                    text = "HOLIDAY",
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = InterFontFamily,
-                                    color = NeonGreen
-                                )
-                            }
-                        }
-                    } else {
-                        TimelineActionPillLabel(
-                            text = pillLabel,
-                            icon = pillIcon,
-                            tint = pillTint,
-                            isEmphasized = isPillMarked,
-                            showChevron = true,
-                            isHidden = isActionPillHidden,
-                            onPillBounds = onPillBounds,
-                            onClick = onActionPillClick
-                        )
-                    }
-                }
+                    Text(
+                        text = courseName,
+                        fontSize = 15.5.sp,
+                        lineHeight = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = InterFontFamily,
+                        color = TextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(end = 4.dp)
+                    )
 
-                Text(
-                    text = courseName,
-                    fontSize = 16.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = InterFontFamily,
-                    color = TextPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                if (professor != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AccountCircle,
-                            contentDescription = null,
-                            tint = TextSecondary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = professor,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            fontFamily = InterFontFamily,
-                            color = TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                if (!resolvedShiftNote.isNullOrBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = IosShiftedPurple.copy(alpha = 0.14f)
-                    ) {
+                    if (professor != null) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.SwapHoriz,
+                                imageVector = Icons.Default.AccountCircle,
                                 contentDescription = null,
-                                tint = Color(0xFFC773FA),
-                                modifier = Modifier.size(12.dp)
+                                tint = TextSecondary,
+                                modifier = Modifier.size(12.5.dp)
                             )
                             Text(
-                                text = resolvedShiftNote,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                text = professor,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
                                 fontFamily = InterFontFamily,
-                                color = Color(0xFFC773FA),
+                                color = TextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
+
+                    if (!resolvedShiftNote.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = IosShiftedPurple.copy(alpha = 0.14f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SwapHoriz,
+                                    contentDescription = null,
+                                    tint = Color(0xFFC773FA),
+                                    modifier = Modifier.size(11.5.dp)
+                                )
+                                Text(
+                                    text = resolvedShiftNote,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = InterFontFamily,
+                                    color = Color(0xFFC773FA),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (isHoliday) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopEnd),
+                        shape = CircleShape,
+                        color = NeonGreen.copy(alpha = 0.16f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.WbSunny,
+                                contentDescription = null,
+                                tint = NeonGreen,
+                                modifier = Modifier.size(10.5.dp)
+                            )
+                            Text(
+                                text = "HOLIDAY",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = InterFontFamily,
+                                color = NeonGreen
+                            )
+                        }
+                    }
+                } else {
+                    TimelineActionPillLabel(
+                        text = pillLabel,
+                        icon = pillIcon,
+                        tint = pillTint,
+                        isEmphasized = isPillMarked,
+                        showChevron = true,
+                        isHidden = isActionPillHidden,
+                        onPillBounds = onPillBounds,
+                        onClick = onActionPillClick,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(y = (-12).dp)
+                    )
                 }
             }
         }

@@ -171,7 +171,7 @@ fun HomeChronologicalTimeline(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(top = topContentPadding, start = 16.dp, end = 16.dp, bottom = 130.dp)
     ) {
         if (topSpacerHeight > 0.dp) {
