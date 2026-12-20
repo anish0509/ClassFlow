@@ -206,6 +206,8 @@ fun calculateBunkForecast(attended: Int, held: Int, targetGoal: Int): BunkForeca
 
 // MARK: - Option 1 Split-Time Card Primitives (1:1 GlassCard.swift)
 
+private val UNIFORM_CARD_MIN_HEIGHT = 98.dp
+
 private val IosMintColor: Color
     get() = if (ThemeState.isDark) Color(0xFF66D4CF) else Color(0xFF00C7BE)
 
@@ -223,7 +225,7 @@ private fun TimelineSplitTimeColumn(
     Column(
         modifier = Modifier
             .widthIn(min = 60.dp)
-            .padding(start = 16.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = 16.dp, top = 9.dp, bottom = 9.dp),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.Top
     ) {
@@ -611,6 +613,7 @@ fun ClassSessionGlassCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = UNIFORM_CARD_MIN_HEIGHT)
                 .height(IntrinsicSize.Min)
         ) {
             TimelineSplitTimeColumn(
@@ -623,13 +626,13 @@ fun ClassSessionGlassCard(
 
             TimelineAccentStripe(
                 color = stripeColor,
-                modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 12.dp)
+                modifier = Modifier.padding(start = 8.dp, top = 14.dp, bottom = 14.dp)
             )
 
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 10.dp, end = 16.dp, top = 11.dp, bottom = 10.dp)
+                    .padding(start = 10.dp, end = 16.dp, top = 9.dp, bottom = 9.dp)
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -638,8 +641,8 @@ fun ClassSessionGlassCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 24.dp)
-                            .padding(end = 96.dp),
+                            .heightIn(min = 21.dp)
+                            .padding(end = 92.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -647,6 +650,7 @@ fun ClassSessionGlassCard(
                             Text(
                                 text = metaLine,
                                 fontSize = 11.sp,
+                                lineHeight = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = InterFontFamily,
                                 color = stripeColor,
@@ -685,8 +689,8 @@ fun ClassSessionGlassCard(
 
                     Text(
                         text = courseName,
-                        fontSize = 15.5.sp,
-                        lineHeight = 19.sp,
+                        fontSize = 15.sp,
+                        lineHeight = 18.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = InterFontFamily,
                         color = TextPrimary,
@@ -704,11 +708,12 @@ fun ClassSessionGlassCard(
                                 imageVector = Icons.Default.AccountCircle,
                                 contentDescription = null,
                                 tint = TextSecondary,
-                                modifier = Modifier.size(12.5.dp)
+                                modifier = Modifier.size(12.dp)
                             )
                             Text(
                                 text = professor,
                                 fontSize = 11.5.sp,
+                                lineHeight = 14.sp,
                                 fontWeight = FontWeight.Medium,
                                 fontFamily = InterFontFamily,
                                 color = TextSecondary,
@@ -786,7 +791,7 @@ fun ClassSessionGlassCard(
                         onClick = onActionPillClick,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .offset(y = (-12).dp)
+                            .offset(y = (-13).dp)
                     )
                 }
             }
@@ -853,6 +858,7 @@ fun TaskTimelineGlassCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = UNIFORM_CARD_MIN_HEIGHT)
                 .height(IntrinsicSize.Min)
         ) {
             TimelineSplitTimeColumn(
@@ -865,14 +871,14 @@ fun TaskTimelineGlassCard(
 
             TimelineAccentStripe(
                 color = accentColor,
-                modifier = Modifier.padding(start = 9.dp, top = 10.dp, bottom = 10.dp)
+                modifier = Modifier.padding(start = 8.dp, top = 14.dp, bottom = 14.dp)
             )
 
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 11.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                    .padding(start = 10.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -924,7 +930,8 @@ fun TaskTimelineGlassCard(
 
                     Text(
                         text = task.title,
-                        fontSize = 16.5.sp,
+                        fontSize = 15.sp,
+                        lineHeight = 18.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = InterFontFamily,
                         color = if (isCompleted) TextSecondary else TextPrimary,
@@ -1016,6 +1023,7 @@ fun ExamTimelineGlassCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = UNIFORM_CARD_MIN_HEIGHT)
                 .height(IntrinsicSize.Min)
         ) {
             TimelineSplitTimeColumn(
@@ -1028,14 +1036,14 @@ fun ExamTimelineGlassCard(
 
             TimelineAccentStripe(
                 color = accentColor,
-                modifier = Modifier.padding(start = 9.dp, top = 10.dp, bottom = 10.dp)
+                modifier = Modifier.padding(start = 8.dp, top = 14.dp, bottom = 14.dp)
             )
 
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 11.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                    .padding(start = 10.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1067,7 +1075,8 @@ fun ExamTimelineGlassCard(
 
                 Text(
                     text = titleText,
-                    fontSize = 16.5.sp,
+                    fontSize = 15.sp,
+                    lineHeight = 18.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = InterFontFamily,
                     color = if (exam.isCompleted) TextSecondary else TextPrimary,
@@ -1117,7 +1126,7 @@ fun CourseAttendanceGlassCard(
     }
 
     IosGlassCardContainer(
-        cornerRadius = 22.dp,
+        cornerRadius = 32.dp,
         pressScale = 0.98f,
         onClick = onClick,
         modifier = modifier
@@ -1125,38 +1134,40 @@ fun CourseAttendanceGlassCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = UNIFORM_CARD_MIN_HEIGHT)
                 .height(IntrinsicSize.Min)
-                .padding(start = 9.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
+                .padding(start = 14.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 5.dp Left Vertical Gradient Accent Stripe
+            // 4.dp Left Vertical Gradient Accent Stripe (aligned with Home cards & 32dp corners)
             Box(
                 modifier = Modifier
-                    .width(5.dp)
+                    .width(4.dp)
                     .fillMaxHeight()
+                    .padding(vertical = 4.dp)
                     .shadow(
-                        elevation = 5.dp,
-                        shape = RoundedCornerShape(3.5.dp),
-                        ambientColor = courseColor.copy(alpha = 0.45f),
-                        spotColor = courseColor.copy(alpha = 0.45f)
+                        elevation = 4.dp,
+                        shape = RoundedCornerShape(2.5.dp),
+                        ambientColor = courseColor.copy(alpha = 0.40f),
+                        spotColor = courseColor.copy(alpha = 0.40f)
                     )
-                    .clip(RoundedCornerShape(3.5.dp))
+                    .clip(RoundedCornerShape(2.5.dp))
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(courseColor, courseColor.copy(alpha = 0.72f))
+                            colors = listOf(courseColor, courseColor.copy(alpha = 0.70f))
                         )
                     )
             )
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(11.dp))
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                verticalArrangement = Arrangement.spacedBy(2.5.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     if (course.shortName.isNotBlank()) {
                         Surface(
@@ -1166,11 +1177,12 @@ fun CourseAttendanceGlassCard(
                         ) {
                             Text(
                                 text = course.shortName,
-                                fontSize = 11.sp,
+                                fontSize = 10.5.sp,
+                                lineHeight = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = InterFontFamily,
                                 color = courseColor,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                modifier = Modifier.padding(horizontal = 7.5.dp, vertical = 2.5.dp)
                             )
                         }
                     }
@@ -1181,19 +1193,20 @@ fun CourseAttendanceGlassCard(
                         border = BorderStroke(0.6.dp, forecast.badgeColor.copy(alpha = 0.28f))
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            modifier = Modifier.padding(horizontal = 7.5.dp, vertical = 2.5.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(3.5.dp)
                         ) {
                             Icon(
                                 imageVector = badgeIcon,
                                 contentDescription = null,
                                 tint = forecast.badgeColor,
-                                modifier = Modifier.size(11.dp)
+                                modifier = Modifier.size(10.5.dp)
                             )
                             Text(
                                 text = forecast.badgeText,
                                 fontSize = 10.5.sp,
+                                lineHeight = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = InterFontFamily,
                                 color = forecast.badgeColor,
@@ -1205,7 +1218,8 @@ fun CourseAttendanceGlassCard(
 
                 Text(
                     text = course.name,
-                    fontSize = 17.sp,
+                    fontSize = 15.sp,
+                    lineHeight = 18.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = InterFontFamily,
                     color = TextPrimary,
@@ -1215,23 +1229,24 @@ fun CourseAttendanceGlassCard(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (course.professor.isNotBlank()) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.5.dp),
                             modifier = Modifier.weight(1f, fill = false)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.AccountCircle,
                                 contentDescription = null,
                                 tint = TextSecondary,
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier.size(12.dp)
                             )
                             Text(
                                 text = course.professor,
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
+                                lineHeight = 14.sp,
                                 fontWeight = FontWeight.Medium,
                                 fontFamily = InterFontFamily,
                                 color = TextSecondary,
@@ -1244,40 +1259,42 @@ fun CourseAttendanceGlassCard(
                     if (held > 0) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(3.5.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.CheckCircle,
                                 contentDescription = null,
                                 tint = TextSecondary,
-                                modifier = Modifier.size(12.dp)
+                                modifier = Modifier.size(11.5.dp)
                             )
                             Text(
                                 text = "$attended/$held attended",
                                 style = TextStyle(
                                     fontFamily = InterFontFamily,
                                     fontWeight = FontWeight.Medium,
-                                    fontSize = 12.sp,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 14.sp,
                                     color = TextSecondary,
                                     fontFeatureSettings = "tnum"
-                                )
+                                ),
+                                maxLines = 1
                             )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
             IosAttendanceRing(
                 percentage = percentage,
                 totalClasses = held,
                 targetGoal = targetGoal,
-                size = 58.dp,
-                strokeWidth = 5.5.dp
+                size = 52.dp,
+                strokeWidth = 5.dp
             )
 
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(5.dp))
 
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,

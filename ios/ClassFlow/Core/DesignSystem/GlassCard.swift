@@ -2,6 +2,8 @@ import SwiftUI
 
 // MARK: - Shared Option 1 Split-Timeline Helpers
 
+private let uniformCardMinHeight: CGFloat = 98
+
 private struct TimelineSplitTimeColumn: View {
     let primaryText: String
     let secondaryText: String?
@@ -10,16 +12,16 @@ private struct TimelineSplitTimeColumn: View {
     var captionColor: Color = .secondary.opacity(0.7)
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 2) {
+        VStack(alignment: .trailing, spacing: 1.5) {
             Text(primaryText)
-                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .font(.system(size: 13.5, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundColor(primaryColor)
                 .lineLimit(1)
 
             if let secondaryText, !secondaryText.isEmpty {
                 Text(secondaryText)
-                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
                     .monospacedDigit()
                     .foregroundColor(.secondary)
                     .lineLimit(1)
@@ -27,17 +29,17 @@ private struct TimelineSplitTimeColumn: View {
 
             if let captionText, !captionText.isEmpty {
                 Text(captionText)
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .font(.system(size: 9.5, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundColor(captionColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
-                    .padding(.top, 2)
+                    .padding(.top, 1.5)
             }
         }
         .frame(width: 48, alignment: .trailing)
         .padding(.leading, 16)
-        .padding(.vertical, 10)
+        .padding(.vertical, 9)
     }
 }
 
@@ -54,8 +56,8 @@ private struct TimelineAccentStripe: View {
                 )
             )
             .frame(width: 4)
-            .padding(.vertical, 12)
-            .padding(.leading, 8)
+            .padding(.vertical, 14)
+            .padding(.leading, 72)
             .shadow(color: color.opacity(0.35), radius: 4, x: 0, y: 0)
     }
 }
@@ -66,7 +68,7 @@ private struct TimelineActionPillLabel: View {
     let tint: Color
 
     var body: some View {
-        HStack(spacing: 4.5) {
+        HStack(spacing: 4) {
             Image(systemName: icon)
                 .font(.system(size: 11, weight: .bold))
             Text(title)
@@ -75,8 +77,8 @@ private struct TimelineActionPillLabel: View {
                 .font(.system(size: 9, weight: .bold))
                 .opacity(0.75)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
         .background(
             Capsule(style: .continuous)
                 .fill(tint.opacity(0.14))
@@ -197,14 +199,12 @@ public struct ClassSessionGlassCard: View {
                 captionColor: isLiveUnmarked ? .mint : .secondary.opacity(0.65)
             )
 
-            TimelineAccentStripe(color: stripeColor)
-
-            VStack(alignment: .leading, spacing: 2.5) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .center, spacing: 8) {
                     HStack(spacing: 6) {
                         if let metaLine {
                             Text(metaLine)
-                                .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
                                 .foregroundColor(stripeColor)
                                 .lineLimit(1)
                         }
@@ -215,11 +215,11 @@ public struct ClassSessionGlassCard: View {
                                     .fill(Color.mint)
                                     .frame(width: 5.5, height: 5.5)
                                 Text("LIVE")
-                                    .font(.system(size: 10.5, weight: .heavy, design: .rounded))
+                                    .font(.system(size: 9.5, weight: .heavy, design: .rounded))
                                     .foregroundColor(.mint)
                             }
                             .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .padding(.vertical, 1.5)
                             .background(Capsule().fill(Color.mint.opacity(0.14)))
                         }
                     }
@@ -228,10 +228,10 @@ public struct ClassSessionGlassCard: View {
 
                     if isHoliday {
                         Label("HOLIDAY", systemImage: "sun.max.fill")
-                            .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
                             .foregroundColor(.green)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 4)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
                             .background(Capsule().fill(Color.green.opacity(0.16)))
                     } else if onSelectStatus != nil || onShift != nil {
                         AttendanceStatusMenuButton(
@@ -250,7 +250,7 @@ public struct ClassSessionGlassCard: View {
                 }
 
                 Text(course?.name ?? "Course")
-                    .font(.system(size: 15.5, weight: .bold))
+                    .font(.system(size: 15, weight: .bold))
                     .foregroundColor(.primary)
                     .multilineTextAlignment(.leading)
                     .lineLimit(2)
@@ -268,12 +268,12 @@ public struct ClassSessionGlassCard: View {
                         Image(systemName: "arrow.left.arrow.right.circle.fill")
                             .font(.system(size: 10.5, weight: .semibold))
                         Text(shiftedNote)
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 10.5, weight: .semibold))
                             .lineLimit(1)
                     }
                     .foregroundColor(Color(red: 0.78, green: 0.45, blue: 0.98))
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 3)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .fill(Color.purple.opacity(0.14))
@@ -281,10 +281,14 @@ public struct ClassSessionGlassCard: View {
                     .padding(.top, 2)
                 }
             }
-            .padding(.leading, 10)
+            .padding(.leading, 22)
             .padding(.trailing, 16)
-            .padding(.vertical, 10)
+            .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, minHeight: uniformCardMinHeight, alignment: .top)
+        .overlay(alignment: .leading) {
+            TimelineAccentStripe(color: stripeColor)
         }
         .opacity(isShiftedAway || isHoliday ? 0.65 : 1.0)
         .liquidGlass(cornerRadius: 32, specularAlpha: isNow ? 0.34 : 0.24, shadowRadius: 10)
@@ -378,12 +382,10 @@ public struct TaskTimelineGlassCard: View {
                 captionColor: isCompleted ? .green : ((!isCompleted && task.isOverdue) ? .red : .orange)
             )
 
-            TimelineAccentStripe(color: accentColor)
-
-            VStack(alignment: .leading, spacing: 2.5) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .center, spacing: 8) {
                     Text(metaLine)
-                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
                         .foregroundColor(accentColor)
                         .lineLimit(1)
 
@@ -437,7 +439,7 @@ public struct TaskTimelineGlassCard: View {
                     .accessibilityLabel(isCompleted ? "Mark task pending" : "Mark task completed")
 
                     Text(task.title)
-                        .font(.system(size: 16.5, weight: .bold))
+                        .font(.system(size: 15, weight: .bold))
                         .strikethrough(isCompleted)
                         .foregroundColor(isCompleted ? .secondary : .primary)
                         .multilineTextAlignment(.leading)
@@ -446,25 +448,29 @@ public struct TaskTimelineGlassCard: View {
 
                 if let desc = task.description, !desc.isEmpty {
                     Text(desc)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 11.5, weight: .medium))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 } else if let courseName = course?.name, !courseName.isEmpty {
                     Label(courseName, systemImage: "book.closed.fill")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 11.5, weight: .medium))
                         .symbolRenderingMode(.hierarchical)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
             }
-            .padding(.leading, 11)
-            .padding(.trailing, 14)
-            .padding(.vertical, 12)
+            .padding(.leading, 22)
+            .padding(.trailing, 16)
+            .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, minHeight: uniformCardMinHeight, alignment: .top)
+        .overlay(alignment: .leading) {
+            TimelineAccentStripe(color: accentColor)
+        }
         .opacity(isCompleted ? 0.68 : 1.0)
-        .liquidGlass(cornerRadius: 20, specularAlpha: 0.24, shadowRadius: 10)
-        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .liquidGlass(cornerRadius: 32, specularAlpha: 0.24, shadowRadius: 10)
+        .contentShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
     }
 }
 
@@ -535,12 +541,10 @@ public struct ExamTimelineGlassCard: View {
                 captionColor: pillTint
             )
 
-            TimelineAccentStripe(color: accentColor)
-
-            VStack(alignment: .leading, spacing: 2.5) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .center, spacing: 8) {
                     Text(metaLine)
-                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
                         .foregroundColor(accentColor)
                         .lineLimit(1)
 
@@ -580,7 +584,7 @@ public struct ExamTimelineGlassCard: View {
                 }
 
                 Text(course.map { "\($0.name): \(exam.title)" } ?? exam.title)
-                    .font(.system(size: 16.5, weight: .bold))
+                    .font(.system(size: 15, weight: .bold))
                     .strikethrough(exam.isCompleted)
                     .foregroundColor(exam.isCompleted ? .secondary : .primary)
                     .multilineTextAlignment(.leading)
@@ -588,18 +592,22 @@ public struct ExamTimelineGlassCard: View {
 
                 if let notes = exam.notes, !notes.isEmpty {
                     Text(notes)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 11.5, weight: .medium))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
             }
-            .padding(.leading, 11)
-            .padding(.trailing, 14)
-            .padding(.vertical, 12)
+            .padding(.leading, 22)
+            .padding(.trailing, 16)
+            .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, minHeight: uniformCardMinHeight, alignment: .top)
+        .overlay(alignment: .leading) {
+            TimelineAccentStripe(color: accentColor)
+        }
         .opacity(exam.isCompleted ? 0.68 : 1.0)
-        .liquidGlass(cornerRadius: 20, specularAlpha: 0.24, shadowRadius: 10)
-        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .liquidGlass(cornerRadius: 32, specularAlpha: 0.24, shadowRadius: 10)
+        .contentShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
     }
 }

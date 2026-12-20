@@ -201,13 +201,13 @@ public struct AttendanceStatusPill: View {
     }
     
     public var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             Image(systemName: iconName)
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(size: 11.5, weight: .bold))
                 .foregroundColor(tintColor)
             
             Text(displayTitle)
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(size: 11.5, weight: .bold))
                 .foregroundColor(currentStatus != nil || isShifted ? tintColor : .primary)
                 .lineLimit(1)
             
@@ -217,8 +217,8 @@ public struct AttendanceStatusPill: View {
                     .foregroundColor((currentStatus != nil || isShifted ? tintColor : .secondary).opacity(0.85))
             }
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
         .background(
             Capsule(style: .continuous)
                 .fill(tintColor.opacity(currentStatus != nil || isShifted ? 0.16 : 0.12))

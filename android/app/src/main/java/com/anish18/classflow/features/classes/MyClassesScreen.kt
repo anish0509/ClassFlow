@@ -219,7 +219,7 @@ fun MyClassesScreen(
                 start = 16.dp,
                 end = 16.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item(key = "my_courses_navigation_title") {
                 Row(

@@ -239,7 +239,7 @@ public struct HomeView: View {
                                 return cal.component(.hour, from: Date()) * 60 + cal.component(.minute, from: Date())
                             }()
                             
-                            VStack(spacing: 14) {
+                            VStack(spacing: 10) {
                                 ForEach(timelineEntries) { entry in
                                     switch entry {
                                     case .session(let session):

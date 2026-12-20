@@ -41,7 +41,7 @@ public struct ClassesView: View {
                         .padding(.horizontal, 24)
                     } else {
                         // Course cards
-                        VStack(spacing: 14) {
+                        VStack(spacing: 10) {
                             ForEach(Array(store.courses.enumerated()), id: \.element.id) { index, course in
                                 let percentage = store.attendancePercentage(for: course.id)
                                 let goal = course.minAttendanceRequirement ?? store.minAttendanceGoal
@@ -127,104 +127,109 @@ private struct CourseAttendanceGlassCard: View {
         }
     }
 
+    private let uniformCardMinHeight: CGFloat = 98
+
     var body: some View {
-        HStack(spacing: 0) {
-            // Left Vertical Course Accent Stripe
-            RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                // Code + Safe/Target Forecast Badges
+                HStack(spacing: 5) {
+                    if !course.shortName.isEmpty {
+                        Text(course.shortName)
+                            .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                            .foregroundColor(CFTheme.readableAccent(forHex: course.colorHex, in: colorScheme))
+                            .padding(.horizontal, 7.5)
+                            .padding(.vertical, 2.5)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(course.color.opacity(0.18))
+                                    .overlay(
+                                        Capsule(style: .continuous)
+                                            .strokeBorder(course.color.opacity(0.32), lineWidth: 0.6)
+                                    )
+                            )
+                    }
+
+                    Label(statusBadge.text, systemImage: statusBadge.icon)
+                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                        .foregroundColor(statusBadge.color)
+                        .padding(.horizontal, 7.5)
+                        .padding(.vertical, 2.5)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(statusBadge.color.opacity(0.14))
+                                .overlay(
+                                    Capsule(style: .continuous)
+                                        .strokeBorder(statusBadge.color.opacity(0.26), lineWidth: 0.6)
+                                )
+                        )
+                        .lineLimit(1)
+                }
+
+                // Full Course Title (2-line wrap so titles don't cut off early)
+                Text(course.name)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(.primary)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(2)
+
+                // Professor + Held Classes Ratio
+                HStack(spacing: 8) {
+                    if !course.professor.isEmpty {
+                        Label(course.professor, systemImage: "person.crop.circle.fill")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .symbolRenderingMode(.hierarchical)
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                            .layoutPriority(0)
+                    }
+
+                    if breakdown.totalHeld > 0 {
+                        Label("\(breakdown.attended)/\(breakdown.totalHeld) attended", systemImage: "checkmark.circle")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 5) {
+                AttendanceRing(
+                    percentage: percentage,
+                    size: 52,
+                    strokeWidth: 5,
+                    accentColor: statusColor
+                )
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.secondary.opacity(0.45))
+            }
+        }
+        .padding(.leading, 29)
+        .padding(.trailing, 16)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: uniformCardMinHeight, alignment: .center)
+        .overlay(alignment: .leading) {
+            // Left Vertical Course Accent Stripe (uniform inset clear of 32pt continuous corners)
+            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [course.color, course.color.opacity(0.72)],
+                        colors: [course.color, course.color.opacity(0.70)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
-                .frame(width: 5)
-                .padding(.vertical, 11)
-                .padding(.leading, 9)
-                .shadow(color: course.color.opacity(0.45), radius: 5, x: 0, y: 0)
-
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 7) {
-                    // Code + Safe/Target Forecast Badges
-                    HStack(spacing: 6) {
-                        if !course.shortName.isEmpty {
-                            Text(course.shortName)
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .foregroundColor(CFTheme.readableAccent(forHex: course.colorHex, in: colorScheme))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(
-                                    Capsule(style: .continuous)
-                                        .fill(course.color.opacity(0.18))
-                                        .overlay(
-                                            Capsule(style: .continuous)
-                                                .strokeBorder(course.color.opacity(0.32), lineWidth: 0.6)
-                                        )
-                                )
-                        }
-
-                        Label(statusBadge.text, systemImage: statusBadge.icon)
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
-                            .foregroundColor(statusBadge.color)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(
-                                Capsule(style: .continuous)
-                                    .fill(statusBadge.color.opacity(0.14))
-                                    .overlay(
-                                        Capsule(style: .continuous)
-                                            .strokeBorder(statusBadge.color.opacity(0.26), lineWidth: 0.6)
-                                    )
-                            )
-                            .lineLimit(1)
-                    }
-
-                    // Full Course Title (2-line wrap so titles don't cut off early)
-                    Text(course.name)
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(.primary)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(2)
-
-                    // Professor + Held Classes Ratio
-                    HStack(spacing: 10) {
-                        if !course.professor.isEmpty {
-                            Label(course.professor, systemImage: "person.crop.circle.fill")
-                                .font(.system(size: 12, weight: .medium))
-                                .symbolRenderingMode(.hierarchical)
-                                .foregroundColor(.secondary)
-                                .lineLimit(1)
-                        }
-
-                        if breakdown.totalHeld > 0 {
-                            Label("\(breakdown.attended)/\(breakdown.totalHeld) attended", systemImage: "checkmark.circle")
-                                .font(.system(size: 12, weight: .medium))
-                                .monospacedDigit()
-                                .foregroundColor(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                HStack(spacing: 6) {
-                    AttendanceRing(
-                        percentage: percentage,
-                        size: 58,
-                        strokeWidth: 5.5,
-                        accentColor: statusColor
-                    )
-
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(.secondary.opacity(0.45))
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 14)
+                .frame(width: 4)
+                .padding(.vertical, 14)
+                .padding(.leading, 14)
+                .shadow(color: course.color.opacity(0.40), radius: 4, x: 0, y: 0)
         }
-        .liquidGlass(cornerRadius: 22, specularAlpha: 0.24, shadowRadius: 10)
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .liquidGlass(cornerRadius: 32, specularAlpha: 0.24, shadowRadius: 10)
+        .contentShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
         .opacity(appeared ? 1 : 0)
         .offset(y: appeared ? 0 : 8)
         .onAppear {
