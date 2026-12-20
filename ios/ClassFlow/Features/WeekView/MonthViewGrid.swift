@@ -26,7 +26,7 @@ public struct MonthViewGrid: View {
     @State private var taskPendingDelete: TaskItem? = nil
     @State private var examPendingDelete: ExamItem? = nil
     
-    private let weekdayLabels = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
+    private let weekdayLabels = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
     
     public init(
         focusedDate: Date,
@@ -39,14 +39,14 @@ public struct MonthViewGrid: View {
     }
     
     private var monthGridDates: (dates: [Date], numRows: Int, displayedMonth: Int) {
-        var cal = Calendar(identifier: .gregorian)
-        cal.locale = Locale(identifier: "en_US_POSIX")
+        let cal = Calendar.current
         let anchor = cal.startOfDay(for: focusedDate)
         let comps = cal.dateComponents([.year, .month], from: anchor)
         let firstOfMonth = cal.date(from: comps) ?? anchor
         let displayedMonth = cal.component(.month, from: firstOfMonth)
         let firstWeekday = cal.component(.weekday, from: firstOfMonth) // 1 = Sun ... 7 = Sat
-        let startOffset = firstWeekday - 1
+        // Monday-start week (consistent with WeekView): Mon=0 ... Sun=6
+        let startOffset = (firstWeekday + 5) % 7
         let gridStart = cal.date(byAdding: .day, value: -startOffset, to: firstOfMonth) ?? firstOfMonth
         let daysInMonth = cal.range(of: .day, in: .month, for: firstOfMonth)?.count ?? 30
         let numRows = (startOffset + daysInMonth > 35) ? 6 : 5
@@ -57,7 +57,7 @@ public struct MonthViewGrid: View {
     
     public var body: some View {
         let gridInfo = monthGridDates
-        let todayWeekdayIdx = Calendar.current.component(.weekday, from: Date()) - 1
+        let todayWeekdayIdx = (Calendar.current.component(.weekday, from: Date()) + 5) % 7
         
         GeometryReader { geo in
             let headerHeight: CGFloat = 28

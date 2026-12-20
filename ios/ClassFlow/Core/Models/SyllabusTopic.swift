@@ -40,12 +40,15 @@ public struct SyllabusTopic: Identifiable, Codable, Equatable, Hashable, Sendabl
         self.courseId = try container.decode(String.self, forKey: .courseId)
         self.unitTitle = try container.decodeIfPresent(String.self, forKey: .unitTitle) ?? "Unit 1"
         self.topicTitle = try container.decode(String.self, forKey: .topicTitle)
-        if let boolVal = try? container.decode(Bool.self, forKey: .isCompleted) {
-            self.isCompleted = boolVal
-        } else if let intVal = try? container.decode(Int.self, forKey: .isCompleted) {
-            self.isCompleted = intVal != 0
-        } else {
+        if !container.contains(.isCompleted) {
             self.isCompleted = false
+        } else if try container.decodeNil(forKey: .isCompleted) {
+            self.isCompleted = false
+        } else if let boolVal = try? container.decode(Bool.self, forKey: .isCompleted) {
+            self.isCompleted = boolVal
+        } else {
+            let intVal = try container.decode(Int.self, forKey: .isCompleted)
+            self.isCompleted = intVal != 0
         }
         self.linkedExamId = try container.decodeIfPresent(String.self, forKey: .linkedExamId)
         self.estimatedMinutes = try container.decodeIfPresent(Int.self, forKey: .estimatedMinutes) ?? 45

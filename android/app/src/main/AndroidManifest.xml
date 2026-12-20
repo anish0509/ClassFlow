@@ -1,13 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-  <!-- SCHEDULE_EXACT_ALARM: required for precise class reminders. Justified in Play Store listing. -->
+  <!-- SCHEDULE_EXACT_ALARM: required for precise class reminders. -->
   <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
-  <!-- USE_EXACT_ALARM: alternative for API 33+ devices that grant it automatically -->
-  <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
-  <uses-permission android:name="android.permission.READ_CALENDAR"/>
-  <uses-permission android:name="android.permission.WRITE_CALENDAR"/>
   <!-- ACCESS_NOTIFICATION_POLICY: Required for Study Mode auto-mute to change ringer modes on Android 7+ -->
   <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY"/>
 
@@ -18,6 +14,7 @@
       android:icon="@mipmap/ic_launcher"
       android:roundIcon="@mipmap/ic_launcher_round"
       android:allowBackup="false"
+      android:fullBackupContent="@xml/backup_rules"
       android:dataExtractionRules="@xml/data_extraction_rules"
       android:networkSecurityConfig="@xml/network_security_config"
       android:theme="@style/AppTheme"
@@ -36,7 +33,7 @@
 
       <provider
           android:name="androidx.core.content.FileProvider"
-          android:authorities="com.anish18.classflow.fileprovider"
+          android:authorities="${applicationId}.fileprovider"
           android:exported="false"
           android:grantUriPermissions="true">
           <meta-data
@@ -64,6 +61,10 @@
           android:exported="true">
           <intent-filter>
               <action android:name="android.intent.action.BOOT_COMPLETED" />
+              <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+              <action android:name="android.intent.action.TIME_SET" />
+              <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+              <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
           </intent-filter>
       </receiver>
 

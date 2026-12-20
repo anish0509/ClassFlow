@@ -3,7 +3,7 @@ import WidgetKit
 
 struct TasksTimelineEntry: TimelineEntry {
     let date: Date
-    let snapshot: WidgetSnapshot
+    let snapshot: WidgetSnapshot?
 }
 
 struct TasksTimelineProvider: TimelineProvider {
@@ -12,13 +12,17 @@ struct TasksTimelineProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (TasksTimelineEntry) -> Void) {
-        let snap = WidgetSnapshotStore.load() ?? WidgetSnapshot.samplePreview()
-        completion(TasksTimelineEntry(date: Date(), snapshot: snap))
+        if context.isPreview {
+            let snap = WidgetSnapshotStore.load()?.refreshedForDate(Date()) ?? WidgetSnapshot.samplePreview()
+            completion(TasksTimelineEntry(date: Date(), snapshot: snap))
+        } else {
+            completion(TasksTimelineEntry(date: Date(), snapshot: WidgetSnapshotStore.load()?.refreshedForDate(Date())))
+        }
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<TasksTimelineEntry>) -> Void) {
         let now = Date()
-        let snap = WidgetSnapshotStore.load() ?? WidgetSnapshot.samplePreview()
+        let snap = WidgetSnapshotStore.load()?.refreshedForDate(now)
         let refreshDate = Calendar.current.date(byAdding: .minute, value: 30, to: now) ?? now.addingTimeInterval(1800)
         completion(Timeline(entries: [TasksTimelineEntry(date: now, snapshot: snap)], policy: .after(refreshDate)))
     }
@@ -28,19 +32,41 @@ struct TasksStatusWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: TasksTimelineEntry
 
+    private var tasks: [WidgetTaskEntry] {
+        entry.snapshot?.pendingTasks ?? []
+    }
+
     var body: some View {
         Group {
-            switch family {
-            case .systemSmall:
-                smallView
-            case .systemMedium:
-                mediumView
-            case .systemLarge:
-                largeView
-            case .accessoryRectangular:
-                accessoryRectangularView
-            default:
-                mediumView
+            if entry.snapshot == nil {
+                VStack(alignment: .leading, spacing: 6) {
+                    Image(systemName: "checklist")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(.purple)
+                        .widgetAccentable()
+                    Text("Open ClassFlow")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.primary)
+                    Text("Open the app once to sync your pending tasks.")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(.secondary)
+                        .lineLimit(2)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            } else {
+                switch family {
+                case .systemSmall:
+                    smallView
+                case .systemMedium:
+                    mediumView
+                case .systemLarge:
+                    largeView
+                case .accessoryRectangular:
+                    accessoryRectangularView
+                default:
+                    mediumView
+                }
             }
         }
         .widgetURL(URL(string: "classflow://tasks"))
@@ -58,7 +84,7 @@ struct TasksStatusWidgetView: View {
                     .tracking(0.4)
                     .foregroundColor(.secondary)
                 Spacer()
-                Text("\(entry.snapshot.pendingTasks.count)")
+                Text("\(tasks.count)")
                     .font(.system(size: 10.5, weight: .bold, design: .rounded))
                     .foregroundColor(.purple)
                     .widgetAccentable()
@@ -67,7 +93,7 @@ struct TasksStatusWidgetView: View {
                     .widgetGlassPill(tint: .purple)
             }
 
-            if let top = entry.snapshot.pendingTasks.first {
+            if let top = tasks.first {
                 let accent = Color.widgetHex(top.courseColorHex ?? "#BF5AF2")
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
@@ -152,7 +178,7 @@ struct TasksStatusWidgetView: View {
                         .foregroundColor(.primary)
                 }
                 Spacer()
-                Text("\(entry.snapshot.pendingTasks.count) pending")
+                Text("\(tasks.count) pending")
                     .font(.system(size: 10, weight: .bold, design: .rounded))
                     .foregroundColor(.purple)
                     .widgetAccentable()
@@ -161,7 +187,7 @@ struct TasksStatusWidgetView: View {
                     .widgetGlassPill(tint: .purple)
             }
 
-            if entry.snapshot.pendingTasks.isEmpty {
+            if tasks.isEmpty {
                 Spacer(minLength: 0)
                 HStack(spacing: 10) {
                     Image(systemName: "checkmark.seal.fill")
@@ -178,7 +204,7 @@ struct TasksStatusWidgetView: View {
                 Spacer(minLength: 0)
             } else {
                 VStack(spacing: 6) {
-                    ForEach(entry.snapshot.pendingTasks.prefix(limit)) { task in
+                    ForEach(tasks.prefix(limit)) { task in
                         let accent = Color.widgetHex(task.courseColorHex ?? "#BF5AF2")
                         HStack(spacing: 8) {
                             Circle()
@@ -231,10 +257,10 @@ struct TasksStatusWidgetView: View {
 
     private var accessoryRectangularView: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Label("\(entry.snapshot.pendingTasks.count) Pending Tasks", systemImage: "checklist")
+            Label("\(tasks.count) Pending Tasks", systemImage: "checklist")
                 .font(.headline)
                 .widgetAccentable()
-            if let top = entry.snapshot.pendingTasks.first {
+            if let top = tasks.first {
                 Text(top.title)
                     .font(.caption)
                     .lineLimit(1)

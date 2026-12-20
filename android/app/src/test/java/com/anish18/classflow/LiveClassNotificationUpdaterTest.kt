@@ -9,6 +9,7 @@ import com.anish18.classflow.core.data.model.Semester
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -112,5 +113,63 @@ class LiveClassNotificationUpdaterTest {
             todayHolidays = listOf(holiday)
         )
         assertNull(whenHoliday)
+    }
+
+    @Test
+    fun `preserves destination attendance on shifted class and keeps next occurrence with same classId`() {
+        val shiftedFromSunday = ClassSession(
+            id = "s-shift",
+            courseId = "c1",
+            dayOfWeek = "sunday",
+            startTime = "08:00 AM",
+            endTime = "09:00 AM",
+            room = "A1",
+            semesterId = "sem1"
+        )
+        val shiftRecord = Attendance(
+            id = "a-shift",
+            classId = "s-shift",
+            courseId = "c1",
+            date = "2026-12-06",
+            status = "shifted",
+            markedAt = "2026-12-06T12:00:00Z",
+            shiftedToDate = "2026-12-07",
+            shiftedStartTime = "08:15 AM",
+            shiftedEndTime = "09:15 AM",
+            shiftedRoom = "C9"
+        )
+        val destPresentRecord = Attendance(
+            id = "a-dest",
+            classId = "s-shift",
+            courseId = "c1",
+            date = "2026-12-07",
+            status = "present",
+            markedAt = "2026-12-07T08:20:00Z"
+        )
+        val regularMondaySameClass = ClassSession(
+            id = "s-shift",
+            courseId = "c1",
+            dayOfWeek = "monday",
+            startTime = "10:00 AM",
+            endTime = "11:00 AM",
+            room = "A2",
+            semesterId = "sem1"
+        )
+
+        val state = LiveClassNotificationUpdater.computeLiveClassNotificationState(
+            now = LocalDateTime.of(2026, 12, 7, 8, 30),
+            zoneId = zone,
+            activeSemester = semester,
+            classes = listOf(shiftedFromSunday, regularMondaySameClass),
+            courses = listOf(course1),
+            todayAttendances = listOf(shiftRecord, destPresentRecord),
+            todayHolidays = emptyList()
+        )
+
+        assertNotNull(state)
+        assertEquals("s-shift", state!!.classId)
+        assertTrue(state.subtitle.contains("Room C9"))
+        assertTrue(state.subtitle.contains("Present"))
+        assertTrue(state.subtitle.contains("Next: EP-302"))
     }
 }

@@ -1,5 +1,6 @@
 package com.anish18.classflow.core.designsystem.glass.menu.field
 
+import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.ColorSpace
@@ -25,13 +26,16 @@ internal class GlassFieldTexture {
     private var field: GlassGaussianField? = null
     private var generation = Long.MIN_VALUE
     private var upload: ByteBuffer? = null
+    private var released = false
+    private val emptyBitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
     private val empty = BitmapShader(
-        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888),
+        emptyBitmap,
         Shader.TileMode.CLAMP,
         Shader.TileMode.CLAMP,
     )
 
     fun preallocate() {
+        if (released) return
         while (buffers.size < RingSize) buffers.add(createBuffer(PreparedSize, PreparedSize))
         if (upload == null) {
             upload = ByteBuffer.allocateDirect(buffers[0].bitmap.byteCount).order(ByteOrder.nativeOrder())
@@ -48,7 +52,10 @@ internal class GlassFieldTexture {
         ).apply { isPremultiplied = false },
     )
 
+    // Intentional raw IEEE-754 half-float encoding into RGBA_F16 upload ByteBuffer.
+    @SuppressLint("HalfFloat")
     fun update(value: GlassGaussianField?) {
+        if (released) return
         field = value
         if (value == null) {
             current = null
@@ -80,6 +87,7 @@ internal class GlassFieldTexture {
     }
 
     fun bindPrepared(shader: RuntimeShader) {
+        if (released || buffers.isEmpty()) return
         shader.setInputBuffer("smoothedField", buffers[0].shader)
         shader.setFloatUniform("smoothedFieldEnabled", 1f)
         shader.setFloatUniform("fieldCoordinateScale", 1f, 1f)
@@ -88,6 +96,7 @@ internal class GlassFieldTexture {
     }
 
     fun bind(shader: RuntimeShader) {
+        if (released) return
         val value = field
         val input = if (value != null) current?.shader else null
         shader.setInputBuffer("smoothedField", input ?: empty)
@@ -100,6 +109,19 @@ internal class GlassFieldTexture {
             -(value?.originY ?: 0f) / step + 0.5f,
         )
         shader.setFloatUniform("fieldExtent", (value?.width ?: 1).toFloat(), (value?.height ?: 1).toFloat())
+    }
+
+    fun release() {
+        if (released) return
+        released = true
+        for (buffer in buffers) {
+            if (!buffer.bitmap.isRecycled) buffer.bitmap.recycle()
+        }
+        buffers.clear()
+        current = null
+        field = null
+        upload = null
+        if (!emptyBitmap.isRecycled) emptyBitmap.recycle()
     }
 
     private companion object {

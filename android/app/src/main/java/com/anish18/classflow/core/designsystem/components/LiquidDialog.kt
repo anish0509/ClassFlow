@@ -6,9 +6,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -235,8 +234,10 @@ fun LiquidDialog(
     if (portal != null) {
         val portalToken = remember { Any() }
         var portalActive by remember { mutableStateOf(visible) }
-        if (visible && !portalActive) {
-            portalActive = true
+        SideEffect {
+            if (visible && !portalActive) {
+                portalActive = true
+            }
         }
         val latestPortalSlot by rememberUpdatedState<@Composable () -> Unit> {
             LiquidDialogImpl(
@@ -320,11 +321,13 @@ private fun LiquidDialogImpl(
     val coroutineScope = rememberCoroutineScope()
     val sheetToken = remember { Any() }
     var isDismissing by remember { mutableStateOf(false) }
-    var lastVisibleProp by remember { mutableStateOf(visible) }
-    if (visible && !lastVisibleProp) {
-        isDismissing = false
+    val lastVisibleRef = remember { booleanArrayOf(visible) }
+    SideEffect {
+        if (visible && !lastVisibleRef[0]) {
+            isDismissing = false
+        }
+        lastVisibleRef[0] = visible
     }
-    lastVisibleProp = visible
     var dismissTrigger by remember { mutableIntStateOf(0) }
     val swipeOffset = remember { Animatable(0f) }
     val presentation = remember { Animatable(0f) }
@@ -336,8 +339,10 @@ private fun LiquidDialogImpl(
     }
 
     var hasBeenVisible by remember { mutableStateOf(visible) }
-    if (visible) {
-        hasBeenVisible = true
+    SideEffect {
+        if (visible && !hasBeenVisible) {
+            hasBeenVisible = true
+        }
     }
 
     val latestVisible by rememberUpdatedState(visible)
@@ -388,7 +393,9 @@ private fun LiquidDialogImpl(
 
     val shouldRender = visible || isDismissing || (hasBeenVisible && (presentation.value > 0.002f || presentation.isRunning))
     if (!shouldRender) {
-        ThemeState.updateSheetProgress(sheetToken, sheetDepth, 0f)
+        SideEffect {
+            ThemeState.updateSheetProgress(sheetToken, sheetDepth, 0f)
+        }
         return
     }
 
@@ -472,11 +479,9 @@ private fun LiquidDialogImpl(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = scrimAlpha))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = animateDismiss
-                    )
+                    .pointerInput(animateDismiss) {
+                        detectTapGestures { animateDismiss() }
+                    }
             )
 
             // 2. Authentic Liquid AGSL Liquid Glass Bottom Sheet
@@ -511,11 +516,9 @@ private fun LiquidDialogImpl(
                             clip = true
                         }
                         .layerBackdrop(sheetLayerBackdrop)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { /* consume click inside sheet */ }
-                        )
+                        .pointerInput(Unit) {
+                            detectTapGestures { /* consume click inside sheet */ }
+                        }
                 ) {
                     // Sheet Background Layer (solid iOS pageSheet canvas or AGSL Liquid Glass)
                     Box(

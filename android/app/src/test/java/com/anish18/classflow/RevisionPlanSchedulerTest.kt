@@ -6,6 +6,7 @@ import com.anish18.classflow.core.data.model.Course
 import com.anish18.classflow.core.data.model.Exam
 import com.anish18.classflow.core.data.model.Holiday
 import com.anish18.classflow.core.data.model.SyllabusTopic
+import com.anish18.classflow.core.data.model.Task
 import com.anish18.classflow.core.data.util.RevisionPlanScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -88,5 +89,51 @@ class RevisionPlanSchedulerTest {
             assertFalse(mondayTask.dueTime == "08:00" || mondayTask.dueTime == "09:00" || mondayTask.dueTime == "10:00")
             assertEquals("11:00", mondayTask.dueTime)
         }
+    }
+
+    @Test
+    fun `counts untimed pending tasks toward daily cap before scheduling new revision tasks`() {
+        val today = LocalDate.of(2026, 12, 7) // Monday
+        val course = Course(
+            id = "c-algo",
+            name = "Design of Algorithms",
+            shortName = "CS-212",
+            professor = "Prof. Sood",
+            room = "A13",
+            color = "#00BCD4",
+            semesterId = "sem1"
+        )
+        val exam = Exam(
+            id = 8L,
+            title = "Quiz",
+            examType = "Quiz",
+            courseId = "c-algo",
+            examDate = "2026-12-10",
+            semesterId = "sem1"
+        )
+        val topics = listOf(
+            SyllabusTopic(id = "t10", courseId = "c-algo", unitTitle = "U1", topicTitle = "Greedy Algorithms", isCompleted = false, linkedExamId = "8", estimatedMinutes = 45, sortOrder = 0)
+        )
+        val existingUntimedOnMonday = listOf(
+            Task("e1", "c-algo", "Read notes", null, "2026-12-07", null, createdAt = "2026-12-06T10:00:00Z"),
+            Task("e2", "c-algo", "Finish sheet", null, "2026-12-07", null, createdAt = "2026-12-06T10:00:00Z")
+        )
+
+        val tasks = RevisionPlanScheduler.planRevisionTasks(
+            today = today,
+            nowTime = LocalTime.of(7, 0),
+            course = course,
+            topics = topics,
+            courseExams = listOf(exam),
+            allClasses = emptyList(),
+            allAttendance = emptyList(),
+            existingTasks = existingUntimedOnMonday,
+            holidays = emptyList(),
+            targetExamId = "8"
+        )
+
+        assertEquals(1, tasks.size)
+        // Monday already has 2 untimed tasks, so scheduler spills cleanly to Tuesday 2026-12-08
+        assertEquals("2026-12-08", tasks.first().dueDate)
     }
 }

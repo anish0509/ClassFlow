@@ -76,5 +76,6 @@ public fun BackdropEffectScope.lens(
         }
     }
 
-    renderEffect = renderEffect.chain(RuntimeShaderEffect(shader, "content"))
+    val shaderEffect = RuntimeShaderEffect(shader, "content") ?: return
+    renderEffect = renderEffect.chain(shaderEffect)
 }

@@ -340,7 +340,8 @@ private class LiquidGlassGroupNode(
             canvas.translate(layerLeft, layerTop)
         }
         glassLayer.renderEffect =
-            effectScope.renderEffect.chain(RuntimeShaderEffect(glassShader, "content"))
+            RuntimeShaderEffect(glassShader, "content")?.let { effectScope.renderEffect.chain(it) }
+                ?: effectScope.renderEffect
         glassLayer.topLeft = IntOffset(layerLeft.roundToInt(), layerTop.roundToInt())
         drawLayer(glassLayer)
 

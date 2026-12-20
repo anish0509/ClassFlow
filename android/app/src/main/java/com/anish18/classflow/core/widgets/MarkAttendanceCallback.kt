@@ -33,10 +33,17 @@ class MarkAttendanceCallback : ActionCallback {
                     // Tapping the same marked status toggles/clears it
                     db.attendanceDao().deleteAttendance(existing)
                 } else {
-                    // Update to new status
+                    // Update to new status and clear stale shift metadata unless same-day shift
+                    val preserveSameDayShift = targetStatus != "shifted" &&
+                        existing.date == todayStr &&
+                        existing.shiftedToDate == todayStr
                     val updated = existing.copy(
                         status = targetStatus,
-                        markedAt = System.currentTimeMillis().toString()
+                        markedAt = java.time.Instant.now().toString(),
+                        shiftedToDate = if (preserveSameDayShift) existing.shiftedToDate else null,
+                        shiftedStartTime = if (preserveSameDayShift) existing.shiftedStartTime else null,
+                        shiftedEndTime = if (preserveSameDayShift) existing.shiftedEndTime else null,
+                        shiftedRoom = if (preserveSameDayShift) existing.shiftedRoom else null
                     )
                     db.attendanceDao().updateAttendance(updated)
                 }
@@ -48,12 +55,30 @@ class MarkAttendanceCallback : ActionCallback {
                     courseId = courseId,
                     date = todayStr,
                     status = targetStatus,
-                    markedAt = System.currentTimeMillis().toString()
+                    markedAt = java.time.Instant.now().toString()
                 )
                 db.attendanceDao().insertAttendance(newRecord)
             }
 
-            // Update active glance widget
+            // Refresh live notification, active Glance widget, and study mode ringer state
+            com.anish18.classflow.core.alarm.LiveClassNotificationUpdater.update(context)
+            val appSettings = com.anish18.classflow.core.data.repository.AppSettings(context)
+            val activeSemester = db.semesterDao().getActiveSemester()
+            val classes = if (activeSemester != null) {
+                db.classSessionDao().getClassesBySemester(activeSemester.id)
+            } else {
+                emptyList()
+            }
+            val holidays = db.holidayDao().getAllHolidays()
+            val attendances = db.attendanceDao().getAllAttendance()
+            com.anish18.classflow.core.alarm.AlarmScheduler.scheduleStudyModeAlarms(
+                context,
+                classes,
+                appSettings.studyModeEnabled.value,
+                activeSemester,
+                holidays,
+                attendances
+            )
             ClassesWidget().update(context, glanceId)
         } catch (e: Exception) {
             e.printStackTrace()

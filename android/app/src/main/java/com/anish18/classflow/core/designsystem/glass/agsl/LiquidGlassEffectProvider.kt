@@ -1,5 +1,7 @@
 package com.anish18.classflow.core.designsystem.glass.agsl
 
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.Shape
@@ -55,6 +57,7 @@ internal abstract class LiquidGlassEffectScopeImpl : LiquidGlassEffectProvider, 
 
     private val runtimeShaderCache = LiquidShaderCacheImpl()
 
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     override fun obtainAGSLShader(key: String, string: String): LiquidShader {
         return runtimeShaderCache.obtainAGSLShader(key, string)
     }

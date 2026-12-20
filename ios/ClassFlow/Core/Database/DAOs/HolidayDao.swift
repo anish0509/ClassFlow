@@ -21,10 +21,10 @@ public struct HolidayDao: Sendable {
     
     public func upsert(_ holiday: HolidayItem) throws {
         try engine.transaction {
-            // Ensure at most one holiday row exists per date (matches UNIQUE index idx_holidays_unique_date).
+            // Ensure at most one holiday row exists per (date, reason) (matches UNIQUE index idx_holidays_unique_date_reason).
             try engine.execute(
-                "DELETE FROM holidays WHERE date = ? AND id != ?;",
-                bindings: [.text(holiday.date), .text(holiday.id)]
+                "DELETE FROM holidays WHERE date = ? AND reason = ? AND id != ?;",
+                bindings: [.text(holiday.date), .text(holiday.reason), .text(holiday.id)]
             )
             try engine.execute(
                 """

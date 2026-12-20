@@ -1,14 +1,75 @@
 package com.anish18.classflow.core.ai
 
+import java.util.UUID
+
+// ── Shared Gemini Model Allowlist ─────────────────────────────────────────────
+
+object GeminiModels {
+    const val DEFAULT_MODEL = "gemini-2.5-flash"
+
+    val ALLOWED_MODELS: Set<String> = setOf(
+        "gemini-2.5-flash",
+        "gemini-2.5-pro",
+        "gemini-2.5-flash-lite"
+    )
+
+    fun normalize(raw: String?): String {
+        val trimmed = raw?.trim().orEmpty()
+        return if (trimmed in ALLOWED_MODELS) trimmed else DEFAULT_MODEL
+    }
+}
+
+// ── Structured Tool Status & Outcome ──────────────────────────────────────────
+
+enum class ConfirmationStatus {
+    SUCCESS,
+    INFO,
+    WARNING,
+    ERROR,
+    DELETED,
+    REVERTED,
+    PENDING_CONFIRMATION
+}
+
+enum class ToolStatus {
+    SUCCESS,
+    NOOP,
+    INFO,
+    WARNING,
+    ERROR,
+    AMBIGUOUS,
+    PENDING_CONFIRMATION
+}
+
+data class ToolOutcome(
+    val status: ToolStatus,
+    val card: ActionCard,
+    val message: String,
+    val confirmationId: String? = null
+)
+
+enum class PendingActionKind {
+    DELETE_CLASSES,
+    DELETE_TASK,
+    DELETE_EXAM,
+    REMOVE_HOLIDAY,
+    REMOVE_HOLIDAY_BY_ID,
+    DECLARE_HOLIDAY_RANGE,
+    BATCH_IMPORT_TIMETABLE,
+    SAVE_SYLLABUS_TOPICS,
+    UPDATE_COURSE_SETTINGS
+}
+
 // ── Message ───────────────────────────────────────────────────────────────────
 
 data class ChatMessage(
-    val id: String = java.util.UUID.randomUUID().toString(),
+    val id: String = UUID.randomUUID().toString(),
     val role: Role,
     val text: String,
     val timestampMs: Long = System.currentTimeMillis(),
     val actionCard: ActionCard? = null,
-    val suggestions: List<String> = emptyList()  // quick-reply chips
+    val suggestions: List<String> = emptyList(),  // quick-reply chips
+    val retryQuery: String? = null
 ) {
     enum class Role { USER, ASSISTANT }
 }
@@ -29,6 +90,11 @@ sealed class UserIntent {
     object QueryLowAttendance : UserIntent()
     object QueryStats : UserIntent()
     data class StudyPlan(val subject: String? = null) : UserIntent()
+    data class QueryExamReadiness(val courseHint: String? = null) : UserIntent()
+    object QueryWeeklyWorkload : UserIntent()
+    object QueryDailyBriefing : UserIntent()
+    data class QuerySyllabusStatus(val courseHint: String? = null) : UserIntent()
+    object QueryHolidays : UserIntent()
 
     // Mutations
     data class AddTask(
@@ -46,7 +112,8 @@ sealed class UserIntent {
         val startTime: String?,
         val endTime: String?,
         val roomHint: String?,
-        val repeatMode: String? = null
+        val repeatMode: String? = null,
+        val dateHint: String? = null
     ) : UserIntent()
 
     data class AddExam(
@@ -115,6 +182,24 @@ sealed class UserIntent {
         val reason: String? = null
     ) : UserIntent()
 
+    data class ToggleSyllabusTopic(
+        val topicHint: String,
+        val courseHint: String? = null,
+        val completed: Boolean = true
+    ) : UserIntent()
+
+    data class UpdateCourseSettings(
+        val courseHint: String?,
+        val minAttendanceGoal: Int? = null,
+        val roomHint: String? = null
+    ) : UserIntent()
+
+    data class RemoveHoliday(val dateHint: String?, val reasonHint: String? = null) : UserIntent()
+    data class DeleteTask(val titleHint: String) : UserIntent()
+    data class CompleteExam(val titleHint: String) : UserIntent()
+    data class DeleteExam(val titleHint: String) : UserIntent()
+    data class SaveSyllabusText(val courseHint: String?, val rawTopicsText: String) : UserIntent()
+
     // Meta & App Scope
     data class OffTopic(val rawText: String, val category: String? = null) : UserIntent()
     data class AppGuidance(val topic: String) : UserIntent()
@@ -129,7 +214,8 @@ sealed class ActionCard {
 
     data class TodayScheduleCard(
         val entries: List<ScheduleEntry>,
-        val dateLabel: String = "Today"
+        val dateLabel: String = "Today",
+        val holidayReason: String? = null
     ) : ActionCard()
 
     data class ScheduleEntry(
@@ -140,7 +226,11 @@ sealed class ActionCard {
         val room: String?,
         val isOngoing: Boolean = false,
         val isPast: Boolean = false,
-        val isCancelled: Boolean = false
+        val isCancelled: Boolean = false,
+        val classId: String? = null,
+        val courseId: String? = null,
+        val dateStr: String? = null,
+        val attendanceStatus: String? = null
     )
 
     data class AttendanceCard(val rows: List<AttendanceRow>) : ActionCard()
@@ -155,12 +245,13 @@ sealed class ActionCard {
         val absents: Int = 0,
         val unmarked: Int = 0,
         val skipCount: Int = 0,
-        val attendNeeded: Int = 0
+        val attendNeeded: Int = 0,
+        val courseId: String? = null
     )
 
     data class TasksCard(val tasks: List<TaskEntry>) : ActionCard()
     data class TaskEntry(
-        val id: String = java.util.UUID.randomUUID().toString(),
+        val id: String = UUID.randomUUID().toString(),
         val title: String,
         val dueDate: String?,
         val priority: String,
@@ -192,8 +283,29 @@ sealed class ActionCard {
         val nextClass: String?
     ) : ActionCard()
 
-    data class ConfirmationCard(val action: String, val detail: String, val icon: String = "✅") : ActionCard()
-    data class ErrorCard(val reason: String) : ActionCard()
+    data class ConfirmationCard(
+        val action: String,
+        val detail: String,
+        val icon: String = "✅",
+        val canUndo: Boolean = false,
+        val status: ConfirmationStatus = ConfirmationStatus.SUCCESS,
+        val undoToken: String? = null
+    ) : ActionCard()
+
+    data class PendingConfirmationCard(
+        val confirmationId: String = UUID.randomUUID().toString(),
+        val kind: PendingActionKind,
+        val title: String,
+        val detail: String,
+        val warning: String? = null,
+        val confirmLabel: String = "Confirm",
+        val cancelLabel: String = "Cancel",
+        val isDestructive: Boolean = true,
+        val resolved: Boolean = false,
+        val resolution: String? = null // "Confirmed", "Cancelled", "Expired"
+    ) : ActionCard()
+
+    data class ErrorCard(val reason: String, val canRetry: Boolean = false) : ActionCard()
 
     // Advanced Cards
     data class WhatIfCard(
@@ -225,15 +337,27 @@ sealed class ActionCard {
         val course1: String,
         val slot1: String,
         val course2: String,
-        val slot2: String
+        val slot2: String,
+        val canUndo: Boolean = true,
+        val undoToken: String? = null
     ) : ActionCard()
 
     data class HolidayRangeCard(
         val reason: String,
         val dateRange: String,
         val daysCount: Int,
-        val mutedClassesCount: Int
+        val mutedClassesCount: Int,
+        val canUndo: Boolean = true,
+        val undoToken: String? = null
     ) : ActionCard()
+
+    data class HolidaysCard(val holidays: List<HolidayEntry>) : ActionCard()
+    data class HolidayEntry(
+        val id: String,
+        val date: String,
+        val reason: String,
+        val isAcademic: Boolean = true
+    )
 
     data class AppScopeCard(
         val allowedCategories: List<String>,
@@ -246,6 +370,57 @@ sealed class ActionCard {
         val steps: List<String>,
         val targetTab: String? = null
     ) : ActionCard()
+
+    data class ExamReadinessCard(
+        val items: List<ExamReadinessItem>,
+        val summary: String
+    ) : ActionCard()
+
+    data class ExamReadinessItem(
+        val courseName: String,
+        val courseColor: String,
+        val examTitle: String?,
+        val examDate: String?,
+        val daysUntil: Int?,
+        val totalTopics: Int,
+        val completedTopics: Int,
+        val remainingMinutes: Int,
+        val scheduledRevisionCount: Int,
+        val attendancePct: Float,
+        val readinessScore: Int,
+        val statusLabel: String
+    )
+
+    data class WeeklyAuditCard(
+        val days: List<WeeklyDayLoad>,
+        val totalHours: Float,
+        val peakDay: String?,
+        val lightestDay: String?,
+        val clashes: List<String>,
+        val bestStudyWindow: String?
+    ) : ActionCard()
+
+    data class WeeklyDayLoad(
+        val dayName: String,
+        val classCount: Int,
+        val totalMinutes: Int
+    )
+
+    data class SyllabusStatusCard(
+        val courseName: String,
+        val courseColor: String,
+        val completedCount: Int,
+        val totalCount: Int,
+        val topics: List<SyllabusTopicEntry>
+    ) : ActionCard()
+
+    data class SyllabusTopicEntry(
+        val id: String,
+        val unitTitle: String,
+        val topicTitle: String,
+        val isCompleted: Boolean,
+        val estimatedMinutes: Int
+    )
 }
 
 // ── Response ──────────────────────────────────────────────────────────────────
@@ -260,7 +435,7 @@ data class AssistantResponse(
 
 sealed class PendingAction {
     data class AddClassPending(
-        val courseId: String,
+        val courseId: String?,
         val courseName: String,
         val courseCode: String,
         val dayOfWeek: String,
@@ -269,6 +444,8 @@ sealed class PendingAction {
         val defaultRoom: String?,
         val repeatMode: String? = null,
         val roomHint: String? = null,
+        val dateHint: String? = null,
+        val isNewCourse: Boolean = false,
         val step: PendingStep = PendingStep.ASK_REPEAT_MODE
     ) : PendingAction()
 
@@ -288,5 +465,6 @@ interface AssistantOrchestrator {
         extraImages: List<android.graphics.Bitmap> = emptyList(),
         documentName: String? = null
     ): AssistantResponse
-}
 
+    fun clearPendingState() {}
+}

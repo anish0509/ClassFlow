@@ -1,7 +1,7 @@
 import Foundation
 
 public enum TimetableSchema {
-    public static let currentVersion: Int = 3
+    public static let currentVersion: Int = 5
     
     public static func migrate(engine: SQLiteEngine) throws {
         let version = try engine.schemaVersion
@@ -23,6 +23,83 @@ public enum TimetableSchema {
                 try engine.setSchemaVersion(3)
             }
         }
+        if version < 4 {
+            try engine.transaction {
+                try applyV4(engine: engine)
+                try engine.setSchemaVersion(4)
+            }
+        }
+        if version < 5 {
+            try engine.transaction {
+                try applyV5(engine: engine)
+                try engine.setSchemaVersion(5)
+            }
+        }
+    }
+
+    private static func applyV5(engine: SQLiteEngine) throws {
+        // Align holidays uniqueness with Android Room schema: UNIQUE(date, reason).
+        // Deduplicate any exact (date, reason) collisions first (preferring isAcademic = 1).
+        try engine.execute("""
+        DELETE FROM holidays
+        WHERE id NOT IN (
+            SELECT h2.id FROM holidays h2
+            WHERE h2.date = holidays.date AND h2.reason = holidays.reason
+            ORDER BY h2.isAcademic DESC, h2.id ASC
+            LIMIT 1
+        );
+        """)
+        try engine.execute("DROP INDEX IF EXISTS idx_holidays_unique_date;")
+        try engine.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_holidays_unique_date_reason ON holidays(date, reason);")
+        // Note: syllabus_topics.linkedExamId intentionally omits an FK rebuild here to avoid
+        // risky SQLite table recreation on existing devices; TimetableStore.deleteExam(id:)
+        // clears linkedExamId atomically inside the same transaction as exam deletion.
+    }
+
+    private static func applyV4(engine: SQLiteEngine) throws {
+        // Normalize legacy numeric epoch timestamps (millis or seconds) to canonical ISO-8601 UTC.
+        try engine.execute("""
+        UPDATE attendance
+        SET markedAt = CASE
+            WHEN LENGTH(markedAt) >= 12 THEN strftime('%Y-%m-%dT%H:%M:%SZ', CAST(markedAt AS REAL) / 1000.0, 'unixepoch')
+            ELSE strftime('%Y-%m-%dT%H:%M:%SZ', CAST(markedAt AS REAL), 'unixepoch')
+        END
+        WHERE markedAt GLOB '[0-9]*' AND LENGTH(markedAt) > 0;
+        """)
+
+        // Deduplicate scheduled attendance rows sharing (classId, date), keeping the most recent markedAt.
+        try engine.execute("""
+        DELETE FROM attendance
+        WHERE classId IS NOT NULL
+          AND rowid NOT IN (
+              SELECT a1.rowid FROM attendance a1
+              WHERE a1.classId = attendance.classId
+                AND a1.date = attendance.date
+              ORDER BY a1.markedAt DESC, a1.rowid DESC
+              LIMIT 1
+          );
+        """)
+
+        try engine.execute("DROP INDEX IF EXISTS idx_attendance_class_date;")
+        try engine.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_class_date ON attendance(classId, date) WHERE classId IS NOT NULL;")
+
+        // Backfill missing semesterId on tasks, exams, and classes from their linked courses.
+        try engine.execute("""
+        UPDATE classes
+        SET semesterId = (SELECT c.semesterId FROM courses c WHERE c.id = classes.courseId)
+        WHERE semesterId IS NULL AND courseId IS NOT NULL;
+        """)
+        try engine.execute("""
+        UPDATE tasks
+        SET semesterId = (SELECT c.semesterId FROM courses c WHERE c.id = tasks.courseId)
+        WHERE semesterId IS NULL AND courseId IS NOT NULL;
+        """)
+        try engine.execute("""
+        UPDATE exams
+        SET semesterId = (SELECT c.semesterId FROM courses c WHERE c.id = exams.courseId)
+        WHERE semesterId IS NULL AND courseId IS NOT NULL;
+        """)
+        try engine.execute("DELETE FROM courses WHERE semesterId IS NOT NULL AND semesterId NOT IN (SELECT id FROM semesters);")
     }
 
     private static func applyV3(engine: SQLiteEngine) throws {

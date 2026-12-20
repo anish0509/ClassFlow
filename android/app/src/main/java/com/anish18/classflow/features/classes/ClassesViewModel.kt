@@ -1,7 +1,6 @@
 package com.anish18.classflow.features.classes
 
 import android.content.Context
-import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.anish18.classflow.core.alarm.AlarmScheduler
@@ -13,12 +12,16 @@ import com.anish18.classflow.core.data.repository.TimetableRepository
 import com.anish18.classflow.core.designsystem.components.GlobalUndoManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 
@@ -58,7 +61,10 @@ class ClassesViewModel @Inject constructor(
 
     fun addCourse(name: String, shortName: String, professor: String, credits: Int, room: String, color: String) {
         viewModelScope.launch {
-            val semesterId = repository.getActiveSemester()?.id ?: return@launch
+            val semesterId = repository.getActiveSemester()?.id ?: run {
+                _toastMessage.emit("Please create or select an active semester first.")
+                return@launch
+            }
             val newCourse = Course(
                 id = UUID.randomUUID().toString(),
                 name = name,
@@ -81,10 +87,53 @@ class ClassesViewModel @Inject constructor(
 
     fun deleteCourse(course: Course) {
         viewModelScope.launch {
+            val prevClasses = repository.allClassesFlow.first().filter { it.courseId == course.id }
+            val prevClassIds = prevClasses.map { it.id }.toHashSet()
+            val prevAttendance = repository.allAttendanceFlow.first().filter {
+                it.courseId == course.id || (it.classId != null && it.classId in prevClassIds)
+            }
+            val prevTasks = repository.getTasksForCourse(course.id)
+            val prevExams = course.semesterId?.let { examRepository.getExamsBySemester(it) }.orEmpty()
+                .filter { it.courseId == course.id }
+            val prevTopics = repository.getSyllabusTopicsForCourse(course.id)
+            val prevAttachments = repository.getAttachmentsForCourseFlow(course.id).first()
+
+            val undoBackupDir = withContext(Dispatchers.IO) {
+                val srcDir = File(context.filesDir, "attachments/${course.id}")
+                val dstDir = File(context.cacheDir, "undo_attachments/${course.id}")
+                runCatching {
+                    if (dstDir.exists()) dstDir.deleteRecursively()
+                    if (srcDir.exists()) {
+                        dstDir.mkdirs()
+                        srcDir.copyRecursively(dstDir, overwrite = true)
+                    }
+                }
+                dstDir
+            }
+
+            prevClasses.forEach { AlarmScheduler.cancelClassSessionAlarm(context, it.id) }
+            prevTasks.forEach { AlarmScheduler.cancelTaskAlarm(context, it.id) }
+            prevExams.forEach { AlarmScheduler.cancelExamAlarm(context, it.id) }
+
             examRepository.deleteExamsByCourse(course.id)
             repository.deleteCourse(course)
             undoManager.triggerUndo("Course deleted") {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        if (undoBackupDir.exists()) {
+                            val targetDir = File(context.filesDir, "attachments/${course.id}").apply { mkdirs() }
+                            undoBackupDir.copyRecursively(targetDir, overwrite = true)
+                            undoBackupDir.deleteRecursively()
+                        }
+                    }
+                }
                 repository.insertCourse(course)
+                prevClasses.forEach { repository.insertClass(it) }
+                prevAttendance.forEach { repository.insertAttendance(it) }
+                prevTasks.forEach { repository.insertTask(it) }
+                prevExams.forEach { examRepository.addExam(it) }
+                prevTopics.forEach { repository.insertSyllabusTopic(it) }
+                prevAttachments.forEach { repository.insertAttachment(it) }
             }
         }
     }
@@ -101,7 +150,10 @@ class ClassesViewModel @Inject constructor(
         floor: String? = null
     ) {
         viewModelScope.launch {
-            val semesterId = repository.getActiveSemester()?.id ?: return@launch
+            val semesterId = repository.getActiveSemester()?.id ?: run {
+                _toastMessage.emit("Please create or select an active semester first.")
+                return@launch
+            }
             val isExtra = (repeatMode == "once")
             val newSession = ClassSession(
                 id = UUID.randomUUID().toString(),
@@ -140,7 +192,10 @@ class ClassesViewModel @Inject constructor(
         floor: String? = null
     ) {
         viewModelScope.launch {
-            val semesterId = repository.getActiveSemester()?.id ?: return@launch
+            val semesterId = repository.getActiveSemester()?.id ?: run {
+                _toastMessage.emit("Please create or select an active semester first.")
+                return@launch
+            }
             val courseId = UUID.randomUUID().toString()
             val newCourse = Course(
                 id = courseId,

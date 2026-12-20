@@ -3,7 +3,6 @@ package com.anish18.classflow.features.coursedetails
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -51,7 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -120,7 +119,7 @@ import kotlin.math.roundToInt
 
 private fun openAttachmentFile(context: Context, file: File, fileType: String) {
     try {
-        val uri = FileProvider.getUriForFile(context, "com.anish18.classflow.fileprovider", file)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val mimeType = if (fileType.equals("pdf", ignoreCase = true)) "application/pdf" else "image/*"
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, mimeType)
@@ -135,7 +134,7 @@ private fun openAttachmentFile(context: Context, file: File, fileType: String) {
 
 private fun shareAttachmentFile(context: Context, file: File, fileType: String) {
     try {
-        val uri = FileProvider.getUriForFile(context, "com.anish18.classflow.fileprovider", file)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val mimeType = if (fileType.equals("pdf", ignoreCase = true)) "application/pdf" else "*/*"
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = mimeType
@@ -300,16 +299,16 @@ fun CourseDetailsScreen(
             viewModel.setCourseId(courseIdOverride)
         }
     }
-    val course by viewModel.course.collectAsState()
-    val classes by viewModel.classes.collectAsState()
-    val allClasses by viewModel.allClasses.collectAsState()
-    val attendance by viewModel.attendance.collectAsState()
-    val courseSemester by viewModel.courseSemester.collectAsState()
-    val courseExams by viewModel.courseExams.collectAsState()
-    val syllabusTopics by viewModel.syllabusTopics.collectAsState()
-    val tasks by viewModel.tasks.collectAsState()
-    val attachments by viewModel.attachments.collectAsState()
-    val holidays by viewModel.holidays.collectAsState()
+    val course by viewModel.course.collectAsStateWithLifecycle()
+    val classes by viewModel.classes.collectAsStateWithLifecycle()
+    val allClasses by viewModel.allClasses.collectAsStateWithLifecycle()
+    val attendance by viewModel.attendance.collectAsStateWithLifecycle()
+    val courseSemester by viewModel.courseSemester.collectAsStateWithLifecycle()
+    val courseExams by viewModel.courseExams.collectAsStateWithLifecycle()
+    val syllabusTopics by viewModel.syllabusTopics.collectAsStateWithLifecycle()
+    val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val attachments by viewModel.attachments.collectAsStateWithLifecycle()
+    val holidays by viewModel.holidays.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val isDark = ThemeState.isDark
 
@@ -338,14 +337,7 @@ fun CourseDetailsScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
-            var displayName = "attachment_${System.currentTimeMillis()}"
-            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (nameIndex != -1 && cursor.moveToFirst()) {
-                    displayName = cursor.getString(nameIndex)
-                }
-            }
-            viewModel.addAttachment(displayName, uri, context)
+            viewModel.addAttachment(uri, context)
         }
     }
 
@@ -1135,8 +1127,8 @@ fun CourseDetailsScreen(
                     showExamDialog = false
                     examToEdit = null
                 },
-                onAddExam = { title, examType, _, examDate, examTime, location, notes ->
-                    viewModel.addExam(title, examType, examDate, examTime, location, notes)
+                onAddExam = { title, examType, _, examDate, examTime, location, notes, reminderMinutesBefore ->
+                    viewModel.addExam(title, examType, examDate, examTime, location, notes, reminderMinutesBefore)
                     showExamDialog = false
                 },
                 onUpdateExam = { updatedExam ->

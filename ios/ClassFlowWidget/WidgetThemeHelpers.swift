@@ -5,19 +5,21 @@ extension Color {
     static func widgetHex(_ hex: String) -> Color {
         let clean = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
         var int: UInt64 = 0
-        Scanner(string: clean).scanHexInt64(&int)
-        let r, g, b: UInt64
-        switch clean.count {
-        case 6:
-            r = (int >> 16) & 0xFF
-            g = (int >> 8) & 0xFF
-            b = int & 0xFF
-        default:
-            r = 56
-            g = 189
-            b = 248
+        guard !clean.isEmpty, Scanner(string: clean).scanHexInt64(&int) else {
+            return Color(.sRGB, red: 56.0 / 255.0, green: 189.0 / 255.0, blue: 248.0 / 255.0, opacity: 1)
         }
-        return Color(.sRGB, red: Double(r) / 255, green: Double(g) / 255, blue: Double(b) / 255, opacity: 1)
+        let a, r, g, b: UInt64
+        switch clean.count {
+        case 3:
+            (a, r, g, b) = (255, (int >> 8) * 17, (int >> 4 & 0xF) * 17, (int & 0xF) * 17)
+        case 6:
+            (a, r, g, b) = (255, (int >> 16) & 0xFF, (int >> 8) & 0xFF, int & 0xFF)
+        case 8:
+            (a, r, g, b) = ((int >> 24) & 0xFF, (int >> 16) & 0xFF, (int >> 8) & 0xFF, int & 0xFF)
+        default:
+            (a, r, g, b) = (255, 56, 189, 248)
+        }
+        return Color(.sRGB, red: Double(r) / 255, green: Double(g) / 255, blue: Double(b) / 255, opacity: Double(a) / 255)
     }
 }
 
@@ -46,7 +48,7 @@ struct WidgetLiquidGlassContainerBackground: View {
         } else if reduceTransparency {
             Color(uiColor: .systemBackground)
         } else {
-            colorScheme == .dark ? Color.black.opacity(0.15) : Color.white.opacity(0.24)
+            colorScheme == .dark ? Color.black.opacity(0.28) : Color.white.opacity(0.55)
         }
     }
 }
@@ -66,7 +68,7 @@ struct WidgetGlassRowModifier: ViewModifier {
             content.background(Color(uiColor: .secondarySystemBackground), in: shape)
         } else {
             content.background(
-                colorScheme == .dark ? Color.black.opacity(0.14) : Color.white.opacity(0.18),
+                colorScheme == .dark ? Color.black.opacity(0.24) : Color.white.opacity(0.45),
                 in: shape
             )
         }
@@ -126,33 +128,12 @@ enum WidgetTimeStatus {
 
     static func nextRelevantClass(in snapshot: WidgetSnapshot, at date: Date = Date()) -> WidgetClassEntry? {
         let daySchedule = resolvedSchedule(in: snapshot, at: date)
+        guard !daySchedule.isHoliday else { return nil }
         let nowMins = currentMinutes(from: date)
-        if let activeOrUpcoming = daySchedule.classes.first(where: { entry in
-            entry.attendanceStatus != "cancelled" && entry.endMinutes > nowMins
-        }) {
-            return activeOrUpcoming
-        }
-        return daySchedule.classes.first
-    }
-
-    static func rowFill(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.05)
-    }
-
-    static func pillFill(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.06)
-    }
-
-    static func classesBackgroundGradient(_ scheme: ColorScheme) -> [Color] {
-        scheme == .dark
-            ? [Color(red: 0.04, green: 0.07, blue: 0.13), Color(red: 0.08, green: 0.11, blue: 0.20)]
-            : [Color(red: 0.96, green: 0.97, blue: 1.00), Color(red: 0.90, green: 0.93, blue: 0.98)]
-    }
-
-    static func tasksBackgroundGradient(_ scheme: ColorScheme) -> [Color] {
-        scheme == .dark
-            ? [Color(red: 0.08, green: 0.05, blue: 0.14), Color(red: 0.13, green: 0.08, blue: 0.21)]
-            : [Color(red: 0.98, green: 0.96, blue: 1.00), Color(red: 0.93, green: 0.90, blue: 0.98)]
+        return daySchedule.classes.first(where: { entry in
+            let status = entry.attendanceStatus?.lowercased()
+            return status != "cancelled" && status != "holiday" && status != "shifted" && entry.endMinutes > nowMins
+        })
     }
 
     static func badgeLabel(for entry: WidgetClassEntry, at date: Date = Date()) -> (text: String, color: Color) {
@@ -171,7 +152,7 @@ enum WidgetTimeStatus {
         } else if nowMins < entry.startMinutes {
             let diff = entry.startMinutes - nowMins
             if diff < 60 {
-                return ("IN \(diff)M", .cyan)
+                return ("<1H", .cyan)
             }
             return ("NEXT", .cyan)
         }

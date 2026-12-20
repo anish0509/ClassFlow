@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Network security config for production.
-  - Blocks cleartext (HTTP) traffic — all connections must be HTTPS.
-  - Allows cleartext only on debug builds (debug-only base-config).
+  Network security config for all builds.
+  - Blocks cleartext (HTTP) traffic — all connections must use HTTPS.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">

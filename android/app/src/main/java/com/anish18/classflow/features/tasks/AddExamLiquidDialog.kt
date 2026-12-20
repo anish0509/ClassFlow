@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,7 @@ import com.anish18.classflow.core.designsystem.components.liquidFormPickerBorder
 import com.anish18.classflow.core.designsystem.components.liquidFormPickerSurfaceColor
 import com.anish18.classflow.core.designsystem.components.liquidIosSheetBackground
 import com.anish18.classflow.core.designsystem.components.parseCourseColorSafe
+import com.anish18.classflow.core.designsystem.components.parseMinutesFromTimeString
 import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
 import com.anish18.classflow.core.designsystem.theme.NeonPink
@@ -66,7 +68,8 @@ fun AddExamLiquidDialog(
         examDate: String,
         examTime: String,
         location: String?,
-        notes: String?
+        notes: String?,
+        reminderMinutesBefore: Int
     ) -> Unit,
     initialCourseId: String? = null,
     examToEdit: Exam? = null,
@@ -75,35 +78,26 @@ fun AddExamLiquidDialog(
     anchorBounds: Rect? = null,
     backdrop: Backdrop = LocalBackdrop.current
 ) {
-    if (!visible) return
-
-    var title by remember(visible, examToEdit) { mutableStateOf(examToEdit?.title ?: "") }
-    var examType by remember(visible, examToEdit) { mutableStateOf(examToEdit?.examType ?: "Midterm") }
-    var selectedCourseId by remember(visible, examToEdit, initialCourseId, courses) {
+    var title by remember { mutableStateOf(examToEdit?.title ?: "") }
+    var examType by remember { mutableStateOf(examToEdit?.examType ?: "Midterm") }
+    var selectedCourseId by remember {
         mutableStateOf(
             if (examToEdit != null) examToEdit.courseId
             else (initialCourseId ?: courses.firstOrNull()?.id)
         )
     }
-    var selectedDate by remember(visible, examToEdit) {
+    var selectedDate by remember {
         mutableStateOf(
             examToEdit?.examDate?.let {
                 try { LocalDate.parse(it) } catch (_: Exception) { LocalDate.now().plusDays(7) }
             } ?: LocalDate.now().plusDays(7)
         )
     }
-    val initialTime = remember(visible, examToEdit) {
-        val raw = examToEdit?.examTime ?: "10:00"
-        val parts = raw.trim().split(":")
-        val h = parts.getOrNull(0)?.toIntOrNull() ?: 10
-        val m = parts.getOrNull(1)?.filter { it.isDigit() }?.toIntOrNull() ?: 0
-        h to m
-    }
-    var examHour by remember(visible, examToEdit) { mutableIntStateOf(initialTime.first) }
-    var examMinute by remember(visible, examToEdit) { mutableIntStateOf(initialTime.second) }
-    var examRoom by remember(visible, examToEdit) { mutableStateOf(examToEdit?.location ?: "") }
-    var examNotes by remember(visible, examToEdit) { mutableStateOf(examToEdit?.notes ?: "") }
-    var reminderMinutesBefore by remember(visible, examToEdit) {
+    var examHour by remember { mutableIntStateOf(10) }
+    var examMinute by remember { mutableIntStateOf(0) }
+    var examRoom by remember { mutableStateOf(examToEdit?.location ?: "") }
+    var examNotes by remember { mutableStateOf(examToEdit?.notes ?: "") }
+    var reminderMinutesBefore by remember {
         mutableIntStateOf(examToEdit?.reminderMinutesBefore ?: 60)
     }
 
@@ -119,6 +113,38 @@ fun AddExamLiquidDialog(
     var isCourseOriginHidden by remember { mutableStateOf(false) }
     var isTypeOriginHidden by remember { mutableStateOf(false) }
     var isReminderOriginHidden by remember { mutableStateOf(false) }
+
+    LaunchedEffect(visible, examToEdit, initialCourseId) {
+        if (visible) {
+            title = examToEdit?.title ?: ""
+            examType = examToEdit?.examType ?: "Midterm"
+            selectedCourseId = if (examToEdit != null) examToEdit.courseId
+            else (initialCourseId ?: courses.firstOrNull()?.id)
+            selectedDate = examToEdit?.examDate?.let {
+                try { LocalDate.parse(it) } catch (_: Exception) { LocalDate.now().plusDays(7) }
+            } ?: LocalDate.now().plusDays(7)
+            val parsedMins = parseMinutesFromTimeString(examToEdit?.examTime)
+            if (parsedMins != null) {
+                examHour = (parsedMins / 60).coerceIn(0, 23)
+                examMinute = (parsedMins % 60).coerceIn(0, 59)
+            } else {
+                examHour = 10
+                examMinute = 0
+            }
+            examRoom = examToEdit?.location ?: ""
+            examNotes = examToEdit?.notes ?: ""
+            reminderMinutesBefore = examToEdit?.reminderMinutesBefore ?: 60
+            showCourseMenu = false
+            showTypeMenu = false
+            showReminderMenu = false
+            showDatePicker = false
+            showTimePicker = false
+            showDeleteConfirm = false
+            isCourseOriginHidden = false
+            isTypeOriginHidden = false
+            isReminderOriginHidden = false
+        }
+    }
 
     val examTypes = remember { listOf("Quiz", "Midterm", "Final", "Practical", "Viva") }
     val reminderOptions = remember {
@@ -145,7 +171,7 @@ fun AddExamLiquidDialog(
     val canSave = title.trim().isNotEmpty()
 
     LiquidDialog(
-        visible = true,
+        visible = visible,
         title = null,
         onDismissRequest = onDismissRequest,
         anchorBounds = anchorBounds,
@@ -246,7 +272,7 @@ fun AddExamLiquidDialog(
 
         val performSave = {
             if (canSave) {
-                val timeStr = String.format(Locale.US, "%02d:%02d", examHour, examMinute)
+                val timeStr = String.format(Locale.US, "%02d:%02d", examHour.coerceIn(0, 23), examMinute.coerceIn(0, 59))
                 val cleanTitle = title.trim()
                 val cleanRoom = examRoom.trim().ifEmpty { null }
                 val cleanNotes = examNotes.trim().ifEmpty { null }
@@ -271,7 +297,8 @@ fun AddExamLiquidDialog(
                         selectedDate.toString(),
                         timeStr,
                         cleanRoom,
-                        cleanNotes
+                        cleanNotes,
+                        reminderMinutesBefore
                     )
                 }
                 dismissDialog()
@@ -357,8 +384,8 @@ fun AddExamLiquidDialog(
                             initialHour = examHour,
                             initialMinute = examMinute,
                             onTimeChanged = { h, m ->
-                                examHour = h
-                                examMinute = m
+                                examHour = h.coerceIn(0, 23)
+                                examMinute = m.coerceIn(0, 59)
                             }
                         )
                     }

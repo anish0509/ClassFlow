@@ -1,9 +1,10 @@
 package com.anish18.classflow.core.designsystem.glass.agsl.internal
 
 import android.graphics.BlurMaskFilter
+import android.os.Build
 import androidx.compose.ui.graphics.Paint
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidShader
-import com.anish18.classflow.core.designsystem.glass.agsl.asLiquidShaderHost
+import com.anish18.classflow.core.designsystem.glass.agsl.asPlatformShaderOrNull
 
 internal fun Paint.blur(radius: Float) {
     this.asFrameworkPaint().maskFilter =
@@ -12,5 +13,7 @@ internal fun Paint.blur(radius: Float) {
 }
 
 internal fun Paint.setAGSLShader(runtimeShader: LiquidShader?) {
-    this.asFrameworkPaint().shader = runtimeShader?.asLiquidShaderHost()
+    this.asFrameworkPaint().shader =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) runtimeShader?.asPlatformShaderOrNull()
+        else null
 }

@@ -142,7 +142,7 @@ public fun BackdropEffectScope.gradientBlur(
     // Snapshot: every branch has to hang off the state of the chain as it was, not off what this
     // function is building. Passing the identical instance to each of them also gives Skia one
     // shared node to evaluate rather than a copy per branch.
-    val base = renderEffect
+    val base = renderEffect ?: return
 
     // Deliberately does not grow `padding`. The blurred branches are masked away before they reach
     // the border, so none of them samples outside the recorded area — and because this runs after
@@ -168,7 +168,7 @@ public fun BackdropEffectScope.gradientBlur(
             setFloatUniform("stopCount", stopCount.toFloat())
         }
 
-        val branch = blurredBase.chain(RuntimeShaderEffect(weights, "content"))
+        val branch: RenderEffect = RuntimeShaderEffect(weights, "content")?.let { blurredBase.chain(it) } ?: blurredBase
         // Plus, not SrcOver: the weights are a partition of unity, so adding the branches
         // reproduces the original wherever they overlap. SrcOver would stack them as layers
         // instead and go wrong the moment the backdrop is not fully opaque.
@@ -177,5 +177,5 @@ public fun BackdropEffectScope.gradientBlur(
             else BlendEffect(combined, branch, android.graphics.BlendMode.PLUS)
     }
 
-    renderEffect = combined
+    renderEffect = combined ?: base
 }

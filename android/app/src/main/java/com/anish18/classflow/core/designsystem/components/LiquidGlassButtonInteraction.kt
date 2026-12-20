@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastFirstOrNull
+import com.anish18.classflow.core.designsystem.glass.agsl.internal.LiquidPressRippleShader
 import com.anish18.classflow.core.designsystem.glass.engine.RuntimeShader
 import com.anish18.classflow.core.designsystem.glass.engine.asComposeShader
 import com.anish18.classflow.core.designsystem.glass.engine.isRuntimeShaderSupported
@@ -68,7 +69,9 @@ uniform float radius;
 uniform float2 position;
 
 half4 main(float2 coord) {
-    float intensity = smoothstep(radius, radius * 0.35, distance(coord, position));
+    float innerEdge = radius * 0.35;
+    float outerEdge = max(radius, innerEdge + 0.001);
+    float intensity = 1.0 - smoothstep(innerEdge, outerEdge, distance(coord, position));
     return color * intensity;
 }"""
 
@@ -109,7 +112,25 @@ class LiquidGlassButtonMotion(
     private var draggedOut by mutableStateOf(false)
 
     private val illuminationShader: RuntimeShader? =
-        if (isRuntimeShaderSupported()) RuntimeShader(BUTTON_ILLUMINATION_SHADER) else null
+        if (isRuntimeShaderSupported()) {
+            try {
+                val source = LiquidPressRippleShader.takeIf { it.isNotBlank() } ?: BUTTON_ILLUMINATION_SHADER
+                RuntimeShader(source).takeIf { it.isUsable }
+            } catch (_: RuntimeException) {
+                null
+            }
+        } else {
+            null
+        }
+    private val illuminationBrush: ShaderBrush? =
+        if (isRuntimeShaderSupported() && illuminationShader?.isUsable == true) {
+            ShaderBrush(illuminationShader.asComposeShader())
+        } else {
+            null
+        }
+    private val reusableClipPath = Path()
+    private var cachedOutlineSize = Size.Zero
+    private var cachedShape: Shape? = null
 
     val pressProgress: Float get() = pressProgressAnim.value
     val dragDelta: Offset get() = dragOffsetAnim.value
@@ -165,7 +186,13 @@ class LiquidGlassButtonMotion(
         val progress = rawProgress * dimFactor
         if (progress <= 0.002f) return@drawWithContent
 
-        val clipPath = outlineToPath(shape().createOutline(size, layoutDirection, this))
+        val resolvedShape = shape()
+        if (cachedShape != resolvedShape || cachedOutlineSize != size) {
+            cachedShape = resolvedShape
+            cachedOutlineSize = size
+            reusableClipPath.reset()
+            outlineToPath(resolvedShape.createOutline(size, layoutDirection, this), reusableClipPath)
+        }
         val isDark = isDarkProvider()
         val washAlpha = if (isDark) 0.045f else 0.12f
         val radialAlpha = glowIntensity * (if (isDark) 0.85f else 0.78f) * progress
@@ -175,15 +202,16 @@ class LiquidGlassButtonMotion(
         )
         val lightRadius = (size.minDimension * 1.45f).coerceAtLeast(1f)
 
-        clipPath(clipPath) {
+        clipPath(reusableClipPath) {
             drawRect(Color.White.copy(alpha = washAlpha * progress), blendMode = BlendMode.Plus)
             val shader = illuminationShader
-            if (shader != null && isRuntimeShaderSupported()) {
+            val brush = illuminationBrush
+            if (shader != null && brush != null && isRuntimeShaderSupported()) {
                 shader.setFloatUniform("size", size.width, size.height)
                 shader.setColorUniform("color", Color.White.copy(alpha = radialAlpha))
                 shader.setFloatUniform("radius", lightRadius)
                 shader.setFloatUniform("position", litPos.x, litPos.y)
-                drawRect(ShaderBrush(shader.asComposeShader()), blendMode = BlendMode.Plus)
+                drawRect(brush, blendMode = BlendMode.Plus)
             } else {
                 drawRect(
                     brush = Brush.radialGradient(
@@ -368,8 +396,10 @@ fun Modifier.liquidGlassButtonInput(
         }
 }
 
-private fun outlineToPath(outline: Outline): Path = when (outline) {
-    is Outline.Rectangle -> Path().apply { addRect(outline.rect) }
-    is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
-    is Outline.Generic -> outline.path
+private fun outlineToPath(outline: Outline, out: Path) {
+    when (outline) {
+        is Outline.Rectangle -> out.addRect(outline.rect)
+        is Outline.Rounded -> out.addRoundRect(outline.roundRect)
+        is Outline.Generic -> out.addPath(outline.path)
+    }
 }

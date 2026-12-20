@@ -54,8 +54,10 @@ public struct SyllabusTopicDao: Sendable {
     }
 
     public func upsertBatch(_ topics: [SyllabusTopic]) throws {
-        for topic in topics {
-            try upsert(topic)
+        try engine.transaction {
+            for topic in topics {
+                try upsert(topic)
+            }
         }
     }
 
@@ -65,6 +67,13 @@ public struct SyllabusTopicDao: Sendable {
 
     public func deleteForCourse(_ courseId: String) throws {
         try engine.execute("DELETE FROM syllabus_topics WHERE courseId = ?;", bindings: [.text(courseId)])
+    }
+
+    public func clearLinkedExamId(_ examId: String) throws {
+        try engine.execute(
+            "UPDATE syllabus_topics SET linkedExamId = NULL WHERE linkedExamId = ?;",
+            bindings: [.text(examId)]
+        )
     }
 
     private static func map(_ row: SQLiteRow) -> SyllabusTopic {

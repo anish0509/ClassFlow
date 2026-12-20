@@ -24,6 +24,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,7 +43,21 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+
+private val WHEEL_HOURS_12 = listOf("12","01","02","03","04","05","06","07","08","09","10","11")
+private val WHEEL_MINUTES = (0..59).map { String.format(Locale.US, "%02d", it) }
+private val WHEEL_AM_PM = listOf("AM", "PM")
+private val WHEEL_MONTHS = listOf("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec")
+private val WHEEL_DAYS = (1..31).map { String.format(Locale.US, "%02d", it) }
+
+private fun buildYearRange(anchorYear: Int): List<String> {
+    val currentYear = LocalDate.now().year
+    val start = minOf(currentYear - 5, anchorYear - 2)
+    val end = maxOf(currentYear + 10, anchorYear + 2)
+    return (start..end).map { it.toString() }
+}
 
 // ---------------------------------------------------------------------------
 // Reusable drum-roll wheel picker
@@ -56,24 +73,46 @@ fun WheelPicker(
     itemHeight: androidx.compose.ui.unit.Dp = 36.dp,
     selectedFontSize: androidx.compose.ui.unit.TextUnit = 20.sp,
     unselectedFontSize: androidx.compose.ui.unit.TextUnit = 11.sp,
-    letterSpacing: androidx.compose.ui.unit.TextUnit = 1.sp
+    letterSpacing: androidx.compose.ui.unit.TextUnit = 1.sp,
+    label: String? = null
 ) {
     val density = LocalDensity.current
-    val itemHeightPx = with(density) { itemHeight.toPx() }
+    val itemHeightPx = with(density) { itemHeight.toPx() }.coerceAtLeast(1f)
+    val maxIdx = (items.size - 1).coerceAtLeast(0)
+    val safeInitial = initialIndex.coerceIn(0, maxIdx)
 
     val paddedItems = remember(items) { listOf("") + items + listOf("") }
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = safeInitial)
     val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
 
-    LaunchedEffect(listState.firstVisibleItemIndex) {
-        val idx = listState.firstVisibleItemIndex
-        if (idx in items.indices) onItemSelected(idx)
+    LaunchedEffect(safeInitial, items.size) {
+        if (listState.firstVisibleItemIndex != safeInitial) {
+            listState.scrollToItem(safeInitial)
+        }
+    }
+
+    LaunchedEffect(listState, items.size) {
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .distinctUntilChanged()
+            .collect { idx ->
+                if (idx in items.indices) onItemSelected(idx)
+            }
+    }
+
+    val currentValue by remember(items) {
+        derivedStateOf { items.getOrNull(listState.firstVisibleItemIndex).orEmpty() }
     }
 
     Box(
         modifier = modifier
             .height(itemHeight * 3)
-            .width(width),
+            .width(width)
+            .semantics {
+                if (label != null) {
+                    contentDescription = label
+                }
+                stateDescription = currentValue
+            },
         contentAlignment = Alignment.Center
     ) {
         // Premium gradient highlight capsule for the selected slot
@@ -170,14 +209,13 @@ fun WheelTimePickerContent(
     onConfirm: (hour24: Int, minute: Int) -> Unit
 ) {
     val isDark = ThemeState.isDark
-    val hours12 = listOf("12","01","02","03","04","05","06","07","08","09","10","11")
-    val minutes = (0..59).map { String.format(Locale.US, "%02d", it) }
-    val amPm    = listOf("AM", "PM")
+    val safeHour = initialHour.coerceIn(0, 23)
+    val safeMinute = initialMinute.coerceIn(0, 59)
 
-    val initialIsPm = initialHour >= 12
-    var selectedHourIndex   by remember { mutableStateOf(initialHour % 12) }
-    var selectedMinuteIndex by remember { mutableStateOf(initialMinute) }
-    var selectedAmPmIndex   by remember { mutableStateOf(if (initialIsPm) 1 else 0) }
+    val initialIsPm = safeHour >= 12
+    var selectedHourIndex   by remember(safeHour) { mutableStateOf(safeHour % 12) }
+    var selectedMinuteIndex by remember(safeMinute) { mutableStateOf(safeMinute) }
+    var selectedAmPmIndex   by remember(safeHour) { mutableStateOf(if (initialIsPm) 1 else 0) }
 
     Column(
         modifier = Modifier
@@ -234,38 +272,41 @@ fun WheelTimePickerContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 WheelPicker(
-                    items = hours12,
+                    items = WHEEL_HOURS_12,
                     initialIndex = selectedHourIndex,
                     onItemSelected = { selectedHourIndex = it },
                     width = 82.dp,
                     itemHeight = itemH,
                     selectedFontSize = 23.sp,
                     unselectedFontSize = 12.sp,
-                    letterSpacing = 1.sp
+                    letterSpacing = 1.sp,
+                    label = "Hour"
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(":", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                 Spacer(Modifier.width(4.dp))
                 WheelPicker(
-                    items = minutes,
+                    items = WHEEL_MINUTES,
                     initialIndex = selectedMinuteIndex,
                     onItemSelected = { selectedMinuteIndex = it },
                     width = 82.dp,
                     itemHeight = itemH,
                     selectedFontSize = 23.sp,
                     unselectedFontSize = 12.sp,
-                    letterSpacing = 1.sp
+                    letterSpacing = 1.sp,
+                    label = "Minute"
                 )
                 Spacer(Modifier.width(8.dp))
                 WheelPicker(
-                    items = amPm,
+                    items = WHEEL_AM_PM,
                     initialIndex = selectedAmPmIndex,
                     onItemSelected = { selectedAmPmIndex = it },
                     width = 60.dp,
                     itemHeight = itemH,
                     selectedFontSize = 16.5.sp,
                     unselectedFontSize = 10.5.sp,
-                    letterSpacing = 1.sp
+                    letterSpacing = 1.sp,
+                    label = "AM or PM"
                 )
             }
         }
@@ -312,13 +353,11 @@ fun WheelDatePickerContent(
     onConfirm: (LocalDate) -> Unit
 ) {
     val isDark = ThemeState.isDark
-    val months = listOf("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec")
-    val days   = (1..31).map { String.format(Locale.US, "%02d", it) }
-    val years  = (2025..2035).map { it.toString() }
+    val years = remember(initialDate.year) { buildYearRange(initialDate.year) }
 
-    var selectedMonthIndex by remember { mutableStateOf(initialDate.monthValue - 1) }
-    var selectedDayIndex   by remember { mutableStateOf(initialDate.dayOfMonth - 1) }
-    var selectedYearIndex  by remember { mutableStateOf(years.indexOf(initialDate.year.toString()).coerceAtLeast(0)) }
+    var selectedMonthIndex by remember(initialDate) { mutableStateOf(initialDate.monthValue - 1) }
+    var selectedDayIndex   by remember(initialDate) { mutableStateOf(initialDate.dayOfMonth - 1) }
+    var selectedYearIndex  by remember(initialDate, years) { mutableStateOf(years.indexOf(initialDate.year.toString()).coerceAtLeast(0)) }
 
     Column(
         modifier = Modifier
@@ -375,25 +414,27 @@ fun WheelDatePickerContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 WheelPicker(
-                    items = months,
+                    items = WHEEL_MONTHS,
                     initialIndex = selectedMonthIndex,
                     onItemSelected = { selectedMonthIndex = it },
                     width = 94.dp,
                     itemHeight = itemH,
                     selectedFontSize = 23.sp,
                     unselectedFontSize = 12.5.sp,
-                    letterSpacing = 1.sp
+                    letterSpacing = 1.sp,
+                    label = "Month"
                 )
                 Spacer(Modifier.width(8.dp))
                 WheelPicker(
-                    items = days,
+                    items = WHEEL_DAYS,
                     initialIndex = selectedDayIndex,
                     onItemSelected = { selectedDayIndex = it },
                     width = 78.dp,
                     itemHeight = itemH,
                     selectedFontSize = 23.sp,
                     unselectedFontSize = 12.5.sp,
-                    letterSpacing = 1.sp
+                    letterSpacing = 1.sp,
+                    label = "Day"
                 )
                 Spacer(Modifier.width(8.dp))
                 WheelPicker(
@@ -404,7 +445,8 @@ fun WheelDatePickerContent(
                     itemHeight = itemH,
                     selectedFontSize = 23.sp,
                     unselectedFontSize = 12.5.sp,
-                    letterSpacing = 1.sp
+                    letterSpacing = 1.sp,
+                    label = "Year"
                 )
             }
         }
@@ -499,15 +541,13 @@ fun WheelDatePickerInline(
     onDateChanged: (LocalDate) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val months = listOf("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec")
-    val days   = (1..31).map { String.format(Locale.US, "%02d", it) }
-    val years  = (2025..2035).map { it.toString() }
+    val years = remember(initialDate.year) { buildYearRange(initialDate.year) }
 
     var selectedMonthIndex by remember { mutableStateOf(initialDate.monthValue - 1) }
     var selectedDayIndex   by remember { mutableStateOf(initialDate.dayOfMonth - 1) }
-    var selectedYearIndex  by remember { mutableStateOf(years.indexOf(initialDate.year.toString()).coerceAtLeast(0)) }
+    var selectedYearIndex  by remember(years) { mutableStateOf(years.indexOf(initialDate.year.toString()).coerceAtLeast(0)) }
 
-    LaunchedEffect(initialDate) {
+    LaunchedEffect(initialDate, years) {
         val targetYearIdx = years.indexOf(initialDate.year.toString()).coerceAtLeast(0)
         if (selectedMonthIndex != initialDate.monthValue - 1) selectedMonthIndex = initialDate.monthValue - 1
         if (selectedDayIndex != initialDate.dayOfMonth - 1) selectedDayIndex = initialDate.dayOfMonth - 1
@@ -536,25 +576,27 @@ fun WheelDatePickerInline(
         verticalAlignment = Alignment.CenterVertically
     ) {
         WheelPicker(
-            items = months,
+            items = WHEEL_MONTHS,
             initialIndex = selectedMonthIndex,
             onItemSelected = { selectedMonthIndex = it },
             width = 82.dp,
             itemHeight = itemH,
             selectedFontSize = 22.sp,
             unselectedFontSize = 11.5.sp,
-            letterSpacing = 1.sp
+            letterSpacing = 1.sp,
+            label = "Month"
         )
         Spacer(Modifier.width(8.dp))
         WheelPicker(
-            items = days,
+            items = WHEEL_DAYS,
             initialIndex = selectedDayIndex,
             onItemSelected = { selectedDayIndex = it },
             width = 72.dp,
             itemHeight = itemH,
             selectedFontSize = 22.sp,
             unselectedFontSize = 11.5.sp,
-            letterSpacing = 1.sp
+            letterSpacing = 1.sp,
+            label = "Day"
         )
         Spacer(Modifier.width(8.dp))
         WheelPicker(
@@ -565,7 +607,8 @@ fun WheelDatePickerInline(
             itemHeight = itemH,
             selectedFontSize = 22.sp,
             unselectedFontSize = 11.5.sp,
-            letterSpacing = 1.sp
+            letterSpacing = 1.sp,
+            label = "Year"
         )
     }
 }
@@ -577,14 +620,20 @@ fun WheelTimePickerInline(
     onTimeChanged: (Int, Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val hours12 = listOf("12","01","02","03","04","05","06","07","08","09","10","11")
-    val minutes = (0..59).map { String.format(Locale.US, "%02d", it) }
-    val amPm    = listOf("AM", "PM")
-
-    val initialIsPm = initialHour >= 12
-    var selectedHourIndex   by remember { mutableStateOf(initialHour % 12) }
-    var selectedMinuteIndex by remember { mutableStateOf(initialMinute) }
+    val safeHour = initialHour.coerceIn(0, 23)
+    val safeMinute = initialMinute.coerceIn(0, 59)
+    val initialIsPm = safeHour >= 12
+    var selectedHourIndex   by remember { mutableStateOf(safeHour % 12) }
+    var selectedMinuteIndex by remember { mutableStateOf(safeMinute) }
     var selectedAmPmIndex   by remember { mutableStateOf(if (initialIsPm) 1 else 0) }
+
+    LaunchedEffect(safeHour, safeMinute) {
+        val targetH = safeHour % 12
+        val targetAmPm = if (safeHour >= 12) 1 else 0
+        if (selectedHourIndex != targetH) selectedHourIndex = targetH
+        if (selectedMinuteIndex != safeMinute) selectedMinuteIndex = safeMinute
+        if (selectedAmPmIndex != targetAmPm) selectedAmPmIndex = targetAmPm
+    }
 
     var didInitTime by remember { mutableStateOf(false) }
     LaunchedEffect(selectedHourIndex, selectedMinuteIndex, selectedAmPmIndex) {
@@ -609,38 +658,41 @@ fun WheelTimePickerInline(
         verticalAlignment = Alignment.CenterVertically
     ) {
         WheelPicker(
-            items = hours12,
+            items = WHEEL_HOURS_12,
             initialIndex = selectedHourIndex,
             onItemSelected = { selectedHourIndex = it },
             width = 72.dp,
             itemHeight = itemH,
             selectedFontSize = 22.sp,
             unselectedFontSize = 11.5.sp,
-            letterSpacing = 1.sp
+            letterSpacing = 1.sp,
+            label = "Hour"
         )
         Spacer(Modifier.width(3.dp))
         Text(":", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.width(3.dp))
         WheelPicker(
-            items = minutes,
+            items = WHEEL_MINUTES,
             initialIndex = selectedMinuteIndex,
             onItemSelected = { selectedMinuteIndex = it },
             width = 72.dp,
             itemHeight = itemH,
             selectedFontSize = 22.sp,
             unselectedFontSize = 11.5.sp,
-            letterSpacing = 1.sp
+            letterSpacing = 1.sp,
+            label = "Minute"
         )
         Spacer(Modifier.width(6.dp))
         WheelPicker(
-            items = amPm,
+            items = WHEEL_AM_PM,
             initialIndex = selectedAmPmIndex,
             onItemSelected = { selectedAmPmIndex = it },
             width = 52.dp,
             itemHeight = itemH,
             selectedFontSize = 15.sp,
             unselectedFontSize = 10.sp,
-            letterSpacing = 1.sp
+            letterSpacing = 1.sp,
+            label = "AM or PM"
         )
     }
 }

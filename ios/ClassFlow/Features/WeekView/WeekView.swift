@@ -664,7 +664,7 @@ private struct WeekSessionBlockView: View {
     }
     
     var body: some View {
-        let code = course?.shortName.isEmpty == false ? course!.shortName : (course?.name ?? "Class")
+        let code = course.flatMap { $0.shortName.isEmpty ? nil : $0.shortName } ?? (course?.name ?? "Class")
         let headerTitle = "\(code) • \(session.startTime)–\(session.endTime)"
         let roomText = session.room ?? course?.room ?? ""
         
@@ -919,7 +919,7 @@ private struct WeekExamBlockView: View {
     }
 
     var body: some View {
-        let code = course?.shortName.isEmpty == false ? course!.shortName : exam.examType.uppercased()
+        let code = course.flatMap { $0.shortName.isEmpty ? nil : $0.shortName } ?? exam.examType.uppercased()
         Menu {
             Button(action: onToggleComplete) {
                 Label(
@@ -1058,7 +1058,7 @@ private struct WeekTaskBlockView: View {
                 Label("Delete Task", systemImage: "trash")
             }
         } label: {
-            let compactHeader = course?.shortName.isEmpty == false ? course!.shortName : "TASK"
+            let compactHeader = course.flatMap { $0.shortName.isEmpty ? nil : $0.shortName } ?? "TASK"
             HStack(spacing: 0) {
                 if density != .compact {
                     RoundedRectangle(cornerRadius: 2, style: .continuous)

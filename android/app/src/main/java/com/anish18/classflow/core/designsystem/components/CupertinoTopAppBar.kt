@@ -62,6 +62,7 @@ fun CupertinoTopAppBar(
     @Suppress("UNUSED_PARAMETER") backLabel: String? = null,
     navTitleVisible: Boolean = false,
     includeStatusBarPadding: Boolean = true,
+    isModalSurface: Boolean = !includeStatusBarPadding,
     navigationIcon: (@Composable () -> Unit)? = null,
     backdrop: Backdrop = LocalBackdrop.current,
     actions: @Composable RowScope.() -> Unit = {}
@@ -89,7 +90,7 @@ fun CupertinoTopAppBar(
                         backdrop = backdrop,
                         scrollEdgeProgress = scrollEdgeProgress,
                         isDark = isDark,
-                        isModalSurface = statusBarHeight == 0.dp
+                        isModalSurface = isModalSurface
                     )
             )
         }
@@ -145,7 +146,7 @@ fun CupertinoTopAppBar(
                             text = subtitle,
                             fontSize = 11.5.sp,
                             fontFamily = InterFontFamily,
-                            color = if (isDark) Color(0xFF98989D) else Color(0xFF8E8E93),
+                            color = if (isDark) Color(0xFF98989D) else Color(0xFF636366),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center
@@ -316,7 +317,8 @@ fun Modifier.iosProgressiveTopBarBackdrop(
         float localY = coord.y - yOffset;
         float ny = clamp(localY / max(size.y, 1.0), 0.0, 1.0);
         // Keep 100% blurred coverage across status bar and inline title, then dissolve smoothly below.
-        float bt = smoothstep(fadeStartFraction, 1.0, ny);
+        float fadeStart = clamp(fadeStartFraction, 0.0, 0.999);
+        float bt = smoothstep(fadeStart, 1.0, ny);
         float bs = bt * bt * (3.0 - 2.0 * bt);
         float mask = (1.0 - bs) * edgeProgress;
         // Fade tint continuously from top status bar through the title so no dark shelf forms.

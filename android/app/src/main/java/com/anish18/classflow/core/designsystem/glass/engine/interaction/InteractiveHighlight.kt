@@ -149,7 +149,7 @@ public class InteractiveHighlight(
 
         if (progress > 0f) {
             val shader = shader
-            if (shader != null && isRuntimeShaderSupported()) {
+            if (isRuntimeShaderSupported() && shader != null && shader.isUsable) {
                 drawRect(glowColor.copy(alpha = 0.08f * progress), blendMode = BlendMode.Plus)
 
                 val litPosition = position(size, positionAnimation.value)

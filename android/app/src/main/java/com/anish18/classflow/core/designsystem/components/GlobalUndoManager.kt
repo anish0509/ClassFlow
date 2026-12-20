@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anish18.classflow.core.designsystem.theme.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -76,6 +77,8 @@ class GlobalUndoManager @Inject constructor() {
         scope.launch {
             try {
                 action.onUndo()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -84,6 +87,12 @@ class GlobalUndoManager @Inject constructor() {
 
     fun dismissUndo() {
         autoDismissJob?.cancel()
+        _currentUndoAction.value = null
+    }
+
+    fun clear() {
+        autoDismissJob?.cancel()
+        autoDismissJob = null
         _currentUndoAction.value = null
     }
 }
@@ -102,14 +111,15 @@ fun LiquidGlassUndoButton(
     message: String,
     onUndo: () -> Unit,
     visible: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    actionId: String = message
 ) {
     val haptic = LocalHapticFeedback.current
 
     // Timeout countdown progress (1.0f -> 0.0f over 5 seconds)
-    val progressAnim = remember(visible, message) { Animatable(1f) }
+    val progressAnim = remember(visible, actionId) { Animatable(1f) }
 
-    LaunchedEffect(visible, message) {
+    LaunchedEffect(visible, actionId) {
         if (visible) {
             progressAnim.snapTo(1f)
             progressAnim.animateTo(
@@ -158,7 +168,8 @@ fun LiquidGlassUndoButton(
             },
             accentColor = NeonBlue,
             cornerRadius = 24.dp,
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.heightIn(min = 48.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -190,7 +201,7 @@ fun LiquidGlassUndoButton(
                     }
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Undo,
-                        contentDescription = "Undo",
+                        contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(10.dp)
                     )

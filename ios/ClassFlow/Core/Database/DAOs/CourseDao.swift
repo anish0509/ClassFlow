@@ -27,7 +27,7 @@ public struct CourseDao: Sendable {
             return try getAll()
         }
         return try engine.query(
-            "SELECT * FROM courses WHERE semesterId = ? OR semesterId IS NULL ORDER BY name ASC;",
+            "SELECT * FROM courses WHERE semesterId = ? ORDER BY name ASC;",
             bindings: [.text(semesterId)]
         ) { row in
             Self.map(row)
@@ -92,16 +92,16 @@ public struct CourseDao: Sendable {
     }
     
     public func search(query: String, semesterId: String? = nil) throws -> [Course] {
-        let pattern = "%\(query)%"
+        let pattern = SQLiteEngine.escapedLikePattern(query)
         if let semesterId {
             return try engine.query(
                 """
                 SELECT * FROM courses
-                WHERE (semesterId = ? OR semesterId IS NULL)
-                  AND (name LIKE ? COLLATE NOCASE
-                       OR shortName LIKE ? COLLATE NOCASE
-                       OR professor LIKE ? COLLATE NOCASE
-                       OR room LIKE ? COLLATE NOCASE)
+                WHERE semesterId = ?
+                  AND (name LIKE ? COLLATE NOCASE ESCAPE '\\'
+                       OR shortName LIKE ? COLLATE NOCASE ESCAPE '\\'
+                       OR professor LIKE ? COLLATE NOCASE ESCAPE '\\'
+                       OR room LIKE ? COLLATE NOCASE ESCAPE '\\')
                 ORDER BY name ASC;
                 """,
                 bindings: [.text(semesterId), .text(pattern), .text(pattern), .text(pattern), .text(pattern)]
@@ -110,10 +110,10 @@ public struct CourseDao: Sendable {
         return try engine.query(
             """
             SELECT * FROM courses
-            WHERE name LIKE ? COLLATE NOCASE
-               OR shortName LIKE ? COLLATE NOCASE
-               OR professor LIKE ? COLLATE NOCASE
-               OR room LIKE ? COLLATE NOCASE
+            WHERE name LIKE ? COLLATE NOCASE ESCAPE '\\'
+               OR shortName LIKE ? COLLATE NOCASE ESCAPE '\\'
+               OR professor LIKE ? COLLATE NOCASE ESCAPE '\\'
+               OR room LIKE ? COLLATE NOCASE ESCAPE '\\'
             ORDER BY name ASC;
             """,
             bindings: [.text(pattern), .text(pattern), .text(pattern), .text(pattern)]

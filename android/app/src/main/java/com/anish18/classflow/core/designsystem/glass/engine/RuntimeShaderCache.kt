@@ -22,11 +22,20 @@ public sealed interface RuntimeShaderCache {
 
 internal class RuntimeShaderCacheImpl : RuntimeShaderCache {
 
-    private val runtimeShaders = HashMap<String, RuntimeShader>(4)
+    private val runtimeShaders = object : LinkedHashMap<String, RuntimeShader>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, RuntimeShader>?): Boolean =
+            size > MAX_CACHE_ENTRIES
+    }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    override fun obtainRuntimeShader(key: String, string: String): RuntimeShader =
-        runtimeShaders.getOrPut(key) { RuntimeShader(string) }
+    override fun obtainRuntimeShader(key: String, string: String): RuntimeShader {
+        runtimeShaders[key]?.let { return it }
+        val shader = RuntimeShader(string)
+        if (shader.isUsable) {
+            runtimeShaders[key] = shader
+        }
+        return shader
+    }
 
     /**
      * The same, except the program text is only built on a miss.
@@ -37,10 +46,20 @@ internal class RuntimeShaderCacheImpl : RuntimeShaderCache {
      * frame, for several kilobytes of text that go straight in the bin.
      */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    fun obtainRuntimeShader(key: String, source: () -> String): RuntimeShader =
-        runtimeShaders[key] ?: RuntimeShader(source()).also { runtimeShaders[key] = it }
+    fun obtainRuntimeShader(key: String, source: () -> String): RuntimeShader {
+        runtimeShaders[key]?.let { return it }
+        val shader = RuntimeShader(source())
+        if (shader.isUsable) {
+            runtimeShaders[key] = shader
+        }
+        return shader
+    }
 
     fun clear() {
         runtimeShaders.clear()
+    }
+
+    private companion object {
+        const val MAX_CACHE_ENTRIES = 64
     }
 }

@@ -2,6 +2,7 @@ package com.anish18.classflow.core.designsystem.glass.agsl
 
 import android.graphics.RuntimeShader
 import android.os.Build
+import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shader
@@ -33,18 +34,51 @@ interface LiquidShader {
 /** Compiles an AGSL shader string into a [LiquidShader]. Requires API 33+. */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 fun LiquidShader(@Language("AGSL") shaderString: String): LiquidShader {
-    val shader = RuntimeShader(shaderString)
-    return LiquidShaderHost(shader)
+    if (shaderString.isBlank()) return NoOpLiquidShader
+    return try {
+        val shader = RuntimeShader(shaderString)
+        LiquidShaderHost(shader)
+    } catch (e: IllegalArgumentException) {
+        Log.w("LiquidShader", "AGSL shader compilation failed", e)
+        NoOpLiquidShader
+    } catch (e: RuntimeException) {
+        Log.w("LiquidShader", "RuntimeShader creation failed", e)
+        NoOpLiquidShader
+    }
+}
+
+internal val LiquidShader.isUsable: Boolean
+    get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && this is LiquidShaderHost
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+internal fun LiquidShader.asPlatformShaderOrNull(): RuntimeShader? {
+    return (this as? LiquidShaderHost)?.shader
 }
 
 /** Converts this shader to a Compose [Shader] for use in [androidx.compose.ui.graphics.Paint]. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 fun LiquidShader.asComposeShader(): Shader {
     return this.asLiquidShaderHost()
 }
 
 /** Returns the underlying platform [android.graphics.RuntimeShader]. Requires API 33+. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 fun LiquidShader.asLiquidShaderHost(): RuntimeShader {
     return (this as LiquidShaderHost).shader
+}
+
+internal object NoOpLiquidShader : LiquidShader {
+    override fun setFloatUniform(name: String, value: Float) {}
+    override fun setFloatUniform(name: String, value1: Float, value2: Float) {}
+    override fun setFloatUniform(name: String, value1: Float, value2: Float, value3: Float) {}
+    override fun setFloatUniform(name: String, value1: Float, value2: Float, value3: Float, value4: Float) {}
+    override fun setFloatUniform(name: String, values: FloatArray) {}
+    override fun setIntUniform(name: String, value: Int) {}
+    override fun setIntUniform(name: String, value1: Int, value2: Int) {}
+    override fun setIntUniform(name: String, value1: Int, value2: Int, value3: Int) {}
+    override fun setIntUniform(name: String, value1: Int, value2: Int, value3: Int, value4: Int) {}
+    override fun setIntUniform(name: String, values: IntArray) {}
+    override fun setColorUniform(name: String, color: Color) {}
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)

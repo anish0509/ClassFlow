@@ -33,7 +33,6 @@ uniform float bevelShadowDepth;
 
 const float3 LUMA_WEIGHTS = float3(0.2126, 0.7152, 0.0722);
 const float GLINT_PEAK = 0.252;
-const float GLINT_BLEED = 0.21;
 const float GLINT_BLEED_REACH = 4.0;
 
 float3 ios27TintTone(float3 tintRgb, float lum) {
@@ -46,7 +45,11 @@ float3 ios27TintTone(float3 tintRgb, float lum) {
 
 half4 main(float2 coord) {
     half4 sampled = content.eval(coord);
-    float3 bg = clamp(float3(sampled.rgb), 0.0, 1.0);
+    float srcA = clamp(float(sampled.a), 0.0, 1.0);
+    if (srcA <= 0.001) {
+        return half4(0.0);
+    }
+    float3 bg = clamp(float3(sampled.rgb) / srcA, 0.0, 1.0);
 
     float2 halfSize = size * 0.5;
     float2 centeredCoord = (coord + offset) - halfSize;
@@ -80,7 +83,7 @@ half4 main(float2 coord) {
     float glintWidth = max(highlightWidth, 0.001);
     float rimReach = max(glintWidth * GLINT_BLEED_REACH, max(contourWidth + 1.0, bevelShadowDepth * 1.5));
     if (inward >= rimReach) {
-        return half4(half3(baseColor), 1.0);
+        return half4(half3(baseColor * srcA), half(srcA));
     }
 
     float halfMinor = max(min(halfSize.x, halfSize.y), 0.001);
@@ -130,5 +133,5 @@ half4 main(float2 coord) {
         result = clamp(result + rainbow * rimEnergy * 0.24, float3(0.0), float3(1.0));
     }
 
-    return half4(half3(result), 1.0);
+    return half4(half3(result * srcA), half(srcA));
 }

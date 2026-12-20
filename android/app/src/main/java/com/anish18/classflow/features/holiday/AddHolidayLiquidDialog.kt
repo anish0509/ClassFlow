@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -52,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.anish18.classflow.core.data.model.Holiday
 import com.anish18.classflow.core.designsystem.components.LiquidDeleteConfirmationDialog
 import com.anish18.classflow.core.designsystem.components.LiquidDialog
+import com.anish18.classflow.core.designsystem.components.LiquidFormAlertRow
 import com.anish18.classflow.core.designsystem.components.LiquidFormDivider
 import com.anish18.classflow.core.designsystem.components.LiquidFormScheduleValueRow
 import com.anish18.classflow.core.designsystem.components.LiquidFormSection
@@ -127,33 +130,40 @@ fun IosAnimatedCheckbox(
 
     Box(
         modifier = modifier
-            .size(size)
-            .graphicsLayer {
-                scaleX = bounceScale.value
-                scaleY = bounceScale.value
-            }
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .clip(CircleShape)
-            .background(containerBg)
-            .border(width = 1.5.dp, color = borderStrokeColor, shape = CircleShape)
-            .clickable {
+            .clickable(role = Role.Checkbox) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onCheckedChange(!checked)
             },
         contentAlignment = Alignment.Center
     ) {
-        if (checkmarkScale > 0.01f) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = if (checked) "Checked" else "Unchecked",
-                tint = checkmarkTint,
-                modifier = Modifier
-                    .size(size * 0.62f)
-                    .graphicsLayer {
-                        scaleX = checkmarkScale
-                        scaleY = checkmarkScale
-                        alpha = checkmarkScale.coerceIn(0f, 1f)
-                    }
-            )
+        Box(
+            modifier = Modifier
+                .size(size)
+                .graphicsLayer {
+                    scaleX = bounceScale.value
+                    scaleY = bounceScale.value
+                }
+                .clip(CircleShape)
+                .background(containerBg)
+                .border(width = 1.5.dp, color = borderStrokeColor, shape = CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            if (checkmarkScale > 0.01f) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = if (checked) "Checked" else "Unchecked",
+                    tint = checkmarkTint,
+                    modifier = Modifier
+                        .size(size * 0.62f)
+                        .graphicsLayer {
+                            scaleX = checkmarkScale
+                            scaleY = checkmarkScale
+                            alpha = checkmarkScale.coerceIn(0f, 1f)
+                        }
+                )
+            }
         }
     }
 }
@@ -174,27 +184,47 @@ fun AddHolidayLiquidDialog(
     anchorBounds: Rect? = null,
     backdrop: Backdrop = LocalBackdrop.current
 ) {
-    if (!visible) return
-
-    var editingHoliday by remember(initialHoliday, visible) { mutableStateOf(initialHoliday) }
-    var selectedDate by remember(visible, editingHoliday) {
+    var editingHoliday by remember { mutableStateOf(initialHoliday) }
+    var selectedDate by remember {
         mutableStateOf(
-            editingHoliday?.let {
+            initialHoliday?.let {
                 try { LocalDate.parse(it.date) } catch (_: Exception) { initialDate }
             } ?: initialDate
         )
     }
-    var reasonText by remember(visible, editingHoliday) { mutableStateOf(editingHoliday?.reason ?: "") }
-    var isAcademic by remember(visible, editingHoliday) { mutableStateOf(editingHoliday?.isAcademic ?: true) }
+    var reasonText by remember { mutableStateOf(initialHoliday?.reason ?: "") }
+    var isAcademic by remember { mutableStateOf(initialHoliday?.isAcademic ?: true) }
     var showDatePicker by remember { mutableStateOf(false) }
     var pendingDeleteHoliday by remember { mutableStateOf<Holiday?>(null) }
 
+    LaunchedEffect(visible, initialHoliday, initialDate) {
+        if (visible) {
+            editingHoliday = initialHoliday
+            selectedDate = initialHoliday?.let {
+                try { LocalDate.parse(it.date) } catch (_: Exception) { initialDate }
+            } ?: initialDate
+            reasonText = initialHoliday?.reason ?: ""
+            isAcademic = initialHoliday?.isAcademic ?: true
+            showDatePicker = false
+            pendingDeleteHoliday = null
+        }
+    }
+
     val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.US) }
     val isEditing = editingHoliday != null
-    val canSave = reasonText.trim().isNotEmpty()
+    val trimmedReason = reasonText.trim()
+    val dateStr = selectedDate.toString()
+    val isDuplicate = remember(holidays, dateStr, trimmedReason, editingHoliday?.id) {
+        trimmedReason.isNotEmpty() && holidays.any {
+            it.id != editingHoliday?.id &&
+                it.date == dateStr &&
+                it.reason.equals(trimmedReason, ignoreCase = true)
+        }
+    }
+    val canSave = trimmedReason.isNotEmpty() && !isDuplicate
 
     LiquidDialog(
-        visible = true,
+        visible = visible,
         title = null,
         onDismissRequest = onDismissRequest,
         anchorBounds = anchorBounds,
@@ -211,8 +241,6 @@ fun AddHolidayLiquidDialog(
 
         val performSave = {
             if (canSave) {
-                val trimmedReason = reasonText.trim()
-                val dateStr = selectedDate.toString()
                 val existing = editingHoliday
                 if (existing != null && onUpdateHoliday != null) {
                     onUpdateHoliday(
@@ -274,11 +302,25 @@ fun AddHolidayLiquidDialog(
                         checked = isAcademic,
                         onCheckedChange = { isAcademic = it }
                     )
+                    if (isDuplicate) {
+                        LiquidFormDivider()
+                        LiquidFormAlertRow(
+                            message = "This holiday already exists on $dateStr.",
+                            isError = true
+                        )
+                    } else if (isAcademic) {
+                        LiquidFormDivider()
+                        LiquidFormAlertRow(
+                            message = "Pauses classes & reminders without deleting existing attendance or shifted records.",
+                            isError = false
+                        )
+                    }
                 }
 
-                if (holidays.isNotEmpty() && !isEditing && onRemoveHoliday != null) {
+                val sortedHolidays = remember(holidays) { holidays.sortedBy { it.date } }
+                if (sortedHolidays.isNotEmpty() && !isEditing && onRemoveHoliday != null) {
                     LiquidFormSection(header = "Scheduled Holidays") {
-                        holidays.sortedBy { it.date }.forEachIndexed { index, holiday ->
+                        sortedHolidays.forEachIndexed { index, holiday ->
                             if (index > 0) {
                                 LiquidFormDivider()
                             }
@@ -290,7 +332,13 @@ fun AddHolidayLiquidDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { editingHoliday = holiday }
+                                    .clickable {
+                                        editingHoliday = holiday
+                                        selectedDate = try { LocalDate.parse(holiday.date) } catch (_: Exception) { initialDate }
+                                        reasonText = holiday.reason
+                                        isAcademic = holiday.isAcademic
+                                        showDatePicker = false
+                                    }
                                     .padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -320,7 +368,7 @@ fun AddHolidayLiquidDialog(
                                 }
                                 IconButton(
                                     onClick = { pendingDeleteHoliday = holiday },
-                                    modifier = Modifier.size(30.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Delete,
@@ -339,15 +387,15 @@ fun AddHolidayLiquidDialog(
         }
     }
 
-    if (pendingDeleteHoliday != null && onRemoveHoliday != null) {
-        val target = pendingDeleteHoliday!!
+    val deleteTarget = pendingDeleteHoliday
+    if (deleteTarget != null && onRemoveHoliday != null) {
         LiquidDeleteConfirmationDialog(
             title = "Delete Holiday?",
-            message = "Remove \"${target.reason}\" (${target.date}) from holidays?",
+            message = "Remove \"${deleteTarget.reason}\" (${deleteTarget.date}) from holidays?",
             onDismiss = { pendingDeleteHoliday = null },
             onConfirm = {
                 pendingDeleteHoliday = null
-                onRemoveHoliday(target)
+                onRemoveHoliday(deleteTarget)
             }
         )
     }

@@ -6,6 +6,8 @@ import com.anish18.classflow.core.data.model.Attendance
 import com.anish18.classflow.core.data.model.ClassSession
 import com.anish18.classflow.core.data.model.Course
 import com.anish18.classflow.core.data.model.Semester
+import com.anish18.classflow.core.data.model.isActiveOnDate
+import com.anish18.classflow.core.data.model.parseMarkedAtEpochMillis
 import com.anish18.classflow.core.data.repository.TimetableRepository
 import com.anish18.classflow.core.data.util.normalizeDay
 import android.content.Context
@@ -44,31 +46,53 @@ class HomeViewModel @Inject constructor(
             try {
                 val semester = repository.activeSemesterFlow.filterNotNull().first()
 
-                // 1. Clean up duplicate weekly class sessions
+                // 1. Clean up duplicate class sessions matching room/location/repeatMode/extraDate
                 val classesInSem = repository.getClassesBySemester(semester.id)
                 val groupedClasses = classesInSem.groupBy {
-                    Triple(it.courseId, it.dayOfWeek.lowercase(), it.startTime + "-" + it.endTime)
+                    listOf(
+                        it.courseId,
+                        it.dayOfWeek.normalizeDay().lowercase(),
+                        it.startTime,
+                        it.endTime,
+                        it.room.orEmpty().trim().lowercase(),
+                        it.buildingBlock.orEmpty().trim().lowercase(),
+                        it.floor.orEmpty().trim().lowercase(),
+                        it.isExtra.toString(),
+                        it.repeatMode.lowercase(),
+                        it.extraDate ?: ""
+                    ).joinToString("|")
                 }
+                val allAttSnapshot = repository.allAttendanceFlow.first()
                 groupedClasses.forEach { (_, sessions) ->
                     if (sessions.size > 1) {
+                        val canonical = sessions.first()
                         for (i in 1 until sessions.size) {
-                            repository.deleteClass(sessions[i])
+                            val dup = sessions[i]
+                            // Remap any attendance referencing the duplicate session onto canonical
+                            allAttSnapshot.filter { it.classId == dup.id }.forEach { att ->
+                                repository.updateAttendance(att.copy(classId = canonical.id))
+                            }
+                            AlarmScheduler.cancelClassSessionAlarm(context, dup.id)
+                            repository.deleteClass(dup)
                         }
                     }
                 }
 
-                // 2. Clean up duplicate attendance records for the same class and date
+                // 2. Clean up duplicate attendance records for the same non-null class and date
                 val allAttendance = repository.allAttendanceFlow.first()
-                val groupedAtt = allAttendance.groupBy { Pair(it.classId, it.date) }
+                val groupedAtt = allAttendance.filter { it.classId != null }.groupBy { Pair(it.classId, it.date) }
                 groupedAtt.forEach { (_, records) ->
                     if (records.size > 1) {
-                        for (i in 1 until records.size) {
-                            repository.deleteAttendance(records[i])
+                        val sorted = records.sortedByDescending { parseMarkedAtEpochMillis(it.markedAt) }
+                        for (i in 1 until sorted.size) {
+                            repository.deleteAttendance(sorted[i])
                         }
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.w("HomeViewModel", "Duplicate cleanup failed: ${e.javaClass.simpleName}")
             }
         }
     }
@@ -88,11 +112,20 @@ class HomeViewModel @Inject constructor(
     val allAttachments: StateFlow<List<com.anish18.classflow.core.data.model.CourseAttachment>> = repository.allAttachmentsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val tasks: StateFlow<List<com.anish18.classflow.core.data.model.Task>> = repository.allTasksFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val tasks: StateFlow<List<com.anish18.classflow.core.data.model.Task>> = combine(
+        repository.allTasksFlow,
+        courses,
+        activeSemester
+    ) { allTasks, activeCourses, sem ->
+        if (sem == null) return@combine emptyList()
+        val courseIds = activeCourses.map { it.id }.toHashSet()
+        allTasks.filter { it.courseId == null || it.courseId in courseIds }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val exams: StateFlow<List<Exam>> = examRepository.getAllExamsFlow()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val exams: StateFlow<List<Exam>> = repository.activeSemesterFlow.flatMapLatest { sem ->
+        if (sem == null) flowOf(emptyList()) else examRepository.getExamsForSemester(sem.id)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val holidays: StateFlow<List<com.anish18.classflow.core.data.model.Holiday>> = repository.allHolidaysFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -112,36 +145,40 @@ class HomeViewModel @Inject constructor(
         activeSemester
     ) { date, classList, attendanceList, sem ->
         if (sem != null) {
-            val dateStr = date.toString()
-            if (dateStr < sem.startDate || dateStr > sem.endDate) {
+            val semStart = runCatching { LocalDate.parse(sem.startDate) }.getOrNull()
+            val semEnd = runCatching { LocalDate.parse(sem.endDate) }.getOrNull()
+            if ((semStart != null && date.isBefore(semStart)) || (semEnd != null && date.isAfter(semEnd))) {
                 return@combine emptyList()
             }
         }
-        val dayOfWeekStr = date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.US)
-        val targetDayNormalized = dayOfWeekStr.normalizeDay()
+        val dateStr = date.toString()
+        val shiftedAwayIds = attendanceList
+            .filter { it.status == "shifted" && it.date == dateStr }
+            .mapNotNull { it.classId }
+            .toHashSet()
 
-        // 1. Regular class sessions for this weekday
-        val regularClasses = classList.filter { it.dayOfWeek.normalizeDay().equals(targetDayNormalized, ignoreCase = true) }
+        // 1. Active sessions on this specific date (excluding sessions shifted away)
+        val regularClasses = classList.filter {
+            it.isActiveOnDate(date) && it.id !in shiftedAwayIds
+        }
 
-        // 2. Class sessions from other weekdays that were SHIFTED to this selected date
-        val shiftedClasses = attendanceList.filter { it.status == "shifted" && it.shiftedToDate == date.toString() }
+        // 2. Class sessions shifted ONTO this selected date
+        val shiftedClasses = attendanceList.filter { it.status == "shifted" && it.shiftedToDate == dateStr }
             .mapNotNull { attRecord ->
                 val originalSession = classList.find { it.id == attRecord.classId } ?: return@mapNotNull null
-                val shiftedDay = date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.US)
+                val shiftedDay = date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.US)
 
-                // Dynamically construct class session with shifted times and room
-                ClassSession(
-                    id = originalSession.id,
-                    courseId = originalSession.courseId,
+                originalSession.copy(
                     dayOfWeek = shiftedDay,
                     startTime = attRecord.shiftedStartTime ?: originalSession.startTime,
                     endTime = attRecord.shiftedEndTime ?: originalSession.endTime,
-                    room = attRecord.shiftedRoom ?: originalSession.room,
-                    semesterId = originalSession.semesterId
+                    room = attRecord.shiftedRoom ?: originalSession.room
                 )
             }
 
-        (regularClasses + shiftedClasses).sortedBy { it.startTime }
+        val regularIds = regularClasses.map { it.id }.toHashSet()
+        (regularClasses + shiftedClasses.filter { it.id !in regularIds || it.startTime != regularClasses.firstOrNull { r -> r.id == it.id }?.startTime })
+            .sortedBy { it.startTime }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private fun calculateSunday(date: LocalDate): LocalDate {
@@ -199,7 +236,7 @@ class HomeViewModel @Inject constructor(
                     existing.copy(
                         status = status,
                         notes = notes ?: existing.notes,
-                        markedAt = System.currentTimeMillis().toString()
+                        markedAt = java.time.Instant.now().toString()
                     )
                 )
             } else {
@@ -211,14 +248,14 @@ class HomeViewModel @Inject constructor(
                         date = date,
                         status = status,
                         notes = notes,
-                        markedAt = System.currentTimeMillis().toString()
+                        markedAt = java.time.Instant.now().toString()
                     )
                 )
             }
         }
     }
 
-    fun saveAttendanceNote(classId: String, courseId: String, date: String, note: String) {
+    fun saveAttendanceNote(classId: String, @Suppress("UNUSED_PARAMETER") courseId: String, date: String, note: String) {
         viewModelScope.launch {
             val existing = repository.getAttendanceForClassAndDate(classId, date)
             if (existing != null) {
@@ -226,7 +263,7 @@ class HomeViewModel @Inject constructor(
                 repository.upsertAttendance(
                     existing.copy(
                         notes = note.ifEmpty { null },
-                        markedAt = System.currentTimeMillis().toString()
+                        markedAt = java.time.Instant.now().toString()
                     )
                 )
             }
@@ -257,33 +294,29 @@ class HomeViewModel @Inject constructor(
         room: String
     ) {
         viewModelScope.launch {
-            val newDayOfWeek = newDate.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.US)
-            
-            // Check if originalDate was itself a shifted-to date for this class
             val allAttendance = repository.getAttendanceForCourse(classSession.courseId)
-            val parentRecord = allAttendance.find { 
-                it.classId == classSession.id && it.shiftedToDate == originalDate.toString() && it.status == "shifted" 
+            val parentRecord = allAttendance.find {
+                it.classId == classSession.id && it.shiftedToDate == originalDate.toString() && it.status == "shifted"
             }
-            
+
             if (parentRecord != null) {
-                // The class was previously shifted from parentRecord.date to originalDate.
-                if (newDate.toString() == parentRecord.date) {
-                    // Shifting back to original date -> delete the shift record
+                val matchesOriginalSchedule = newDate.toString() == parentRecord.date &&
+                    startTime == classSession.startTime &&
+                    endTime == classSession.endTime &&
+                    room == (classSession.room ?: "")
+                if (matchesOriginalSchedule) {
                     repository.deleteAttendance(parentRecord)
                 } else {
-                    // Shifting to a new date -> update the original shift record
                     val updatedParent = parentRecord.copy(
                         shiftedToDate = newDate.toString(),
                         shiftedStartTime = startTime,
                         shiftedEndTime = endTime,
                         shiftedRoom = room,
-                        markedAt = System.currentTimeMillis().toString()
+                        markedAt = java.time.Instant.now().toString()
                     )
                     repository.insertAttendance(updatedParent)
                 }
-                
-                // Since it is no longer shifted to originalDate, delete any attendance record 
-                // the user might have marked on originalDate
+
                 val originalDateRecord = allAttendance.find {
                     it.classId == classSession.id && it.date == originalDate.toString() && it.status != "shifted"
                 }
@@ -291,27 +324,26 @@ class HomeViewModel @Inject constructor(
                     repository.deleteAttendance(originalDateRecord)
                 }
             } else {
-                // originalDate is the original day of the class session
-                val existing = repository.getAttendanceForClassAndDate(classSession.id, originalDate.toString())
-                val attendanceRecord = existing?.copy(
-                    status = "shifted",
-                    shiftedToDate = newDate.toString(),
-                    shiftedStartTime = startTime,
-                    shiftedEndTime = endTime,
-                    shiftedRoom = room,
-                    markedAt = System.currentTimeMillis().toString()
-                ) ?: Attendance(
-                    id = java.util.UUID.randomUUID().toString(),
-                    classId = classSession.id,
-                    courseId = classSession.courseId,
-                    date = originalDate.toString(),
-                    status = "shifted",
-                    shiftedToDate = newDate.toString(),
-                    shiftedStartTime = startTime,
-                    shiftedEndTime = endTime,
-                    shiftedRoom = room,
-                    markedAt = System.currentTimeMillis().toString()
-                )
+                    val existing = repository.getAttendanceForClassAndDate(classSession.id, originalDate.toString())
+                    val attendanceRecord = existing?.copy(
+                        status = "shifted",
+                        shiftedToDate = newDate.toString(),
+                        shiftedStartTime = startTime,
+                        shiftedEndTime = endTime,
+                        shiftedRoom = room,
+                        markedAt = java.time.Instant.now().toString()
+                    ) ?: Attendance(
+                        id = java.util.UUID.randomUUID().toString(),
+                        classId = classSession.id,
+                        courseId = classSession.courseId,
+                        date = originalDate.toString(),
+                        status = "shifted",
+                        shiftedToDate = newDate.toString(),
+                        shiftedStartTime = startTime,
+                        shiftedEndTime = endTime,
+                        shiftedRoom = room,
+                        markedAt = java.time.Instant.now().toString()
+                    )
                 repository.insertAttendance(attendanceRecord)
             }
         }
@@ -337,54 +369,66 @@ class HomeViewModel @Inject constructor(
     }
 
     fun addAttachmentForSession(courseId: String, fileUri: android.net.Uri, context: android.content.Context, date: String, time: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                var fileName = "attachment"
-                context.contentResolver.query(fileUri, null, null, null, null)?.use { cursor ->
+                var rawName = "attachment"
+                context.contentResolver.query(
+                    fileUri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
                     if (cursor.moveToFirst()) {
                         val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                        if (nameIndex != -1) {
-                            fileName = cursor.getString(nameIndex)
+                        if (nameIndex != -1 && !cursor.isNull(nameIndex)) {
+                            rawName = cursor.getString(nameIndex) ?: "attachment"
                         }
                     }
                 }
-                
-                val attachmentsDir = java.io.File(context.filesDir, "attachments/$courseId")
-                if (!attachmentsDir.exists()) attachmentsDir.mkdirs()
-                
-                val destinationFile = java.io.File(attachmentsDir, "${System.currentTimeMillis()}_$fileName")
-                context.contentResolver.openInputStream(fileUri)?.use { inputStream ->
-                    destinationFile.outputStream().use { outputStream ->
-                        inputStream.copyTo(outputStream)
-                    }
+
+                val stored = com.anish18.classflow.core.data.util.AttachmentStorage.copyUriToCourseStorage(
+                    context = context.applicationContext,
+                    courseId = courseId,
+                    sourceUri = fileUri,
+                    untrustedFileName = rawName
+                ).getOrElse {
+                    _toastMessage.emit(it.message ?: "Unable to save attachment")
+                    return@launch
                 }
-                
-                val fileType = if (fileName.lowercase().endsWith(".pdf")) "pdf" else "image"
-                
+
                 val attachment = com.anish18.classflow.core.data.model.CourseAttachment(
                     id = java.util.UUID.randomUUID().toString(),
                     courseId = courseId,
-                    fileName = fileName,
-                    localPath = destinationFile.absolutePath,
-                    fileType = fileType,
+                    fileName = stored.fileName,
+                    localPath = stored.localPath,
+                    fileType = stored.fileType,
                     attachedDate = date,
                     attachedTime = time
                 )
                 repository.insertAttachment(attachment)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.w("HomeViewModel", "Attachment import failed: ${e.javaClass.simpleName}")
+                _toastMessage.emit("Failed to save attachment.")
             }
         }
     }
 
     fun deleteAttachment(attachment: com.anish18.classflow.core.data.model.CourseAttachment) {
-        viewModelScope.launch {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                val file = java.io.File(attachment.localPath)
-                if (file.exists()) file.delete()
+                // Delete DB row first so a DB error never leaves a dangling reference
                 repository.deleteAttachment(attachment)
+                com.anish18.classflow.core.data.util.AttachmentStorage.deleteAttachmentFile(
+                    context,
+                    attachment.localPath
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.w("HomeViewModel", "Attachment delete failed: ${e.javaClass.simpleName}")
             }
         }
     }

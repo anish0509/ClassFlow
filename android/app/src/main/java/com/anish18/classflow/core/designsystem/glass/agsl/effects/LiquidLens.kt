@@ -42,39 +42,34 @@ fun LiquidGlassEffectProvider.liquidLens(
         padding = (padding - refractionHeight).fastCoerceAtLeast(0f)
     }
 
-    val cornerRadii = cornerRadii
-    val effect =
-        if (cornerRadii != null) {
-            val useDispersion = kotlin.math.abs(chromaticAberration) > 0.001f
-            val shader =
-                if (!useDispersion) {
-                    obtainAGSLShader(
-                        "Refraction",
-                        LiquidRectRefractionShader
-                    )
-                } else {
-                    obtainAGSLShader(
-                        "RefractionWithDispersion",
-                        LiquidRectRefractionDispersionShader
-                    )
-                }
-            shader.apply {
-                setFloatUniform("size", size.width, size.height)
-                setFloatUniform("offset", -padding, -padding)
-                setFloatUniform("cornerRadii", cornerRadii)
-                setFloatUniform("refractionHeight", refractionHeight)
-                setFloatUniform("refractionAmount", if (outwardLens) refractionAmount else -refractionAmount)
-                setFloatUniform("depthEffect", if (depthEffect) 1f else 0f)
-                setFloatUniform("fitToShape", if (fitToShape) 1f else 0f)
-                setFloatUniform("backdropScale", backdropScale.coerceIn(0.25f, 1f))
-                if (useDispersion) {
-                    setFloatUniform("chromaticAberration", chromaticAberration)
-                }
-            }
-            LiquidShaderEffect(shader, "content")
+    val cornerRadii = cornerRadii ?: return
+    val useDispersion = kotlin.math.abs(chromaticAberration) > 0.001f
+    val shader =
+        if (!useDispersion) {
+            obtainAGSLShader(
+                "Refraction",
+                LiquidRectRefractionShader
+            )
         } else {
-            throwUnsupportedSDFException()
+            obtainAGSLShader(
+                "RefractionWithDispersion",
+                LiquidRectRefractionDispersionShader
+            )
         }
+    shader.apply {
+        setFloatUniform("size", size.width, size.height)
+        setFloatUniform("offset", -padding, -padding)
+        setFloatUniform("cornerRadii", cornerRadii)
+        setFloatUniform("refractionHeight", refractionHeight)
+        setFloatUniform("refractionAmount", if (outwardLens) refractionAmount else -refractionAmount)
+        setFloatUniform("depthEffect", if (depthEffect) 1f else 0f)
+        setFloatUniform("fitToShape", if (fitToShape) 1f else 0f)
+        setFloatUniform("backdropScale", backdropScale.coerceIn(0.25f, 1f))
+        if (useDispersion) {
+            setFloatUniform("chromaticAberration", chromaticAberration)
+        }
+    }
+    val effect = LiquidShaderEffect(shader, "content") ?: return
     effect(effect)
 }
 
@@ -134,9 +129,3 @@ internal val LiquidGlassEffectProvider.cornerRadii: FloatArray?
         else -> null
         }
     }
-
-private fun throwUnsupportedSDFException(): Nothing {
-    throw UnsupportedOperationException(
-        "Only LiquidRoundedRectangularShape or CornerBasedShape is supported in liquidLens effects."
-    )
-}

@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.util.fastCoerceAtMost
 import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.anish18.classflow.core.designsystem.components.CupertinoTopAppBar
 import com.anish18.classflow.core.designsystem.components.rememberScrollEdgeProgress
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
@@ -80,19 +82,27 @@ fun AboutScreen(
     val hazeState = remember { HazeState() }
     val isDark = ThemeState.isDark
 
-    // Load App Icon safely as Bitmap to support Adaptive Icons without Compose crashes
-    val appIconBitmap = remember(context) {
-        try {
-            val drawable = context.packageManager.getApplicationIcon(context.packageName)
-            val width = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else 512
-            val height = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else 512
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
-            drawable.setBounds(0, 0, canvas.width, canvas.height)
-            drawable.draw(canvas)
-            bitmap.asImageBitmap()
-        } catch (e: Exception) {
-            null
+    val versionName = remember(context) {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "1.0.0"
+    }
+
+    // Decode App Icon off the main thread and cache per context
+    val appIconBitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, key1 = context) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                val drawable = context.packageManager.getApplicationIcon(context.packageName)
+                val width = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth.coerceAtMost(512) else 256
+                val height = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight.coerceAtMost(512) else 256
+                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                drawable.setBounds(0, 0, canvas.width, canvas.height)
+                drawable.draw(canvas)
+                bitmap.asImageBitmap()
+            } catch (_: Exception) {
+                null
+            }
         }
     }
 
@@ -156,9 +166,10 @@ fun AboutScreen(
                                     )
                                 )
                         )
-                        if (appIconBitmap != null) {
+                        val currentIcon = appIconBitmap
+                        if (currentIcon != null) {
                             Image(
-                                bitmap = appIconBitmap,
+                                bitmap = currentIcon,
                                 contentDescription = "ClassFlow Logo",
                                 modifier = Modifier
                                     .size(66.dp)
@@ -174,12 +185,13 @@ fun AboutScreen(
                                         RoundedCornerShape(18.dp)
                                     )
                                     .clickable(
-                                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                                        indication = null
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        role = Role.Button
                                     ) {
                                         logoTapCount++
                                         if (logoTapCount >= 5) {
-                                            toastMessage = "ClassFlow Build v1.0.0 • SQLite Engine"
+                                            toastMessage = "ClassFlow Build v$versionName • SQLite Engine"
                                             logoTapCount = 0
                                         }
                                     }
@@ -211,9 +223,9 @@ fun AboutScreen(
 
                     // Status Version Pill with Liquid Glass Physics
                     AboutVersionPill(
-                        text = "v1.0.0 • Release Build",
+                        text = "v$versionName • Release Build",
                         onClick = {
-                            toastMessage = "ClassFlow v1.0.0 • Local SQLite Build"
+                            toastMessage = "ClassFlow v$versionName • Local SQLite Build"
                         }
                     )
                 }
@@ -249,7 +261,7 @@ fun AboutScreen(
                             iconBgColor = Color(0xFFFF375F),
                             title = "Instagram",
                             subtitle = "@anish.___18__",
-                            onClick = { openUrlHelper(context, "https://www.instagram.com/anish.___18__?igsh=MXBmdGowbDFjdjV0cQ==") }
+                            onClick = { openUrlHelper(context, "https://www.instagram.com/anish.___18__") }
                         )
                         IosSettingDivider()
                         AboutGroupedLinkRow(
@@ -257,7 +269,7 @@ fun AboutScreen(
                             iconBgColor = Color(0xFF0A66C2),
                             title = "LinkedIn",
                             subtitle = "anish-kumar-94331a324",
-                            onClick = { openUrlHelper(context, "https://www.linkedin.com/in/anish-kumar-94331a324?utm_source=share_via&utm_content=profile&utm_medium=member_android") }
+                            onClick = { openUrlHelper(context, "https://www.linkedin.com/in/anish-kumar-94331a324") }
                         )
                         IosSettingDivider()
                         AboutGroupedLinkRow(
@@ -349,6 +361,7 @@ private fun AboutGroupedLinkRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .background(pressBg)
             .clickable(
                 interactionSource = interactionSource,

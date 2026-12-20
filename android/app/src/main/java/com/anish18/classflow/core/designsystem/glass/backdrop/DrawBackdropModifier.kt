@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -38,6 +40,7 @@ import com.anish18.classflow.core.designsystem.glass.backdrop.shadow.InnerShadow
 import com.anish18.classflow.core.designsystem.glass.backdrop.shadow.InnerShadowElement
 import com.anish18.classflow.core.designsystem.glass.backdrop.shadow.Shadow
 import com.anish18.classflow.core.designsystem.glass.backdrop.shadow.ShadowElement
+import com.anish18.classflow.core.designsystem.theme.ThemeState
 
 private val DefaultHighlight = { Highlight.Default }
 private val DefaultShadow = { Shadow.Default }
@@ -255,7 +258,7 @@ private class DrawBackdropNode(
     private val layoutLayerBlock: GraphicsLayerScope.() -> Unit = {
         clip = true
         shape = shapeProvider.shape
-        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+        compositingStrategy = if (isRenderEffectSupported()) CompositingStrategy.Offscreen else CompositingStrategy.Auto
     }
 
     private var layoutCoordinates: LayoutCoordinates? by mutableStateOf(null, neverEqualPolicy())
@@ -333,6 +336,10 @@ private class DrawBackdropNode(
 
         onDrawBehind?.invoke(this)
         drawBackdropLayer()
+        if (!isRenderEffectSupported()) {
+            val fallbackTint = if (ThemeState.isDark) Color(0xCC1C1C1E) else Color(0xCCF5F5F7)
+            drawRect(fallbackTint)
+        }
         onDrawSurface?.invoke(this)
         drawContent()
         onDrawFront?.invoke(this)

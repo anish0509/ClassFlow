@@ -17,6 +17,7 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anish18.classflow.R
@@ -36,19 +37,19 @@ private data class TabItemData(
 )
 
 private val NavigationTabs = listOf(
-    TabItemData(R.drawable.ic_tab_today, "Today"),
-    TabItemData(R.drawable.ic_calendar, "Week"),
-    TabItemData(R.drawable.ic_tab_classes, "Classes"),
+    TabItemData(R.drawable.ic_home, "Home"),
+    TabItemData(R.drawable.ic_calendar, "Schedule"),
+    TabItemData(R.drawable.ic_tab_classes, "Courses"),
     TabItemData(R.drawable.ic_play, "Settings")
 )
 
 /**
  * Authentic Liquid AGSL Liquid Glass Navigation Bar directly using
  * LiquidGlassBottomTabs and the original XML vector drawables:
- * - ic_home: Today
- * - ic_calendar: Week
- * - ic_course: Classes
- * - ic_play: Settings
+ * - ic_home: Home
+ * - ic_calendar: Schedule
+ * - ic_tab_classes: Courses
+ * - ic_play: Settings (vector asset is a gear glyph)
  */
 @Composable
 fun AppBottomBar(
@@ -117,7 +118,7 @@ private fun RowScope.IosTabItem(
     LiquidGlassBottomTab(onClick = onClick) {
         Icon(
             imageVector = icon,
-            contentDescription = label,
+            contentDescription = null,
             modifier = Modifier.size(25.dp),
             tint = tabContentColor
         )
@@ -132,7 +133,8 @@ private fun RowScope.IosTabItem(
             ),
             color = tabContentColor,
             textAlign = TextAlign.Center,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

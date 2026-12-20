@@ -140,6 +140,7 @@ fun LiquidGlassBottomTabs(
         modifier,
         contentAlignment = Alignment.CenterStart
     ) {
+        if (tabsCount <= 0) return@BoxWithConstraints
         val barPaddingPx = with(density) { 4.dp.toPx() }
         val tabWidth = ((constraints.maxWidth.toFloat() - barPaddingPx * 2f) / tabsCount).coerceAtLeast(1f)
         val tabWidthDp = with(density) { tabWidth.toDp().value }.coerceAtLeast(1f)
@@ -156,6 +157,11 @@ fun LiquidGlassBottomTabs(
         val latestSelectedTabIndex by rememberUpdatedState(selectedTabIndex)
         var dragHighlightIndex by remember { mutableStateOf<Int?>(null) }
         val highlightedTabIndex = dragHighlightIndex ?: latestSelectedTabIndex()
+        val dropletTintPaint = remember(effectiveDropletTint) {
+            Paint().apply {
+                colorFilter = ColorFilter.tint(effectiveDropletTint)
+            }
+        }
         val dampedDragAnimation = remember(animationScope, tabsCount, tabWidth, isLtr) {
             LiquidSpringMotion(
                 animationScope = animationScope,
@@ -584,12 +590,9 @@ fun LiquidGlassBottomTabs(
                             clipPath(selectionClipPath, ClipOp.Intersect) {
                                 scale(scaleX = tintScale, scaleY = tintScale, pivot = center) {
                                     if (tintDropletContent) {
-                                        val paint = Paint().apply {
-                                            colorFilter = ColorFilter.tint(effectiveDropletTint)
-                                        }
                                         drawContext.canvas.saveLayer(
                                             Rect(-64f, -64f, size.width + 64f, size.height + 64f),
-                                            paint
+                                            dropletTintPaint
                                         )
                                         this@drawWithContent.drawContent()
                                         drawContext.canvas.restore()

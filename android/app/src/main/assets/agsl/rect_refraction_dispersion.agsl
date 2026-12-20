@@ -58,10 +58,10 @@ half4 main(float2 coord) {
 
     float d = glassArcLift(1.0 - (-sd / bevel)) * signedAmount;
     float gradRadius = min(radius * 1.5, halfMinor);
-    float2 grad = normalize(
-        glassGradSdRoundRect(centeredCoord, halfSize, gradRadius) +
-        depthEffect * (centeredCoord / max(length(centeredCoord), 0.0001))
-    );
+    float2 rawGrad = glassGradSdRoundRect(centeredCoord, halfSize, gradRadius) +
+        depthEffect * (centeredCoord / max(length(centeredCoord), 0.0001));
+    float gradLen = length(rawGrad);
+    float2 grad = gradLen > 1e-4 ? (rawGrad / gradLen) : float2(0.0);
 
     float bevelT = clamp(1.0 - (-sd / bevel), 0.0, 1.0);
     float2 dispVec = d * grad;
@@ -73,5 +73,15 @@ half4 main(float2 coord) {
     half4 greenSample = content.eval(sampleBoundedCoord(coord + scaleOffset + dispVec, outward));
     half4 blueSample = content.eval(sampleBoundedCoord(coord + scaleOffset + blueOffset, outward));
 
-    return half4(redSample.r, greenSample.g, blueSample.b, greenSample.a);
+    float rA = redSample.a;
+    float gA = greenSample.a;
+    float bA = blueSample.a;
+    float outA = (rA + gA + bA) / 3.0;
+    if (outA <= 1e-4) {
+        return half4(0.0);
+    }
+    float outR = clamp(rA > 1e-4 ? redSample.r * (outA / rA) : 0.0, 0.0, outA);
+    float outG = clamp(gA > 1e-4 ? greenSample.g * (outA / gA) : 0.0, 0.0, outA);
+    float outB = clamp(bA > 1e-4 ? blueSample.b * (outA / bA) : 0.0, 0.0, outA);
+    return half4(half(outR), half(outG), half(outB), half(outA));
 }

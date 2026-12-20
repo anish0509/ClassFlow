@@ -1,41 +1,40 @@
 # ProGuard rules for ClassFlow
 
-# ─── Room / Hilt / Data Models ───────────────────────────────────────────────
--keep class com.anish18.classflow.core.data.model.** { *; }
--keepclassmembers class com.anish18.classflow.core.data.model.** { *; }
--keep class com.anish18.classflow.core.ai.** { *; }
--keepclassmembers class com.anish18.classflow.core.ai.** { *; }
+# ─── Gson-Serialized Data & Backup DTOs ──────────────────────────────────────
+-keep class com.anish18.classflow.core.data.model.** { <fields>; <init>(...); }
+-keep class com.anish18.classflow.core.sync.BackupMetadata { <fields>; <init>(...); }
+-keep class com.anish18.classflow.core.sync.MinifiedBackupData { <fields>; <init>(...); }
+-keep class com.anish18.classflow.core.sync.UnifiedBackupPayload { <fields>; <init>(...); }
 
-# ─── Backup / Restore Payload Models (GSON serialized) ───────────────────────
--keep class com.anish18.classflow.features.settings.** { *; }
--keepclassmembers class com.anish18.classflow.features.settings.** { <fields>; }
+# ─── BroadcastReceivers & Glance ActionCallbacks (instantiated by reflection) ─
+-keep class com.anish18.classflow.core.alarm.NotificationReceiver { public <init>(); }
+-keep class com.anish18.classflow.core.alarm.BootReceiver { public <init>(); }
+-keep class com.anish18.classflow.core.widgets.ClassesWidgetReceiver { public <init>(); }
+-keep class com.anish18.classflow.core.widgets.TasksWidgetReceiver { public <init>(); }
+-keep class * implements androidx.glance.appwidget.action.ActionCallback { public <init>(); }
 
-# ─── BroadcastReceivers & Services (referenced by AlarmManager / AppWidgetManager) ──
--keep class com.anish18.classflow.core.alarm.** { *; }
--keep class com.anish18.classflow.core.widgets.** { *; }
-
-# ─── GSON Generic Type Token Workaround ──────────────────────────────────────
+# ─── Gson Reflection & Generic Type Tokens ───────────────────────────────────
 -keepattributes Signature
 -keepattributes *Annotation*
+-keepattributes EnclosingMethod
+-keepattributes InnerClasses
 -dontwarn sun.misc.**
--keep class com.google.gson.** { *; }
 -keep class * implements com.google.gson.TypeAdapterFactory
 -keep class * implements com.google.gson.JsonSerializer
 -keep class * implements com.google.gson.JsonDeserializer
-
-# ─── ZXing QR Library ────────────────────────────────────────────────────────
--keep class com.google.zxing.** { *; }
+-keepclassmembers,allowobfuscation class * {
+    @com.google.gson.annotations.SerializedName <fields>;
+}
 
 # ─── Hilt Generated Components ───────────────────────────────────────────────
--keep class dagger.hilt.** { *; }
 -keep class * extends dagger.hilt.android.internal.lifecycle.HiltViewModelFactory { *; }
 -keep @dagger.hilt.android.AndroidEntryPoint class * { *; }
 
-# ─── Compose / Kotlin Metadata (Required for R8 full mode) ───────────────────
+# ─── Kotlin / kotlinx.serialization Metadata (R8 full mode) ──────────────────
 -keepattributes RuntimeVisibleAnnotations
--keepattributes InnerClasses
 -keep class kotlin.Metadata { *; }
 
-# ─── Google Gemini SDK ────────────────────────────────────────────────────────
--keep class com.google.ai.client.generativeai.** { *; }
+# ─── Google Gemini SDK (kotlinx.serialization / reflection internals) ────────
+-keep class com.google.ai.client.generativeai.type.** { *; }
+-keepclassmembers class com.google.ai.client.generativeai.type.** { *; }
 -dontwarn com.google.ai.client.generativeai.**

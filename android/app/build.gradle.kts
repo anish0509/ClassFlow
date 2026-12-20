@@ -19,7 +19,14 @@ plugins {
 //     -keyalg RSA -keysize 2048 -validity 10000 -alias classflow
 val keystoreProps = Properties()
 rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { keystoreProps.load(it) }
-val hasKeystore = keystoreProps.getProperty("KEYSTORE_PATH") != null
+val keystorePath = keystoreProps.getProperty("KEYSTORE_PATH") ?: System.getenv("KEYSTORE_PATH")
+val keystorePassword = keystoreProps.getProperty("KEYSTORE_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD")
+val keystoreAlias = keystoreProps.getProperty("KEY_ALIAS") ?: System.getenv("KEY_ALIAS")
+val keyPasswordProp = keystoreProps.getProperty("KEY_PASSWORD") ?: System.getenv("KEY_PASSWORD")
+val hasKeystore = !keystorePath.isNullOrBlank() &&
+    !keystorePassword.isNullOrBlank() &&
+    !keystoreAlias.isNullOrBlank() &&
+    !keyPasswordProp.isNullOrBlank()
 
 android {
     namespace = "com.anish18.classflow"
@@ -41,10 +48,10 @@ android {
     if (hasKeystore) {
         signingConfigs {
             create("release") {
-                storeFile = file(keystoreProps.getProperty("KEYSTORE_PATH"))
-                storePassword = keystoreProps.getProperty("KEYSTORE_PASSWORD")
-                keyAlias = keystoreProps.getProperty("KEY_ALIAS")
-                keyPassword = keystoreProps.getProperty("KEY_PASSWORD")
+                storeFile = file(keystorePath!!)
+                storePassword = keystorePassword
+                keyAlias = keystoreAlias
+                keyPassword = keyPasswordProp
             }
         }
     }
@@ -53,12 +60,8 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            // Use release keystore for Play Store uploads; debug keystore for local testing
-            signingConfig = if (hasKeystore) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            // Fail unsigned release builds intentionally unless release keystore credentials are configured
+            signingConfig = if (hasKeystore) signingConfigs.getByName("release") else null
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -73,7 +76,12 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
-        freeCompilerArgs += listOf("-Xcontext-receivers")
+    }
+
+    kapt {
+        arguments {
+            arg("room.schemaLocation", "$projectDir/schemas")
+        }
     }
 
     buildFeatures {
@@ -96,6 +104,7 @@ dependencies {
     // Core AndroidX
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
     implementation("androidx.activity:activity-compose:1.8.2")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.startup:startup-runtime:1.1.1")
@@ -156,9 +165,10 @@ dependencies {
 
     // Testing
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2024.02.00"))
+    androidTestImplementation(platform("androidx.compose:compose-bom:2024.10.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

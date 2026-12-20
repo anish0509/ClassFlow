@@ -23,16 +23,23 @@ struct LiveClassActivityWidget: Widget {
                     .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    HStack(spacing: 4) {
-                        Text(timerInterval: context.state.startDate...context.state.endDate, countsDown: true)
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundColor(.white)
-                        Text("left")
-                            .font(.system(size: 11, weight: .medium))
+                    if context.isStale || context.state.endDate <= Date() {
+                        Text("Ended")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
                             .foregroundColor(.secondary)
+                            .padding(.trailing, 4)
+                    } else {
+                        HStack(spacing: 4) {
+                            Text(timerInterval: context.state.startDate...context.state.endDate, countsDown: true)
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundColor(.white)
+                            Text("left")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(.trailing, 4)
                     }
-                    .padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     Text(context.state.courseTitle)
@@ -77,11 +84,17 @@ struct LiveClassActivityWidget: Widget {
                         .lineLimit(1)
                 }
             } compactTrailing: {
-                Text(timerInterval: context.state.startDate...context.state.endDate, countsDown: true)
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundColor(.white)
-                    .frame(maxWidth: 46, alignment: .trailing)
+                if context.isStale || context.state.endDate <= Date() {
+                    Text("Done")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundColor(.secondary)
+                } else {
+                    Text(timerInterval: context.state.startDate...context.state.endDate, countsDown: true)
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundColor(.white)
+                        .frame(maxWidth: 46, alignment: .trailing)
+                }
             } minimal: {
                 Image(systemName: "clock.fill")
                     .font(.system(size: 11, weight: .bold))
@@ -93,7 +106,11 @@ struct LiveClassActivityWidget: Widget {
     }
 
     private func deepLink(for courseId: String) -> URL {
-        URL(string: "classflow://course?id=\(courseId)") ?? URL(string: "classflow://tab/0")!
+        var components = URLComponents()
+        components.scheme = "classflow"
+        components.host = "course"
+        components.queryItems = [URLQueryItem(name: "id", value: courseId)]
+        return components.url ?? URL(string: "classflow://tab/0")!
     }
 
     private func nextSummary(for state: ClassFlowLiveActivityAttributes.ContentState) -> String {
@@ -108,19 +125,23 @@ struct LiveClassActivityWidget: Widget {
 private struct LiveClassLockScreenView: View {
     let context: ActivityViewContext<ClassFlowLiveActivityAttributes>
 
+    private var isEnded: Bool {
+        context.isStale || context.state.endDate <= Date()
+    }
+
     var body: some View {
         let accent = Color.widgetHex(context.state.colorHex)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 8) {
                 Capsule()
-                    .fill(accent)
+                    .fill(isEnded ? Color.gray : accent)
                     .frame(width: 4, height: 34)
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(context.state.courseCode)
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundColor(accent)
+                            .foregroundColor(isEnded ? .secondary : accent)
                         if !context.state.room.isEmpty {
                             Text("• \(context.state.room)")
                                 .font(.system(size: 12, weight: .medium))
@@ -144,25 +165,36 @@ private struct LiveClassLockScreenView: View {
                 Spacer(minLength: 8)
 
                 VStack(alignment: .trailing, spacing: 1) {
-                    Text(timerInterval: context.state.startDate...context.state.endDate, countsDown: true)
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundColor(.primary)
-                    Text("remaining")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(.secondary)
+                    if isEnded {
+                        Text("Ended")
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                            .foregroundColor(.secondary)
+                        Text("session finished")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundColor(.secondary)
+                    } else {
+                        Text(timerInterval: context.state.startDate...context.state.endDate, countsDown: true)
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundColor(.primary)
+                        Text("remaining")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundColor(.secondary)
+                    }
                 }
             }
 
-            ProgressView(
-                timerInterval: context.state.startDate...context.state.endDate,
-                countsDown: false
-            ) {
-                EmptyView()
-            } currentValueLabel: {
-                EmptyView()
+            if !isEnded {
+                ProgressView(
+                    timerInterval: context.state.startDate...context.state.endDate,
+                    countsDown: false
+                ) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
+                .tint(accent)
             }
-            .tint(accent)
 
             HStack(spacing: 6) {
                 Image(systemName: "arrow.turn.down.right")

@@ -24,10 +24,12 @@ public struct AddClassDialog: View {
     @State private var startTimeDate: Date
     @State private var endTimeDate: Date
     @State private var lastValidDurationMinutes: Int
-    @State private var isAdjustingEndTime: Bool = false
+    @State private var lastAdjustedEndMinutes: Int? = nil
+    @State private var hasPickedCustomDate: Bool
     @State private var repeatMode: String
     @State private var extraDate: Date
     @State private var showingDeleteAlert: Bool = false
+    @State private var showingClashConfirm: Bool = false
 
     private let days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
     private let repeatOptions: [(value: String, label: String)] = [
@@ -35,18 +37,6 @@ public struct AddClassDialog: View {
         ("once", "Once"),
         ("bi-weekly", "Bi-Weekly"),
         ("monthly", "Monthly")
-    ]
-    private let courseColors: [(hex: String, name: String)] = [
-        ("#8FD8EC", "Sky Blue"),
-        ("#C3B1E1", "Lavender"),
-        ("#2DD4BF", "Teal"),
-        ("#A78BFA", "Violet"),
-        ("#EC4899", "Pink"),
-        ("#06B6D4", "Cyan"),
-        ("#F97316", "Orange"),
-        ("#10B981", "Emerald"),
-        ("#EF4444", "Red"),
-        ("#8B5CF6", "Purple")
     ]
 
     public init(editingSession: ClassSession? = nil, preselectedCourseId: String? = nil) {
@@ -71,6 +61,7 @@ public struct AddClassDialog: View {
             _startTimeDate = State(initialValue: ClassSession.dateFromTimeString(startStr, fallbackHour: 9, fallbackMinute: 0))
             _endTimeDate = State(initialValue: ClassSession.dateFromTimeString(endStr, fallbackHour: 9, fallbackMinute: 50))
             _lastValidDurationMinutes = State(initialValue: dur)
+            _hasPickedCustomDate = State(initialValue: existing.extraDate != nil)
             _repeatMode = State(initialValue: existing.repeatMode.isEmpty ? "weekly" : existing.repeatMode.lowercased())
             _extraDate = State(initialValue: existing.extraDate.flatMap { ClassSession.parseDate($0) } ?? Date())
         } else {
@@ -91,6 +82,7 @@ public struct AddClassDialog: View {
             _startTimeDate = State(initialValue: ClassSession.dateFromTimeString(defaultStart, fallbackHour: 9, fallbackMinute: 0))
             _endTimeDate = State(initialValue: ClassSession.dateFromTimeString(defaultEnd, fallbackHour: 9, fallbackMinute: 50))
             _lastValidDurationMinutes = State(initialValue: max(15, defaultSlot.endMinutes - defaultSlot.startMinutes))
+            _hasPickedCustomDate = State(initialValue: false)
             _repeatMode = State(initialValue: "weekly")
             _extraDate = State(initialValue: Date())
         }
@@ -176,12 +168,25 @@ public struct AddClassDialog: View {
         return Array(result.prefix(6))
     }
 
+    private var inlineCourseValidationError: String? {
+        guard isCreatingNewCourse || selectedCourseId.isEmpty else { return nil }
+        let cleanName = newCourseName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanCode = newCourseCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleanName.isEmpty && cleanCode.isEmpty { return nil }
+        if cleanName.isEmpty { return "Enter a course name." }
+        if cleanCode.isEmpty { return "Enter a short course code." }
+        if store.courses.contains(where: { $0.shortName.caseInsensitiveCompare(cleanCode) == .orderedSame }) {
+            return "A course with code \"\(cleanCode)\" already exists in this semester."
+        }
+        return nil
+    }
+
     private var canSave: Bool {
         guard hasValidTimeRange else { return false }
         if isCreatingNewCourse || selectedCourseId.isEmpty {
             let cleanName = newCourseName.trimmingCharacters(in: .whitespacesAndNewlines)
             let cleanCode = newCourseCode.trimmingCharacters(in: .whitespacesAndNewlines)
-            return !cleanName.isEmpty && !cleanCode.isEmpty
+            return !cleanName.isEmpty && !cleanCode.isEmpty && inlineCourseValidationError == nil
         }
         return true
     }
@@ -240,7 +245,7 @@ public struct AddClassDialog: View {
 
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
-                                ForEach(courseColors, id: \.hex) { swatch in
+                                ForEach(CFTheme.courseColors, id: \.hex) { swatch in
                                     let isSelected = newColorHex.lowercased() == swatch.hex.lowercased()
                                     Button {
                                         ThemeManager.shared.triggerHaptic()
@@ -260,6 +265,12 @@ public struct AddClassDialog: View {
                             }
                             .padding(.vertical, 4)
                         }
+
+                        if let err = inlineCourseValidationError {
+                            Label(err, systemImage: "exclamationmark.triangle.fill")
+                                .font(.caption)
+                                .foregroundColor(.red)
+                        }
                     }
                 }
 
@@ -271,9 +282,9 @@ public struct AddClassDialog: View {
                     }
                     .accessibilityIdentifier("addClassRepeatPicker")
                     .onChange(of: repeatMode) { _, newMode in
-                        if newMode == "once" || newMode == "monthly" || newMode == "bi-weekly" {
+                        if (newMode == "once" || newMode == "monthly" || newMode == "bi-weekly"), !hasPickedCustomDate {
                             if ClassSession.normalizeDay(ClassSession.dayName(for: extraDate)) != ClassSession.normalizeDay(selectedDay) {
-                                extraDate = Self.nextDate(matchingWeekday: selectedDay, from: Date())
+                                extraDate = Self.nextDate(matchingWeekday: selectedDay, from: extraDate)
                             }
                         }
                     }
@@ -286,8 +297,9 @@ public struct AddClassDialog: View {
                         }
                         .accessibilityIdentifier("addClassDayPicker")
                         .onChange(of: selectedDay) { _, newDay in
-                            if repeatMode == "bi-weekly" {
-                                extraDate = Self.nextDate(matchingWeekday: newDay, from: Date())
+                            if repeatMode == "bi-weekly",
+                               ClassSession.normalizeDay(ClassSession.dayName(for: extraDate)) != ClassSession.normalizeDay(newDay) {
+                                extraDate = Self.nextDate(matchingWeekday: newDay, from: extraDate)
                             }
                         }
                     }
@@ -300,6 +312,7 @@ public struct AddClassDialog: View {
                         )
                         .accessibilityIdentifier("addClassDatePicker")
                         .onChange(of: extraDate) { _, newDate in
+                            hasPickedCustomDate = true
                             selectedDay = ClassSession.dayName(for: newDate)
                         }
                     }
@@ -308,17 +321,19 @@ public struct AddClassDialog: View {
                         .onChange(of: startTimeDate) { _, newStart in
                             let sMins = minutes(from: newStart)
                             let targetEnd = min(23 * 60 + 59, sMins + max(15, lastValidDurationMinutes))
-                            isAdjustingEndTime = true
+                            lastAdjustedEndMinutes = targetEnd
                             endTimeDate = ClassSession.dateFromTimeString(ClassSession.format24Hour(targetEnd), on: newStart)
-                            DispatchQueue.main.async {
-                                isAdjustingEndTime = false
-                            }
                         }
 
                     DatePicker("End Time", selection: $endTimeDate, displayedComponents: .hourAndMinute)
                         .onChange(of: endTimeDate) { _, newEnd in
-                            guard !isAdjustingEndTime else { return }
-                            let diff = minutes(from: newEnd) - minutes(from: startTimeDate)
+                            let endMins = minutes(from: newEnd)
+                            if let expected = lastAdjustedEndMinutes, endMins == expected {
+                                lastAdjustedEndMinutes = nil
+                                return
+                            }
+                            lastAdjustedEndMinutes = nil
+                            let diff = endMins - minutes(from: startTimeDate)
                             if diff > 0 {
                                 lastValidDurationMinutes = diff
                             }
@@ -419,12 +434,31 @@ public struct AddClassDialog: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", systemImage: "checkmark") {
-                        saveClass()
-                        dismiss()
+                        if clashingSession != nil {
+                            showingClashConfirm = true
+                        } else {
+                            saveClass()
+                            dismiss()
+                        }
                     }
                     .labelStyle(.iconOnly)
                     .disabled(!canSave)
                     .accessibilityIdentifier("addClassSaveButton")
+                }
+            }
+            .keyboardDismissToolbar()
+            .alert("Schedule Clash", isPresented: $showingClashConfirm) {
+                Button("Save Anyway") {
+                    saveClass()
+                    dismiss()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                if let clash = clashingSession {
+                    let clashName = store.course(for: clash.courseId)?.shortName ?? "another class"
+                    Text("This session overlaps with \(clashName) (\(clash.startTime)–\(clash.endTime)). Save it anyway?")
+                } else {
+                    Text("This session overlaps with an existing class. Save it anyway?")
                 }
             }
         }

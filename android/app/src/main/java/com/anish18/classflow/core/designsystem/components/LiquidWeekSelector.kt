@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -94,7 +93,7 @@ fun LiquidWeekSelector(
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth()
     ) {
-        val pillGap = 8.dp
+        val pillGap = if (maxWidth < 384.dp) 4.dp else 8.dp
         val pillWidth = ((maxWidth - pillGap * 6) / 7f).coerceAtLeast(36.dp)
         val pillHeight = 68.dp
 
@@ -175,54 +174,52 @@ fun LiquidWeekSelector(
         }
 
         // Single cohesive Liquid Glass Jelly Capsule sliding smoothly between slots
-        key(isDark) {
-            LiquidGlassGroup(
-                backdrop = engineBackdrop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(pillHeight),
-                effects = {
-                    blur(8f)
-                    lens(
-                        refractionHeight = 14f,
-                        refractionAmount = 22f,
-                        depthEffect = true
-                    )
-                },
-                merge = 0.7f,
-                highlight = {
-                    Highlight(
-                        style = HighlightStyle.Ambient,
-                        width = 1.dp,
-                        blurRadius = 0.6.dp,
-                        alpha = if (isDark) 0.45f else 0.75f
-                    )
-                },
-                shadow = {
-                    Shadow(
-                        radius = 8.dp,
-                        offset = DpOffset(0.dp, 2.dp),
-                        color = Color.Black.copy(alpha = if (isDark) 0.25f else 0.14f)
-                    )
-                },
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Box(
-                    modifier = Modifier
-                        .offset { IntOffset(leftX.roundToInt(), topY.roundToInt()) }
-                        .size(
-                            width = with(density) { drawnWidthPx.toDp() },
-                            height = with(density) { drawnHeightPx.toDp() }
-                        )
-                        .glassSurface(
-                            shape = CapsuleShape,
-                            dragging = isMoving,
-                            stretching = isMoving,
-                            interactiveHighlight = true,
-                            onDrawSurface = { drawRect(dropletWashColor) }
-                        )
+        LiquidGlassGroup(
+            backdrop = engineBackdrop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(pillHeight),
+            effects = {
+                blur(8.dp.toPx())
+                lens(
+                    refractionHeight = 14.dp.toPx(),
+                    refractionAmount = 22.dp.toPx(),
+                    depthEffect = true
                 )
-            }
+            },
+            merge = 0.7f,
+            highlight = {
+                Highlight(
+                    style = HighlightStyle.Ambient,
+                    width = 1.dp,
+                    blurRadius = 0.6.dp,
+                    alpha = if (isDark) 0.45f else 0.75f
+                )
+            },
+            shadow = {
+                Shadow(
+                    radius = 8.dp,
+                    offset = DpOffset(0.dp, 2.dp),
+                    color = Color.Black.copy(alpha = if (isDark) 0.25f else 0.14f)
+                )
+            },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(leftX.roundToInt(), topY.roundToInt()) }
+                    .size(
+                        width = with(density) { drawnWidthPx.toDp() },
+                        height = with(density) { drawnHeightPx.toDp() }
+                    )
+                    .glassSurface(
+                        shape = CapsuleShape,
+                        dragging = isMoving,
+                        stretching = isMoving,
+                        interactiveHighlight = true,
+                        onDrawSurface = { drawRect(dropletWashColor) }
+                    )
+            )
         }
 
         val selectedDayLabelColor = if (isDark) Color.Black.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.90f)

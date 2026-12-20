@@ -49,7 +49,7 @@ fun BackdropEffectScope.lens(
             setFloatUniform("chromaticAberration", 1f)
         }
     }
-    val effect = RuntimeShaderEffect(shader, "content")
+    val effect = RuntimeShaderEffect(shader, "content") ?: return
     effect(effect)
 }
 

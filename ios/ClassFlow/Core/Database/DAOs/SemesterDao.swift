@@ -56,13 +56,27 @@ public struct SemesterDao: Sendable {
     
     public func setActive(id: String) throws {
         try engine.transaction {
-            try deactivateAll()
+            guard try getById(id) != nil else { return }
             try engine.execute("UPDATE semesters SET isActive = 1 WHERE id = ?;", bindings: [.text(id)])
+            try engine.execute("UPDATE semesters SET isActive = 0 WHERE id != ?;", bindings: [.text(id)])
         }
     }
     
     public func delete(id: String) throws {
-        try engine.execute("DELETE FROM semesters WHERE id = ?;", bindings: [.text(id)])
+        try engine.transaction {
+            // Remove both semester-scoped tasks and null-semesterId tasks linked to courses in this semester
+            // before deleting courses (whose ON DELETE SET NULL would otherwise orphan those tasks).
+            try engine.execute(
+                """
+                DELETE FROM tasks
+                WHERE semesterId = ?
+                   OR (semesterId IS NULL AND courseId IN (SELECT id FROM courses WHERE semesterId = ?));
+                """,
+                bindings: [.text(id), .text(id)]
+            )
+            try engine.execute("DELETE FROM courses WHERE semesterId = ?;", bindings: [.text(id)])
+            try engine.execute("DELETE FROM semesters WHERE id = ?;", bindings: [.text(id)])
+        }
     }
     
     private static func map(_ row: SQLiteRow) -> SemesterItem {

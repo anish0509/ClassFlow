@@ -73,14 +73,34 @@ public final class LiveClassActivityManager {
                     continue
                 }
             }
-            guard session.endMinutes > session.startMinutes,
-                  let startDate = calendar.date(byAdding: .minute, value: session.startMinutes, to: dayStart),
-                  let endDate = calendar.date(byAdding: .minute, value: session.endMinutes, to: dayStart) else {
+            let effectiveStartMins: Int
+            let effectiveEndMins: Int
+            if let record, record.shiftedToDate == dateStr {
+                effectiveStartMins = ClassSession.parseTimeMinutes(record.shiftedStartTime) ?? session.startMinutes
+                effectiveEndMins = ClassSession.parseTimeMinutes(record.shiftedEndTime) ?? session.endMinutes
+            } else {
+                effectiveStartMins = session.startMinutes
+                effectiveEndMins = session.endMinutes
+            }
+            guard let startDate = calendar.date(byAdding: .minute, value: effectiveStartMins, to: dayStart) else {
+                continue
+            }
+            var endOffsetMins = effectiveEndMins
+            if endOffsetMins <= effectiveStartMins {
+                if session.isExtra == true {
+                    endOffsetMins += 24 * 60
+                } else {
+                    continue
+                }
+            }
+            guard let endDate = calendar.date(byAdding: .minute, value: endOffsetMins, to: dayStart) else {
                 continue
             }
             let course = courseById[session.courseId]
             let resolvedRoom: String
-            if let sessionRoom = session.room, !sessionRoom.isEmpty {
+            if let record, record.shiftedToDate == dateStr, let shiftedRoom = record.shiftedRoom, !shiftedRoom.isEmpty {
+                resolvedRoom = shiftedRoom
+            } else if let sessionRoom = session.room, !sessionRoom.isEmpty {
                 resolvedRoom = sessionRoom
             } else {
                 resolvedRoom = course?.room ?? ""
@@ -109,7 +129,8 @@ public final class LiveClassActivityManager {
         }
 
         let next = occurrences.first(where: {
-            $0.startDate >= current.endDate && $0.session.id != current.session.id
+            $0.startDate >= current.endDate &&
+            !($0.session.id == current.session.id && $0.startDate == current.startDate)
         })
 
         let code = current.course?.shortName.isEmpty == false
@@ -141,10 +162,11 @@ public final class LiveClassActivityManager {
 
         let now = Date()
         let todaySessions = store.sessions(forDate: now)
+        let activeSem = store.activeSemester()
         let payload: LiveClassActivityPayload? = store.liveActivityEnabled
             ? Self.computeOngoingPayload(
                 now: now,
-                semester: store.activeSemester(),
+                semester: activeSem,
                 daySessions: todaySessions,
                 courses: store.courses,
                 attendances: store.attendances,
@@ -152,7 +174,15 @@ public final class LiveClassActivityManager {
             )
             : nil
 
-        scheduleBoundaryRefresh(store: store, todaySessions: todaySessions, now: now, currentPayload: payload)
+        scheduleBoundaryRefresh(
+            store: store,
+            semester: activeSem,
+            todaySessions: todaySessions,
+            holidays: store.holidays,
+            attendances: store.attendances,
+            now: now,
+            currentPayload: payload
+        )
 
         #if canImport(ActivityKit) && os(iOS)
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
@@ -207,21 +237,45 @@ public final class LiveClassActivityManager {
 
     private func scheduleBoundaryRefresh(
         store: TimetableStore,
+        semester: SemesterItem?,
         todaySessions: [ClassSession],
+        holidays: [HolidayItem],
+        attendances: [Attendance],
         now: Date,
         currentPayload: LiveClassActivityPayload?
     ) {
         guard store.liveActivityEnabled else { return }
         let cal = Calendar.current
         let dayStart = cal.startOfDay(for: now)
+        let dateStr = ClassSession.dateString(for: dayStart)
+        if let semester, (dateStr < semester.startDate || dateStr > semester.endDate) {
+            return
+        }
+        if holidays.contains(where: { $0.date == dateStr && $0.isAcademic }) {
+            return
+        }
         let nextBoundary: Date?
         if let currentPayload {
             nextBoundary = currentPayload.endDate.addingTimeInterval(1)
         } else {
+            let attendanceByClass = Dictionary(
+                attendances.filter { $0.date == dateStr }.map { ($0.classId, $0) },
+                uniquingKeysWith: { first, second in first.markedAt >= second.markedAt ? first : second }
+            )
             let upcomingStarts = todaySessions.compactMap { session -> Date? in
-                cal.date(byAdding: .minute, value: session.startMinutes, to: dayStart)
+                let rec = attendanceByClass[session.id]
+                if let st = rec?.status, st == .cancelled || st == .holiday || (st == .shifted && rec?.shiftedToDate != dateStr) {
+                    return nil
+                }
+                let startMins = (rec?.shiftedToDate == dateStr ? ClassSession.parseTimeMinutes(rec?.shiftedStartTime) : nil) ?? session.startMinutes
+                return cal.date(byAdding: .minute, value: startMins, to: dayStart)
             }.filter { $0 > now }.sorted()
-            nextBoundary = upcomingStarts.first?.addingTimeInterval(1)
+            if let firstStart = upcomingStarts.first {
+                nextBoundary = firstStart.addingTimeInterval(1)
+            } else {
+                // Schedule a midnight wakeup when no classes remain today so tomorrow's Live Activity activates cleanly.
+                nextBoundary = cal.date(byAdding: .day, value: 1, to: dayStart)?.addingTimeInterval(1)
+            }
         }
         guard let nextBoundary else { return }
         let delay = max(1.0, nextBoundary.timeIntervalSince(now))

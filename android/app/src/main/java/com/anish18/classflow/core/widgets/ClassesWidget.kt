@@ -55,13 +55,14 @@ class ClassesWidget : GlanceAppWidget() {
         var coursesMap = emptyMap<String, String>()
         var courseShortMap = emptyMap<String, String>()
         var courseColorMap = emptyMap<String, String>()
+        var courseRoomMap = emptyMap<String, String>()
         var attendanceMap = emptyMap<String, String>()
         var todayHoliday: Holiday? = null
 
         try {
             val today = LocalDate.now()
             val todayDateStr = today.toString()
-            todayHoliday = db.holidayDao().getHolidaysByDate(todayDateStr).firstOrNull()
+            todayHoliday = db.holidayDao().getHolidaysByDate(todayDateStr).firstOrNull { it.isAcademic }
 
             val activeSemester = db.semesterDao().getActiveSemester()
             if (activeSemester != null) {
@@ -69,20 +70,54 @@ class ClassesWidget : GlanceAppWidget() {
                 coursesMap = courses.associate { it.id to it.name }
                 courseShortMap = courses.associate { it.id to it.shortName }
                 courseColorMap = courses.associate { it.id to it.color }
+                courseRoomMap = courses.associate { it.id to it.room }
 
                 val withinSemester = todayDateStr >= activeSemester.startDate && todayDateStr <= activeSemester.endDate
-                if (withinSemester) {
-                    todayClasses = db.classSessionDao().getClassesBySemester(activeSemester.id)
-                        .filter { it.isActiveOnDate(today) }
-                        .sortedBy { it.startTime }
+                if (withinSemester && todayHoliday == null) {
+                    val allSessions = db.classSessionDao().getClassesBySemester(activeSemester.id)
+                    val sessionById = allSessions.associateBy { it.id }
+                    val todayAttendances = db.attendanceDao().getAttendanceForDateOrShiftedTo(todayDateStr)
+                    val attByClassToday = todayAttendances
+                        .filter { it.date == todayDateStr && it.classId != null }
+                        .associateBy { it.classId!! }
 
+                    val resolvedClasses = mutableListOf<ClassSession>()
                     val attMap = mutableMapOf<String, String>()
-                    for (session in todayClasses) {
-                        val record = db.attendanceDao().getAttendanceForClassAndDate(session.id, todayDateStr)
-                        if (record != null) {
-                            attMap[session.id] = record.status
+
+                    for (session in allSessions) {
+                        if (!session.isActiveOnDate(today)) continue
+                        val record = attByClassToday[session.id]
+                        val status = record?.status
+                        if (AttendanceStatus.isCancelled(status) ||
+                            AttendanceStatus.isHoliday(status) ||
+                            AttendanceStatus.isShifted(status)
+                        ) {
+                            continue
+                        }
+                        resolvedClasses += session
+                        if (status != null) {
+                            attMap[session.id] = status
                         }
                     }
+
+                    for (att in todayAttendances) {
+                        if (!AttendanceStatus.isShifted(att.status) || att.shiftedToDate != todayDateStr) continue
+                        val session = att.classId?.let { sessionById[it] } ?: continue
+                        val effectiveSession = session.copy(
+                            startTime = att.shiftedStartTime?.takeIf { it.isNotBlank() } ?: session.startTime,
+                            endTime = att.shiftedEndTime?.takeIf { it.isNotBlank() } ?: session.endTime,
+                            room = att.shiftedRoom?.takeIf { it.isNotBlank() } ?: session.room
+                        )
+                        resolvedClasses += effectiveSession
+                        val destStatus = attByClassToday[session.id]
+                            ?.status
+                            ?.takeIf { !AttendanceStatus.isShifted(it) }
+                        if (destStatus != null) {
+                            attMap[session.id] = destStatus
+                        }
+                    }
+
+                    todayClasses = resolvedClasses.sortedBy { parseWidgetTimeMinutes(it.startTime) ?: Int.MAX_VALUE }
                     attendanceMap = attMap
                 }
             }
@@ -98,6 +133,7 @@ class ClassesWidget : GlanceAppWidget() {
                     coursesMap = coursesMap,
                     courseShortMap = courseShortMap,
                     courseColorMap = courseColorMap,
+                    courseRoomMap = courseRoomMap,
                     attendanceMap = attendanceMap,
                     todayHoliday = todayHoliday
                 )
@@ -112,6 +148,7 @@ class ClassesWidget : GlanceAppWidget() {
         coursesMap: Map<String, String>,
         courseShortMap: Map<String, String>,
         courseColorMap: Map<String, String>,
+        courseRoomMap: Map<String, String>,
         attendanceMap: Map<String, String>,
         todayHoliday: Holiday?
     ) {
@@ -128,11 +165,11 @@ class ClassesWidget : GlanceAppWidget() {
             resolveSystemWidgetCornerDp(context)
         }
 
-        val textPrimary = ColorProvider(R.color.widget_text_primary)
-        val textSecondary = ColorProvider(R.color.widget_text_secondary)
-        val textMuted = ColorProvider(R.color.widget_text_muted)
-        val cyanTint = ColorProvider(R.color.widget_cyan_tint)
-        val greenTint = ColorProvider(R.color.widget_green_tint)
+        val textPrimary = WidgetColors.textPrimary
+        val textSecondary = WidgetColors.textSecondary
+        val textMuted = WidgetColors.textMuted
+        val cyanTint = WidgetColors.cyanTint
+        val greenTint = WidgetColors.greenTint
 
         val accentPalette = listOf(
             Color(0xFF32ADE6),
@@ -334,6 +371,7 @@ class ClassesWidget : GlanceAppWidget() {
                         items(todayClasses) { session ->
                             val subjectName = coursesMap[session.courseId] ?: "Class Session"
                             val courseCode = courseShortMap[session.courseId]
+                            val courseRoom = courseRoomMap[session.courseId]
                             val hexColor = courseColorMap[session.courseId]
                             val stripeColor = parseHexColor(
                                 hexColor,
@@ -350,6 +388,7 @@ class ClassesWidget : GlanceAppWidget() {
                                     session = session,
                                     subjectName = subjectName,
                                     courseCode = courseCode,
+                                    fallbackRoom = courseRoom,
                                     attendanceStatus = attendanceStatus,
                                     stripeColor = stripeColor,
                                     textPrimary = textPrimary,
@@ -375,6 +414,7 @@ class ClassesWidget : GlanceAppWidget() {
         session: ClassSession,
         subjectName: String,
         courseCode: String?,
+        fallbackRoom: String?,
         attendanceStatus: String?,
         stripeColor: Color,
         textPrimary: ColorProvider,
@@ -488,8 +528,10 @@ class ClassesWidget : GlanceAppWidget() {
                     maxLines = 1
                 )
 
+                val effectiveRoom = session.room?.takeIf { it.isNotBlank() }
+                    ?: fallbackRoom?.takeIf { it.isNotBlank() }
                 val metaText = buildString {
-                    if (!session.room.isNullOrBlank()) append(session.room)
+                    if (effectiveRoom != null) append(effectiveRoom)
                     else if (isNarrow) append("${session.startTime.take(5)}–${session.endTime.take(5)}")
                     if (timeBadge != null) {
                         if (isNotEmpty()) append(" • ")
@@ -550,7 +592,7 @@ class ClassesWidget : GlanceAppWidget() {
                         Text(
                             text = if (isNarrow) "✕" else "✕ Absent",
                             style = TextStyle(
-                                color = ColorProvider(R.color.widget_red_tint),
+                                color = WidgetColors.redTint,
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold
                             ),
@@ -591,7 +633,7 @@ class ClassesWidget : GlanceAppWidget() {
                             Text(
                                 text = "✕",
                                 style = TextStyle(
-                                    color = ColorProvider(R.color.widget_red_tint),
+                                    color = WidgetColors.redTint,
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -603,18 +645,38 @@ class ClassesWidget : GlanceAppWidget() {
         }
     }
 
+    private fun parseWidgetTimeMinutes(timeStr: String): Int? {
+        val trimmed = timeStr.trim()
+        if (trimmed.isBlank()) return null
+        val upper = trimmed.uppercase(Locale.US)
+        val isPm = upper.endsWith("PM")
+        val isAm = upper.endsWith("AM")
+        val core = upper.removeSuffix("AM").removeSuffix("PM").trim()
+        val parts = core.split(":")
+        val rawHour = parts.getOrNull(0)?.trim()?.toIntOrNull() ?: return null
+        val min = parts.getOrNull(1)?.trim()?.take(2)?.toIntOrNull() ?: return null
+        if (min !in 0..59) return null
+        val hour24 = when {
+            isPm && rawHour < 12 -> rawHour + 12
+            isAm && rawHour == 12 -> 0
+            else -> rawHour
+        }
+        if (hour24 !in 0..23) return null
+        return hour24 * 60 + min
+    }
+
     private fun rememberClassTimeLabel(startTime: String, endTime: String): Pair<String, String>? {
         return try {
             val now = java.time.LocalTime.now()
             val nowMins = now.hour * 60 + now.minute
-            val sp = startTime.take(5).split(":")
-            val ep = endTime.take(5).split(":")
-            val startMins = sp[0].toInt() * 60 + sp[1].toInt()
-            val endMins = ep[0].toInt() * 60 + ep[1].toInt()
+            val startMins = parseWidgetTimeMinutes(startTime) ?: return null
+            val rawEndMins = parseWidgetTimeMinutes(endTime) ?: return null
+            val endMins = if (rawEndMins <= startMins) rawEndMins + 24 * 60 else rawEndMins
+            val effectiveNow = if (rawEndMins <= startMins && nowMins < rawEndMins) nowMins + 24 * 60 else nowMins
             when {
-                nowMins in startMins until endMins -> "NOW" to "now"
-                nowMins < startMins -> {
-                    val diff = startMins - nowMins
+                effectiveNow in startMins until endMins -> "NOW" to "now"
+                effectiveNow < startMins -> {
+                    val diff = startMins - effectiveNow
                     if (diff < 60) "IN ${diff}M" to "soon" else null
                 }
                 else -> "DONE" to "done"
@@ -650,6 +712,7 @@ class ClassesWidget : GlanceAppWidget() {
 
 internal fun resolveSystemWidgetCornerDp(context: Context): Float {
     val fallback = 24f
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return fallback
     return try {
         val id = android.R.dimen.system_app_widget_background_radius
         val px = context.resources.getDimension(id)

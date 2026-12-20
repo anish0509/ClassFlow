@@ -17,10 +17,14 @@ float glassSdRoundRect(float2 coord, float2 halfSize, float radius) {
 
 float2 glassGradSdRoundRect(float2 coord, float2 halfSize, float radius) {
     float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
+    float2 dirSign = float2(coord.x >= 0.0 ? 1.0 : -1.0, coord.y >= 0.0 ? 1.0 : -1.0);
     if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {
-        return sign(coord) * normalize(max(cornerCoord, 0.0));
-    } else {
-        float gradX = step(cornerCoord.y, cornerCoord.x);
-        return sign(coord) * float2(gradX, 1.0 - gradX);
+        float2 outsideVec = max(cornerCoord, 0.0);
+        float len = length(outsideVec);
+        if (len > 1e-4) {
+            return dirSign * (outsideVec / len);
+        }
     }
+    float gradX = step(cornerCoord.y, cornerCoord.x);
+    return dirSign * float2(gradX, 1.0 - gradX);
 }

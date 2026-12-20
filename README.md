@@ -67,7 +67,7 @@ On Android, custom **AGSL RuntimeShaders** (`API 33+`) with smooth `RenderEffect
 - **Flow AI & Syllabus Planner**:
   - Works **offline** via a deterministic local command orchestrator for schedule queries, attendance stats, and quick actions.
   - Optional **Bring-Your-Own-Key (BYOK) Gemini** integration (`gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.5-pro`) to extract timetables from screenshots/PDFs, generate structured **Syllabus Unit/Topic Checklists**, and auto-schedule revision blocks into free timetable gaps.
-- **Transparent Home Widgets**: Minimalist Jetpack Glance (Android) and WidgetKit (iOS) widgets for Today's Classes and Pending Tasks with quick interactive attendance/task updates.
+- **Transparent Home Widgets**: Minimalist Jetpack Glance (Android) and WidgetKit (iOS) widgets for Today's Classes and Pending Tasks, with quick attendance/task callbacks on Android and App Group timeline snapshots on iOS.
 - **Portable Backups & Calendar Export**:
   - Share or import schedules via **QR Code**, **QR Screenshot scanning** (ML Kit / ZXing on Android, VisionKit on iOS), `.json`, or compact `.cf1` archives.
   - Optional **Auto-Backup (`.cf1`)** folder mirroring and RFC 5545 **`.ics` Calendar Export**.
@@ -78,12 +78,13 @@ On Android, custom **AGSL RuntimeShaders** (`API 33+`) with smooth `RenderEffect
 
 | Layer | Android (`android/`) | iOS (`ios/`) |
 | :--- | :--- | :--- |
-| **Language & UI** | Kotlin 1.9, Jetpack Compose (BOM `2024.10.01`), Material 3 | Swift 5, SwiftUI |
-| **Graphics & Glass** | Custom AGSL Shaders (`ios27_material`, `rect_refraction`, `rounded_rect_sdf`), RenderEffect, Haze `0.6.0` | SwiftUI Materials, custom `LiquidGlass` modifiers & `AppleGlassSDK` |
-| **Persistence** | Room `2.6.1` (SQLite), SharedPreferences | Native `SQLite3` engine + typed DAOs (`TimetableDatabase`) |
+| **Language & UI** | Kotlin 1.9, Jetpack Compose (BOM `2024.10.01`), Material 3 | Swift 5 (Xcode) / Swift 6 (SwiftPM Preview), SwiftUI |
+| **Graphics & Glass** | Custom AGSL Shaders (`ios27_material`, `rect_refraction`, `rounded_rect_sdf`, specular/ripple), RenderEffect, Haze `0.6.0` | SwiftUI Materials, custom `LiquidGlass` modifiers & `AppleGlassSDK` |
+| **Persistence** | Room `2.6.1` (SQLite), SharedPreferences, Android Keystore (`AES-GCM`) | Native `SQLite3` engine + typed DAOs (`TimetableDatabase`), Keychain |
 | **DI & State** | Hilt `2.50`, Kotlin Coroutines & `StateFlow` | `ObservableObject` stores (`TimetableStore`, `ThemeManager`) |
 | **AI & Scanning** | Google Generative AI SDK (`0.9.0`), ML Kit Barcode, ZXing | URLSession Gemini client, `VisionKit`, `CoreImage`, `PDFKit` |
 | **Widgets & Live UI** | Jetpack Glance `1.0.0`, Notification actions & chronometer | `WidgetKit`, `ActivityKit` (Dynamic Island & Lock Screen), `UserNotifications` |
+| **Backups & Privacy** | `.cf1` / Unified JSON backup, SAF mirror, RFC 5545 `.ics` | `.cf1` / Unified JSON backup, `PrivacyInfo.xcprivacy`, RFC 5545 `.ics` |
 
 <details>
 <summary><strong>📂 Repository Layout</strong></summary>
@@ -97,20 +98,22 @@ ClassFlow/
 │   │   │   ├── core/
 │   │   │   │   ├── ai/                # Deterministic & Gemini hybrid Flow AI orchestrators
 │   │   │   │   ├── alarm/             # Reminder alarms, notification actions, live countdown
+│   │   │   │   ├── auth/              # Android Keystore AES-256-GCM Gemini API key encryption
 │   │   │   │   ├── data/              # Room DAOs, models, repositories & revision planner
 │   │   │   │   ├── designsystem/      # Liquid Glass shaders, menus, dialogs & controls
-│   │   │   │   ├── sync/              # .cf1 auto-backup mirroring & compression utilities
+│   │   │   │   ├── sync/              # .cf1 auto-backup, canonical checksums & compression
 │   │   │   │   └── widgets/           # Jetpack Glance Classes & Tasks home widgets
 │   │   │   └── features/              # Today, Week/Month, Classes, CourseDetails, FlowAI, Settings, Help, About
 │   │   └── res/                       # Drawables, widget layouts & adaptive launcher icons
-│   └── app/src/test/                  # JUnit unit tests (backup, live countdown, revision planner, UI helpers)
+│   └── app/src/test/                  # JUnit unit tests (backup, AI, notifications, revision planner, core helpers)
 ├── ios/
 │   ├── ClassFlow/
 │   │   ├── App/                       # App entry point & tab navigation shell
-│   │   ├── Core/                      # SQLite3 DAOs, models, DesignSystem, Notifications & Live Activities
-│   │   └── Features/                  # Home, Week/Month, Classes, CourseDetail, FlowAI, Search, Settings
-│   ├── ClassFlowWidget/               # WidgetKit extensions & Dynamic Island Live Activity
-│   └── Tests/                         # XCTest database & store test suites
+│   │   ├── Core/                      # SQLite3 DAOs, models, DesignSystem, Auto-Backup, Notifications & Live Activities
+│   │   └── Features/                  # Home, Week/Month, Classes, CourseDetail, FlowAI, Dialogs, Settings
+│   ├── ClassFlowWidget/               # WidgetKit timeline extensions & Dynamic Island Live Activity
+│   ├── MacPreview/                    # macOS SwiftPM preview host (ClassFlowPreview)
+│   └── Tests/                         # XCTest database, store & UI test suites
 ├── docs/
 │   ├── assets/                        # README launcher artwork
 │   └── screenshots/                   # Verified v1.0.0 screenshots
@@ -143,21 +146,25 @@ cd android
 ./gradlew installRelease
 ```
 
-> Release signing reads optional `KEYSTORE_PATH`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` entries from `android/local.properties`, falling back to the debug keystore for local testing.
+> Release builds require `KEYSTORE_PATH`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` entries in `android/local.properties` (or matching environment variables); unsigned release builds are disallowed when signing credentials are absent.
 
-### iOS
+### iOS & macOS Preview
 
-**Prerequisites:** Xcode (`IPHONEOS_DEPLOYMENT_TARGET = 26.0`, Apple Silicon Mac).
+**Prerequisites:** Xcode (`IPHONEOS_DEPLOYMENT_TARGET = 26.0`, Apple Silicon Mac) for the iOS targets, or Swift 6 / macOS 15+ for the SwiftPM desktop preview.
 
 1. Open [ios/ClassFlow.xcodeproj](ios/ClassFlow.xcodeproj) in Xcode, select the **ClassFlow** scheme, and run on simulator or device.
-2. Or build from the command line:
+2. Or build and test from the command line:
 
 ```bash
+# macOS Swift 6 Preview build
+swift build --package-path ios --product ClassFlowPreview
+
+# iOS Simulator build (app, widget extension & test targets)
 xcodebuild -project ios/ClassFlow.xcodeproj \
   -scheme ClassFlow \
   -destination 'generic/platform=iOS Simulator' \
   CODE_SIGNING_ALLOWED=NO \
-  build
+  build-for-testing
 ```
 
 ### Optional Flow AI Setup
@@ -176,7 +183,7 @@ ClassFlow does not require sign-in and sends zero analytics or timetable telemet
 
 Contributions, bug reports, and feature ideas are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
-Distributed under the **MIT License**. See [LICENSE](LICENSE) for full details.
+Distributed under the **MIT License**. See [LICENSE](LICENSE) for full details and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for third-party library and ported-code notices.
 
 ---
 

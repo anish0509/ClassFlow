@@ -100,11 +100,18 @@ public struct Course: Identifiable, Codable, Equatable, Hashable, Sendable {
 
 public extension Color {
     init(hex: String) {
-        let cleanHex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        let trimmed = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanHex = trimmed.hasPrefix("#") ? String(trimmed.dropFirst()) : trimmed
+        let isValidHexDigits = !cleanHex.isEmpty && cleanHex.utf8.allSatisfy { byte in
+            (byte >= 48 && byte <= 57) || // 0-9
+            (byte >= 65 && byte <= 70) || // A-F
+            (byte >= 97 && byte <= 102)   // a-f
+        }
         var int: UInt64 = 0
-        Scanner(string: cleanHex).scanHexInt64(&int)
+        let scanner = Scanner(string: cleanHex)
+        let scanned = isValidHexDigits && scanner.scanHexInt64(&int) && scanner.isAtEnd
         let a, r, g, b: UInt64
-        switch cleanHex.count {
+        switch scanned ? cleanHex.count : 0 {
         case 3: // RGB (12-bit)
             (a, r, g, b) = (255, (int >> 8) * 17, (int >> 4 & 0xF) * 17, (int & 0xF) * 17)
         case 6: // RGB (24-bit)

@@ -40,6 +40,7 @@ import com.anish18.classflow.core.designsystem.components.liquidFormPickerBorder
 import com.anish18.classflow.core.designsystem.components.liquidFormPickerSurfaceColor
 import com.anish18.classflow.core.designsystem.components.liquidIosSheetBackground
 import com.anish18.classflow.core.designsystem.components.parseCourseColorSafe
+import com.anish18.classflow.core.designsystem.components.parseMinutesFromTimeString
 import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
 import com.anish18.classflow.core.designsystem.theme.NeonGreen
@@ -108,14 +109,14 @@ fun AddTaskLiquidDialog(
                 try { LocalDate.parse(it) } catch (_: Exception) { LocalDate.now() }
             } ?: LocalDate.now()
             hasDueTime = taskToEdit == null || !taskToEdit.dueTime.isNullOrBlank()
-            val timeParts = taskToEdit?.dueTime?.let {
-                val parts = it.trim().split(":")
-                val h = parts.getOrNull(0)?.toIntOrNull() ?: 18
-                val m = parts.getOrNull(1)?.filter { c -> c.isDigit() }?.toIntOrNull() ?: 0
-                h to m
-            } ?: (18 to 0)
-            dueHour = timeParts.first
-            dueMinute = timeParts.second
+            val parsedMins = parseMinutesFromTimeString(taskToEdit?.dueTime)
+            if (parsedMins != null) {
+                dueHour = (parsedMins / 60).coerceIn(0, 23)
+                dueMinute = (parsedMins % 60).coerceIn(0, 59)
+            } else {
+                dueHour = 18
+                dueMinute = 0
+            }
             showPriorityMenu = false
             showCourseMenu = false
             showDatePicker = false
@@ -340,8 +341,8 @@ fun AddTaskLiquidDialog(
                                 initialHour = dueHour,
                                 initialMinute = dueMinute,
                                 onTimeChanged = { h, m ->
-                                    dueHour = h
-                                    dueMinute = m
+                                    dueHour = h.coerceIn(0, 23)
+                                    dueMinute = m.coerceIn(0, 59)
                                 }
                             )
                         }

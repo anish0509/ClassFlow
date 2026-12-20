@@ -27,10 +27,11 @@ private struct TimelineSplitTimeColumn: View {
 
             if let captionText, !captionText.isEmpty {
                 Text(captionText)
-                    .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundColor(captionColor)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                     .padding(.top, 2)
             }
         }
@@ -146,7 +147,12 @@ public struct ClassSessionGlassCard: View {
     }
     
     private var headerMenuTitle: String {
-        let code = course?.shortName.isEmpty == false ? course!.shortName : (course?.name ?? "Class")
+        let code: String
+        if let short = course?.shortName, !short.isEmpty {
+            code = short
+        } else {
+            code = course?.name ?? "Class"
+        }
         return "\(code) • \(session.startTime)–\(session.endTime)"
     }
 
@@ -209,7 +215,7 @@ public struct ClassSessionGlassCard: View {
                                     .fill(Color.mint)
                                     .frame(width: 5.5, height: 5.5)
                                 Text("LIVE")
-                                    .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                                    .font(.system(size: 10.5, weight: .heavy, design: .rounded))
                                     .foregroundColor(.mint)
                             }
                             .padding(.horizontal, 6)

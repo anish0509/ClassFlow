@@ -12,9 +12,12 @@ import android.graphics.RenderNode
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
+import android.util.Log
 import androidx.annotation.RequiresApi
 import com.anish18.classflow.core.designsystem.glass.menu.field.GlassFieldTexture
 import com.anish18.classflow.core.designsystem.glass.menu.field.GlassGaussianField
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -22,62 +25,92 @@ import kotlin.math.min
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal class GlassRenderer(private val density: Float, private val minimumFieldStep: Float) {
-    private val material = RuntimeShader(GlassMaterialShader)
-    private val shadow = RuntimeShader(GlassShadowShader)
+    private val material = compileShader(GlassMaterialShader, "GlassMaterialShader")
+    private val shadow = compileShader(GlassShadowShader, "GlassShadowShader")
     private val shadowPaint = Paint().apply { shader = shadow }
     private val platePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shadowRect = RectF()
     private val foregroundRect = Rect()
     private val warmPaint = Paint().apply { color = Color.WHITE }
     private val windowLimits = Rect()
-    private val portal = RuntimeShader(GlassPortalShader)
+    private val portal = compileShader(GlassPortalShader, "GlassPortalShader")
     private val glassNode = RenderNode("ClassFlowGlassMenu.glass")
     private val foregroundNode = RenderNode("ClassFlowGlassMenu.foreground")
     private val field = GlassGaussianField(minimumFieldStep)
     private val texture = GlassFieldTexture()
     private val nodeRect = Rect()
     private val union = RectF()
-    private var warmed = false
+    private var pipelinesSeeded = false
+    private var warmBlurCursor = 0
+    private var released = false
+
+    private var cachedPlateGradient: RadialGradient? = null
+    private var cachedPlateLightX = Float.NaN
+    private var cachedPlateCenterY = Float.NaN
+    private var cachedPlateRadius = Float.NaN
+    private var cachedPlateCenterColor = 0
+    private var cachedPlateEdgeColor = 0
 
     init {
         warmField()
     }
 
+    private fun compileShader(source: String, label: String): RuntimeShader? {
+        return try {
+            RuntimeShader(source)
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "Failed to compile $label", e)
+            null
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Unexpected error creating $label", e)
+            null
+        }
+    }
+
     private fun warmField() {
         val step = minimumFieldStep
         val unit = density
-        Thread({
+        if (!fieldWarmScheduled.compareAndSet(false, true)) return
+        warmExecutor.execute {
             val warm = GlassGaussianField(step)
             val menu = RectF(0f, 0f, 250f * unit, 335f * unit)
             val trigger = RectF(100f * unit, 0f, 250f * unit, 44f * unit)
             repeat(WarmRounds) { round ->
                 warm.update(menu, 80f * unit, 80f * unit, trigger, 22f * unit, (2f + round % 18) * unit)
             }
-        }, "ClassFlowGlassMenu.warm").apply {
-            isDaemon = true
-            priority = Thread.MIN_PRIORITY
-            start()
         }
     }
 
     fun warmPipelines(canvas: Canvas): Boolean {
-        if (warmed) return false
-        warmed = true
-        texture.preallocate()
-        texture.bindPrepared(material)
-        texture.bindPrepared(portal)
-        texture.bindPrepared(shadow)
-        material.setFloatUniform("surfaceOpacity", 0f)
-        shadow.setFloatUniform("surfaceOpacity", 0f)
-        canvas.drawRect(0f, 0f, WarmSize.toFloat(), WarmSize.toFloat(), shadowPaint)
-        val clamp = RenderEffect.createBlurEffect(WarmSample, WarmSample, Shader.TileMode.CLAMP)
-        val decal = RenderEffect.createBlurEffect(WarmSample, WarmSample, Shader.TileMode.DECAL)
-        warm(canvas, RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(material, "content"), clamp))
-        warm(canvas, RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(portal, "content"), decal))
-        for (radius in WarmBlurRadii) {
+        if (released) return false
+        val mat = material
+        val shd = shadow
+        val prt = portal
+        if (!pipelinesSeeded) {
+            pipelinesSeeded = true
+            texture.preallocate()
+            mat?.let { texture.bindPrepared(it) }
+            prt?.let { texture.bindPrepared(it) }
+            shd?.let { texture.bindPrepared(it) }
+            mat?.setFloatUniform("surfaceOpacity", 0f)
+            shd?.setFloatUniform("surfaceOpacity", 0f)
+            if (shd != null) {
+                canvas.drawRect(0f, 0f, WarmSize.toFloat(), WarmSize.toFloat(), shadowPaint)
+            }
+            val clamp = RenderEffect.createBlurEffect(WarmSample, WarmSample, Shader.TileMode.CLAMP)
+            val decal = RenderEffect.createBlurEffect(WarmSample, WarmSample, Shader.TileMode.DECAL)
+            mat?.let { warm(canvas, RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(it, "content"), clamp)) }
+            prt?.let { warm(canvas, RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(it, "content"), decal)) }
+            return true
+        }
+        if (warmBlurCursor >= WarmBlurRadii.size) return false
+        val end = min(warmBlurCursor + WarmBatchSize, WarmBlurRadii.size)
+        for (i in warmBlurCursor until end) {
+            val radius = WarmBlurRadii[i]
             warm(canvas, RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP))
             warm(canvas, RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL))
         }
+        warmBlurCursor = end
         return true
     }
 
@@ -90,9 +123,11 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
         recording.drawRect(0f, 0f, WarmSize.toFloat(), WarmSize.toFloat(), warmPaint)
         node.endRecording()
         canvas.drawRenderNode(node)
+        node.discardDisplayList()
     }
 
     fun prepare(state: GlassSurfaceState) {
+        if (released) return
         val active = field.update(
             state.incoming,
             state.radiusX,
@@ -103,9 +138,9 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
             state.lockedFieldStep,
         )
         texture.update(if (active) field else null)
-        bindField(material, state)
-        bindField(portal, state)
-        bindField(shadow, state)
+        material?.let { bindField(it, state) }
+        portal?.let { bindField(it, state) }
+        shadow?.let { bindField(it, state) }
     }
 
     private fun bindField(shader: RuntimeShader, state: GlassSurfaceState) {
@@ -123,6 +158,8 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
     }
 
     fun drawGlass(canvas: Canvas, backdrop: RenderNode, state: GlassSurfaceState, limits: Rect) {
+        if (released) return
+        val mat = material ?: return
         union.set(state.incoming)
         if (state.hasSource) union.union(state.source)
         val t = state.materialProgress.coerceIn(0f, 1f)
@@ -135,9 +172,11 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
         val shadowRadius = (4f + 20f * t) * density
         val shadowGuard = shadowRadius * 2f + 9f * density + state.smoothing
         shadowRect.set(union.left - shadowGuard, union.top - shadowGuard, union.right + shadowGuard, union.bottom + shadowGuard)
-        shadow.setFloatUniform("shadowParams", shadowRadius, 0.04f + 0.56f * t, 8f * density, 0.3f)
-        shadow.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
-        canvas.drawRect(shadowRect, shadowPaint)
+        shadow?.let {
+            it.setFloatUniform("shadowParams", shadowRadius, 0.04f + 0.56f * t, 8f * density, 0.3f)
+            it.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
+            canvas.drawRect(shadowRect, shadowPaint)
+        }
 
         val guard = max(2f * density, max(config.blur, trigger.blur) * density * BlurReach) + 2f
         windowLimits.set(limits)
@@ -149,18 +188,18 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
         val control = if (state.dark) GlassRecipe.ControlDark else GlassRecipe.ControlLight
         val menu = if (state.dark) GlassRecipe.MenuDark else GlassRecipe.MenuLight
         fun mix(a: Float, b: Float) = a + (b - a) * t
-        material.setFloatUniform("nodeOrigin", nodeRect.left.toFloat(), nodeRect.top.toFloat())
-        material.setFloatUniform("sampleExtent", width.toFloat(), height.toFloat())
-        material.setFloatUniform("density", density)
+        mat.setFloatUniform("nodeOrigin", nodeRect.left.toFloat(), nodeRect.top.toFloat())
+        mat.setFloatUniform("sampleExtent", width.toFloat(), height.toFloat())
+        mat.setFloatUniform("density", density)
         val saturation = mix(control.saturation * trigger.saturation, menu.saturation * config.saturation)
-        material.setFloatUniform(
+        mat.setFloatUniform(
             "face",
             saturation,
             mix(control.black, menu.black),
             mix(control.white, menu.white),
             mix(control.rollOff, menu.rollOff),
         )
-        material.setFloatUniform("faceFill", 1f, 1f, 1f, mix(control.fillAlpha, menu.fillAlpha))
+        mat.setFloatUniform("faceFill", 1f, 1f, 1f, mix(control.fillAlpha, menu.fillAlpha))
         val tintProgress = min(t * 3f, 1f)
         val menuTint = config.tintColor
         val triggerTint = trigger.tintColor
@@ -171,7 +210,7 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
         }
         val triggerAlpha = trigger.tintOpacity ?: control.tintAlpha
         val menuAlpha = config.tintOpacity ?: menu.tintAlpha
-        material.setFloatUniform(
+        mat.setFloatUniform(
             "tint",
             channel(menuTint?.red(), triggerTint?.red()),
             channel(menuTint?.green(), triggerTint?.green()),
@@ -185,21 +224,21 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
         val outerHeight = max(16f, extent * 0.2f) * density
         val outerAmount = max(16f, extent * 0.25f) * density
         val lensHeight = max(state.lensHeight, innerHeight)
-        material.setFloatUniform("lensHeight", lensHeight)
-        material.setFloatUniform("lensAmount", min(state.lensAmount, -innerAmount) * refraction)
-        material.setFloatUniform("outerHeight", outerHeight)
-        material.setFloatUniform("outerAmount", -outerAmount * refraction)
-        material.setFloatUniform("keyThreshold", if (state.dark) 0.2588f else -0.2756f)
-        material.setFloatUniform("highlightAlpha", 1f)
-        material.setFloatUniform("rimAlpha", ((if (state.dark) RimAlphaDark else RimAlphaLight) * mix(trigger.rim, config.rim)).coerceIn(0f, 1f))
-        material.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
-        material.setFloatUniform("press", state.pressX, state.pressY, state.pressRadius, state.poolGain)
-        material.setFloatUniform("pressLift", state.pressLift)
-        material.setFloatUniform("rimLift", state.rimLift)
+        mat.setFloatUniform("lensHeight", lensHeight)
+        mat.setFloatUniform("lensAmount", min(state.lensAmount, -innerAmount) * refraction)
+        mat.setFloatUniform("outerHeight", outerHeight)
+        mat.setFloatUniform("outerAmount", -outerAmount * refraction)
+        mat.setFloatUniform("keyThreshold", if (state.dark) 0.2588f else -0.2756f)
+        mat.setFloatUniform("highlightAlpha", 1f)
+        mat.setFloatUniform("rimAlpha", ((if (state.dark) RimAlphaDark else RimAlphaLight) * mix(trigger.rim, config.rim)).coerceIn(0f, 1f))
+        mat.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
+        mat.setFloatUniform("press", state.pressX, state.pressY, state.pressRadius, state.poolGain)
+        mat.setFloatUniform("pressLift", state.pressLift)
+        mat.setFloatUniform("rimLift", state.rimLift)
 
         val blur = RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP)
         glassNode.setRenderEffect(
-            RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(material, "content"), blur),
+            RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(mat, "content"), blur),
         )
         glassNode.setPosition(nodeRect)
         val recording = glassNode.beginRecording(width, height)
@@ -216,14 +255,16 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
         portalBlur: Float,
         record: (RecordingCanvas) -> Unit,
     ) {
+        if (released) return
         clampedRect(foregroundRect, state.captureBounds, PortalReach * density + 2f, windowLimits)
         if (foregroundRect.isEmpty) return
         foregroundNode.setPosition(foregroundRect)
-        if (warp) {
-            portal.setFloatUniform("nodeOrigin", foregroundRect.left.toFloat(), foregroundRect.top.toFloat())
-            portal.setFloatUniform("height", state.lensHeight)
-            portal.setFloatUniform("amount", state.lensAmount * state.config.refraction)
-            val bend = RenderEffect.createRuntimeShaderEffect(portal, "content")
+        val prt = portal
+        if (warp && prt != null) {
+            prt.setFloatUniform("nodeOrigin", foregroundRect.left.toFloat(), foregroundRect.top.toFloat())
+            prt.setFloatUniform("height", state.lensHeight)
+            prt.setFloatUniform("amount", state.lensAmount * state.config.refraction)
+            val bend = RenderEffect.createRuntimeShaderEffect(prt, "content")
             foregroundNode.setRenderEffect(
                 if (portalBlur > 0.01f) {
                     RenderEffect.createChainEffect(bend, RenderEffect.createBlurEffect(portalBlur, portalBlur, Shader.TileMode.DECAL))
@@ -250,22 +291,39 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
         strength: Float,
         shine: Float,
     ) {
-        if (alpha <= 0.001f || plate.isEmpty) return
+        if (released || alpha <= 0.001f || plate.isEmpty) return
         val base = if (dark) PlateDark else PlateLight
         val edge = (base * alpha * strength).coerceIn(0f, 1f)
         val center = ((base + (if (dark) PlateShine else 0f) * shine) * alpha * strength).coerceIn(0f, 1f)
         val tone = if (dark) 235 else 60
         fun shade(opacity: Float) = Color.argb((opacity * 255f).toInt(), tone, tone, if (dark) 245 else 67)
         val radius = plate.height() / 2f
+        val gradX = lightX.coerceIn(plate.left, plate.right)
+        val gradY = plate.centerY()
+        val gradRadius = (plate.width() * 0.62f).coerceAtLeast(1f)
+        val centerColor = shade(center)
+        val edgeColor = shade(edge)
+        val gradient = if (
+            cachedPlateGradient != null &&
+            cachedPlateLightX == gradX &&
+            cachedPlateCenterY == gradY &&
+            cachedPlateRadius == gradRadius &&
+            cachedPlateCenterColor == centerColor &&
+            cachedPlateEdgeColor == edgeColor
+        ) {
+            cachedPlateGradient
+        } else {
+            RadialGradient(gradX, gradY, gradRadius, centerColor, edgeColor, Shader.TileMode.CLAMP).also {
+                cachedPlateGradient = it
+                cachedPlateLightX = gradX
+                cachedPlateCenterY = gradY
+                cachedPlateRadius = gradRadius
+                cachedPlateCenterColor = centerColor
+                cachedPlateEdgeColor = edgeColor
+            }
+        }
         platePaint.color = Color.BLACK
-        platePaint.shader = RadialGradient(
-            lightX.coerceIn(plate.left, plate.right),
-            plate.centerY(),
-            (plate.width() * 0.62f).coerceAtLeast(1f),
-            shade(center),
-            shade(edge),
-            Shader.TileMode.CLAMP,
-        )
+        platePaint.shader = gradient
         canvas.drawRoundRect(plate, radius, radius, platePaint)
         platePaint.shader = null
     }
@@ -280,11 +338,24 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
     }
 
     fun release() {
+        if (released) return
+        released = true
         glassNode.discardDisplayList()
         foregroundNode.discardDisplayList()
+        cachedPlateGradient = null
+        texture.release()
     }
 
     private companion object {
+        const val TAG = "GlassRenderer"
+        val fieldWarmScheduled = AtomicBoolean(false)
+        val warmExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "ClassFlowGlassMenu.warm").apply {
+                isDaemon = true
+                priority = Thread.MIN_PRIORITY
+            }
+        }
+        const val WarmBatchSize = 2
         const val MorphBlur = 1.2f
         const val BlurReach = 2f
         const val PortalReach = 28f

@@ -33,6 +33,9 @@ interface ExamDao {
     @Delete
     suspend fun deleteExam(exam: Exam)
 
+    @Query("SELECT id FROM exams WHERE courseId = :courseId")
+    suspend fun getExamIdsByCourse(courseId: String): List<Long>
+
     @Query("DELETE FROM exams WHERE courseId = :courseId")
     suspend fun deleteExamsByCourse(courseId: String)
 }

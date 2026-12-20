@@ -1,6 +1,8 @@
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
 #endif
 #if canImport(UserNotifications)
 import UserNotifications
@@ -162,7 +164,7 @@ struct SettingsNavigationRow: View {
             )
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier(accessibilityId ?? "")
+        .optionalAccessibilityIdentifier(accessibilityId)
     }
 }
 
@@ -203,9 +205,28 @@ struct NotificationsSettingsView: View {
                             get: { store.notificationsEnabled },
                             set: { newValue in
                                 ThemeManager.shared.triggerHaptic()
-                                store.setNotificationsEnabled(newValue)
                                 if newValue {
-                                    Task { _ = await manager.requestAuthorization() }
+                                    Task { @MainActor in
+                                        await manager.refreshAuthorizationStatus()
+                                        #if canImport(UserNotifications)
+                                        switch manager.authorizationStatus {
+                                        case .notDetermined:
+                                            let granted = await manager.requestAuthorization()
+                                            store.setNotificationsEnabled(granted)
+                                            if granted {
+                                                await manager.syncFromStore(store)
+                                            }
+                                        case .denied:
+                                            store.setNotificationsEnabled(false)
+                                        default:
+                                            store.setNotificationsEnabled(true)
+                                        }
+                                        #else
+                                        store.setNotificationsEnabled(true)
+                                        #endif
+                                    }
+                                } else {
+                                    store.setNotificationsEnabled(false)
                                 }
                             }
                         )) {
@@ -431,23 +452,35 @@ struct NotificationsSettingsView: View {
                 .padding(14)
             }
         } else {
+            let statusMeta: (icon: String, color: Color, title: String, badge: String) = {
+                switch manager.authorizationStatus {
+                case .authorized:
+                    return ("checkmark.seal.fill", .green, "Alerts Authorized", "ACTIVE")
+                case .provisional:
+                    return ("bell.badge.fill", .orange, "Quiet Alerts Enabled", "PROVISIONAL")
+                case .ephemeral:
+                    return ("clock.badge.checkmark.fill", .blue, "Temporary Alerts", "EPHEMERAL")
+                default:
+                    return ("bell.fill", .secondary, "Alerts Status Unknown", "CHECK")
+                }
+            }()
             SettingsGroupCard {
                 HStack(spacing: 12) {
-                    SettingsIconBadge(systemImage: "checkmark.seal.fill", color: .green)
+                    SettingsIconBadge(systemImage: statusMeta.icon, color: statusMeta.color)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Alerts Authorized")
+                        Text(statusMeta.title)
                             .font(.system(size: 15, weight: .semibold))
                         Text("\(manager.scheduledCount) notifications synced with iOS")
                             .font(.system(size: 12))
                             .foregroundColor(.secondary)
                     }
                     Spacer()
-                    Text("ACTIVE")
+                    Text(statusMeta.badge)
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.green)
+                        .foregroundColor(statusMeta.color)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(Capsule().fill(Color.green.opacity(0.16)))
+                        .background(Capsule().fill(statusMeta.color.opacity(0.16)))
                 }
                 .padding(14)
             }
@@ -499,7 +532,7 @@ struct AppearanceSettingsView: View {
                             get: { theme.isDarkMode },
                             set: { newVal in
                                 ThemeManager.shared.triggerHaptic()
-                                theme.isDarkMode = newVal
+                                theme.setDarkMode(newVal)
                             }
                         )) {
                             HStack(spacing: 12) {
@@ -600,6 +633,8 @@ private struct ThemePreviewCard: View {
         }
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
+        .accessibilityLabel("\(title) theme")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -657,10 +692,12 @@ struct WidgetsSettingsView: View {
                     HStack {
                         SettingsSectionHeader("Today's Classes Widget")
                         Spacer()
-                        Picker("", selection: $classesPreviewCompact) {
+                        Picker("Classes widget size", selection: $classesPreviewCompact) {
                             Text("Medium").tag(false)
                             Text("Small").tag(true)
                         }
+                        .labelsHidden()
+                        .accessibilityLabel("Classes widget size")
                         .pickerStyle(.segmented)
                         .frame(width: 140)
                         .padding(.bottom, 6)
@@ -805,8 +842,7 @@ private struct LiveClassesWidgetPreviewCard: View {
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .modifier(WidgetPreviewGlassRowModifier(accent: .green))
-            } else if compact {
-                let first = snapshot.todayClasses[0]
+            } else if compact, let first = snapshot.todayClasses.first {
                 let accent = Color(hex: first.colorHex)
                 HStack(spacing: 10) {
                     Capsule()
@@ -840,7 +876,7 @@ private struct LiveClassesWidgetPreviewCard: View {
                                     .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                                     .foregroundColor(.primary)
                                 Text(entry.endTime)
-                                    .font(.system(size: 8.5, weight: .medium, design: .monospaced))
+                                    .font(.system(size: 10, weight: .medium, design: .monospaced))
                                     .foregroundColor(.secondary)
                             }
                             .frame(width: 36, alignment: .trailing)
@@ -864,7 +900,7 @@ private struct LiveClassesWidgetPreviewCard: View {
                             if let status = entry.attendanceStatus {
                                 let statusColor: Color = status == "present" ? .green : (status == "absent" ? .red : .orange)
                                 Text(status.uppercased())
-                                    .font(.system(size: 9, weight: .bold))
+                                    .font(.system(size: 10, weight: .bold))
                                     .foregroundColor(statusColor)
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 3)
@@ -947,7 +983,7 @@ private struct LiveTasksWidgetPreviewCard: View {
                             }
                             Spacer()
                             Text(task.priority.uppercased())
-                                .font(.system(size: 9, weight: .bold))
+                                .font(.system(size: 10, weight: .bold))
                                 .foregroundColor(task.priority == "high" ? .orange : .secondary)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
@@ -1027,7 +1063,7 @@ struct AboutSettingsView: View {
                             ThemeManager.shared.triggerHaptic()
                             logoTapCount += 1
                             if logoTapCount >= 5 {
-                                showToast("ClassFlow Build v1.0.0 • SQLite Engine")
+                                showToast("ClassFlow Build \(CFTheme.appVersionLabel) • SQLite Engine")
                                 logoTapCount = 0
                             }
                         }
@@ -1038,13 +1074,13 @@ struct AboutSettingsView: View {
 
                         Button {
                             ThemeManager.shared.triggerHaptic()
-                            showToast("ClassFlow v1.0.0 • Local SQLite Build")
+                            showToast("ClassFlow \(CFTheme.appVersionLabel) • Local SQLite Build")
                         } label: {
                             HStack(spacing: 6) {
                                 Circle()
                                     .fill(Color.green)
                                     .frame(width: 7, height: 7)
-                                Text("v1.0.0 • Release Build")
+                                Text("\(CFTheme.appVersionLabel) • Release Build")
                                     .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                                     .foregroundColor(.primary.opacity(0.88))
                             }
@@ -1093,7 +1129,7 @@ struct AboutSettingsView: View {
                             iconColor: .pink,
                             title: "Instagram",
                             subtitle: "@anish.___18__",
-                            urlString: "https://www.instagram.com/anish.___18__?igsh=MXBmdGowbDFjdjV0cQ=="
+                            urlString: "https://www.instagram.com/anish.___18__"
                         )
 
                         aboutLinkRow(
@@ -1101,18 +1137,27 @@ struct AboutSettingsView: View {
                             iconColor: Color(red: 0.05, green: 0.52, blue: 0.96),
                             title: "LinkedIn",
                             subtitle: "anish-kumar-94331a324",
-                            urlString: "https://www.linkedin.com/in/anish-kumar-94331a324?utm_source=share_via&utm_content=profile&utm_medium=member_android"
+                            urlString: "https://www.linkedin.com/in/anish-kumar-94331a324"
                         )
 
                         Button {
                             ThemeManager.shared.triggerHaptic()
-                            if let mailURL = URL(string: "mailto:anish.kmr0509@gmail.com?subject=ClassFlow%20Feedback") {
+                            let email = "anish.kmr0509@gmail.com"
+                            if let mailURL = URL(string: "mailto:\(email)?subject=ClassFlow%20Feedback") {
                                 #if canImport(UIKit)
                                 if UIApplication.shared.canOpenURL(mailURL) {
                                     openURL(mailURL)
                                 } else {
-                                    UIPasteboard.general.string = "anish.kmr0509@gmail.com"
-                                    showToast("Copied anish.kmr0509@gmail.com")
+                                    UIPasteboard.general.string = email
+                                    showToast("Copied \(email)")
+                                }
+                                #elseif canImport(AppKit)
+                                if NSWorkspace.shared.urlForApplication(toOpen: mailURL) != nil {
+                                    openURL(mailURL)
+                                } else {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(email, forType: .string)
+                                    showToast("Copied \(email)")
                                 }
                                 #else
                                 openURL(mailURL)
@@ -1143,7 +1188,7 @@ struct AboutSettingsView: View {
                     .padding(.vertical, 8)
                     .background(Capsule().fill(.ultraThinMaterial))
                     .overlay(Capsule().strokeBorder(CFTheme.controlStroke(colorScheme), lineWidth: 0.7))
-                    .padding(.bottom, 24)
+                    .padding(.bottom, 108)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -1158,19 +1203,6 @@ struct AboutSettingsView: View {
             .font(.system(size: 12.5, weight: .semibold))
             .foregroundColor(.secondary)
             .padding(.leading, 4)
-    }
-
-    private func statTile(_ label: String, value: String, color: Color) -> some View {
-        VStack(spacing: 3) {
-            Text(value)
-                .font(.system(size: 17, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundColor(color)
-            Text(label)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundColor(.secondary)
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private func aboutLinkRow(icon: String, iconColor: Color, title: String, subtitle: String, urlString: String) -> some View {
@@ -1245,7 +1277,7 @@ struct LicensesDetailView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Apple Frameworks & Open Standards")
                             .font(.system(size: 16, weight: .bold))
-                        Text("• SQLite3 (Public Domain) — Embedded relational database engine.\n• SwiftUI & WidgetKit — Native Apple UI and Home/Lock Screen widgets.\n• UserNotifications — Local reminder scheduling.\n• RFC 5545 (.ics) & CryptoKit — Standard calendar export and verified JSON/CF1 backup format.")
+                        Text("• SQLite3 (Public Domain) — Embedded relational database engine.\n• SwiftUI & WidgetKit — Native Apple UI and Home/Lock Screen widgets.\n• UserNotifications — Local reminder scheduling.\n• zlib & RFC 5545 (.ics) — Standard calendar export and verified JSON/CF1 backup format.")
                             .font(.system(size: 14))
                             .foregroundColor(.secondary)
                     }

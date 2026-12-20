@@ -331,20 +331,25 @@ fun BoxScope.LiquidSearchMenu(
                             )
                         }
                         if (query.isNotEmpty()) {
-                            Icon(
-                                imageVector = PhosphorIcons.Bold.XCircle,
-                                contentDescription = "Clear",
-                                tint = contentColor.copy(alpha = 0.65f),
+                            Box(
                                 modifier = Modifier
-                                    .size(18.dp)
+                                    .size(48.dp)
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
+                                        indication = null,
+                                        onClickLabel = "Clear search"
                                     ) {
                                         onQueryChange("")
-                                    }
-                            )
-                            Spacer(Modifier.width(8.dp))
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = PhosphorIcons.Bold.XCircle,
+                                    contentDescription = "Clear",
+                                    tint = contentColor.copy(alpha = 0.65f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                         Surface(
                             modifier = Modifier.clickable { onDismiss() },

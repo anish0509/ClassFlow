@@ -38,6 +38,6 @@ fun LiquidGlassEffectProvider.liquidAGSLShaderEffect(
         LiquidShaderEffect(
             runtimeShader = obtainAGSLShader(key, shaderString).apply(block),
             uniformShaderName = uniformShaderName
-        )
+        ) ?: return
     renderEffect = renderEffect.chain(effect)
 }

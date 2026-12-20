@@ -40,4 +40,7 @@ interface SyllabusTopicDao {
 
     @Query("DELETE FROM syllabus_topics WHERE courseId = :courseId")
     suspend fun deleteTopicsForCourse(courseId: String)
+
+    @Query("UPDATE syllabus_topics SET linkedExamId = NULL WHERE linkedExamId = :examId")
+    suspend fun clearLinkedExamId(examId: String)
 }

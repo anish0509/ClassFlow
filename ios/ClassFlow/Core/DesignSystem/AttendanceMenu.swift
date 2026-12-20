@@ -47,60 +47,60 @@ public struct AttendanceActionMenuContent: View {
             .disabled(true)
         } else {
             if let onSelectStatus {
-                Button {
-                    ThemeManager.shared.triggerHaptic()
-                    if currentStatus == .present {
-                        onClearAttendance?()
-                    } else {
-                        onSelectStatus(.present)
+                Toggle(isOn: Binding(
+                    get: { currentStatus == .present },
+                    set: { isOn in
+                        ThemeManager.shared.triggerHaptic()
+                        if isOn {
+                            onSelectStatus(.present)
+                        } else {
+                            onClearAttendance?()
+                        }
                     }
-                } label: {
-                    Label(
-                        currentStatus == .present ? "Present ✓" : "Present",
-                        systemImage: "checkmark.circle.fill"
-                    )
+                )) {
+                    Label("Present", systemImage: "checkmark.circle.fill")
                 }
                 
-                Button {
-                    ThemeManager.shared.triggerHaptic()
-                    if currentStatus == .absent {
-                        onClearAttendance?()
-                    } else {
-                        onSelectStatus(.absent)
+                Toggle(isOn: Binding(
+                    get: { currentStatus == .absent },
+                    set: { isOn in
+                        ThemeManager.shared.triggerHaptic()
+                        if isOn {
+                            onSelectStatus(.absent)
+                        } else {
+                            onClearAttendance?()
+                        }
                     }
-                } label: {
-                    Label(
-                        currentStatus == .absent ? "Absent ✓" : "Absent",
-                        systemImage: "xmark.circle.fill"
-                    )
+                )) {
+                    Label("Absent", systemImage: "xmark.circle.fill")
                 }
             }
             
             if let onShift {
-                Button {
-                    ThemeManager.shared.triggerHaptic()
-                    onShift()
-                } label: {
-                    Label(
-                        isShifted ? "Shift (Reschedule) ✓" : "Shift",
-                        systemImage: "calendar.badge.clock"
-                    )
+                Toggle(isOn: Binding(
+                    get: { isShifted },
+                    set: { _ in
+                        ThemeManager.shared.triggerHaptic()
+                        onShift()
+                    }
+                )) {
+                    Label(isShifted ? "Shift (Reschedule)" : "Shift", systemImage: "calendar.badge.clock")
                 }
             }
             
             if let onSelectStatus {
-                Button {
-                    ThemeManager.shared.triggerHaptic()
-                    if currentStatus == .cancelled {
-                        onClearAttendance?()
-                    } else {
-                        onSelectStatus(.cancelled)
+                Toggle(isOn: Binding(
+                    get: { currentStatus == .cancelled },
+                    set: { isOn in
+                        ThemeManager.shared.triggerHaptic()
+                        if isOn {
+                            onSelectStatus(.cancelled)
+                        } else {
+                            onClearAttendance?()
+                        }
                     }
-                } label: {
-                    Label(
-                        currentStatus == .cancelled ? "Cancel ✓" : "Cancel",
-                        systemImage: "slash.circle.fill"
-                    )
+                )) {
+                    Label("Cancel", systemImage: "slash.circle.fill")
                 }
             }
             
@@ -165,7 +165,8 @@ public struct AttendanceStatusPill: View {
             case .present: return Color(red: 0.19, green: 0.82, blue: 0.35)
             case .absent: return Color(red: 1.0, green: 0.27, blue: 0.23)
             case .shifted: return Color(red: 0.75, green: 0.35, blue: 0.95)
-            case .cancelled, .holiday: return .orange
+            case .cancelled: return .orange
+            case .holiday: return .green
             }
         }
         if isShifted { return Color(red: 0.75, green: 0.35, blue: 0.95) }
@@ -179,7 +180,8 @@ public struct AttendanceStatusPill: View {
             case .present: return "checkmark.circle.fill"
             case .absent: return "xmark.circle.fill"
             case .shifted: return "calendar.badge.clock"
-            case .cancelled, .holiday: return "slash.circle.fill"
+            case .cancelled: return "slash.circle.fill"
+            case .holiday: return "sun.max.fill"
             }
         }
         if isShifted { return "calendar.badge.clock" }

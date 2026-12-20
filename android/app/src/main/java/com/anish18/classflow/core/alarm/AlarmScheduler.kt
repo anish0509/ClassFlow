@@ -4,55 +4,146 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
+import android.media.AudioManager
 import android.os.Build
+import android.util.Log
+import com.anish18.classflow.core.data.model.Attendance
+import com.anish18.classflow.core.data.model.AttendanceStatus
 import com.anish18.classflow.core.data.model.ClassSession
 import com.anish18.classflow.core.data.model.Course
 import com.anish18.classflow.core.data.model.Exam
+import com.anish18.classflow.core.data.model.Holiday
+import com.anish18.classflow.core.data.model.Semester
 import com.anish18.classflow.core.data.model.Task
 import com.anish18.classflow.core.data.model.isActiveOnDate
-import java.util.Calendar
-import android.media.AudioManager
-import android.os.Handler
-import android.os.Looper
-import android.widget.Toast
+import com.anish18.classflow.core.data.model.matchesClampedMonthlyDay
+import com.anish18.classflow.core.data.model.matchesClampedYearlyDate
+import com.anish18.classflow.core.data.model.parseMarkedAtEpochMillis
+import com.anish18.classflow.core.data.util.TimeParser
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 
+internal data class ClassReminderPlan(
+    val alarmId: Int,
+    val sessionId: String,
+    val courseId: String,
+    val occurrenceDate: LocalDate,
+    val fireDateTime: LocalDateTime,
+    val title: String,
+    val message: String,
+    val isRecurring: Boolean,
+    val isShiftedOccurrence: Boolean = false,
+    val scheduledStartTime: String? = null
+)
 
+internal data class TaskReminderPlan(
+    val alarmId: Int,
+    val taskId: String,
+    val title: String,
+    val message: String,
+    val fireDateTime: LocalDateTime
+)
+
+internal data class ExamReminderPlan(
+    val alarmId: Int,
+    val examId: Long,
+    val courseId: String?,
+    val title: String,
+    val message: String,
+    val fireDateTime: LocalDateTime
+)
+
+internal data class StudyModeBlockTrigger(
+    val alarmId: Int,
+    val action: String,
+    val fireDateTime: LocalDateTime,
+    val dayOfWeek: DayOfWeek
+)
 
 object AlarmScheduler {
 
-    // ─── Safe alarm ID helpers ─────────────────────────────────────────────────
-    // Each alarm type uses a distinct ID namespace so they never collide.
-    // Math.abs() prevents negative PendingIntent request codes (undefined on some OEMs).
-    //   Class reminders : abs(hash % 2M)          range  0 ..  ~2B (string hash)
-    //   Study-mode mute : abs(hash % 2M) + 3_000_000
-    //   Study-mode unmute: abs(hash % 2M) + 6_000_000
-    //   Task reminders  : abs(hash % 2M) + 9_000_000
-    //   Exam reminders  : (id % 2M) + 12_000_000   range  12M .. 14M
-    //
-    // NOTE: Exam IDs are sequential Longs from auto-increment.  Using hashCode()
-    // on a small Long returns the value itself, so examId=1 and examId=2_000_001
-    // would both produce alarm ID 12_000_001.  We avoid this by taking the remainder
-    // directly instead of going through hashCode().
-    private fun classAlarmId(sessionId: String): Int =
-        Math.abs(sessionId.hashCode() % 2_000_000)
+    private const val TAG = "AlarmScheduler"
+    private const val PREFS_NAME = "classflow_prefs"
+    private const val TRACKED_CLASS_IDS = "scheduled_ids_class"
+    private const val TRACKED_STUDY_IDS = "scheduled_ids_study"
+    private const val TRACKED_TASK_IDS = "scheduled_ids_task"
+    private const val TRACKED_EXAM_IDS = "scheduled_ids_exam"
+    private const val TRACKED_LIVE_IDS = "scheduled_ids_live"
+    private const val DAILY_DIGEST_ID = 18_000_001
+    private const val MIDNIGHT_WIDGET_REFRESH_ID = 18_000_003
+    private val scheduleLock = Any()
+
+    @Volatile
+    private var lastFullRescheduleAtMs: Long = 0L
+
+    /** Prevents back-to-back BootReceiver + MainApplication full reschedules within [windowMs]. */
+    fun tryClaimFullReschedule(windowMs: Long = 3_000L): Boolean = synchronized(scheduleLock) {
+        val now = System.currentTimeMillis()
+        if (now - lastFullRescheduleAtMs in 0L until windowMs) {
+            false
+        } else {
+            lastFullRescheduleAtMs = now
+            true
+        }
+    }
+
+    internal fun classAlarmId(sessionId: String): Int =
+        (sessionId.hashCode() and 0x7FFFFFFF) % 2_000_000
+
+    internal fun shiftedClassAlarmId(attendanceId: String): Int =
+        ((attendanceId.hashCode() and 0x7FFFFFFF) % 1_000_000) + 2_000_000
 
     private fun studyMuteId(sessionId: String): Int =
-        Math.abs(sessionId.hashCode() % 2_000_000) + 3_000_000
+        ((sessionId.hashCode() and 0x7FFFFFFF) % 2_000_000) + 3_000_000
 
     private fun studyUnmuteId(sessionId: String): Int =
-        Math.abs(sessionId.hashCode() % 2_000_000) + 6_000_000
+        ((sessionId.hashCode() and 0x7FFFFFFF) % 2_000_000) + 6_000_000
 
-    private fun taskAlarmId(taskId: String): Int =
-        Math.abs(taskId.hashCode() % 2_000_000) + 9_000_000
+    internal fun taskAlarmId(taskId: String): Int =
+        ((taskId.hashCode() and 0x7FFFFFFF) % 2_000_000) + 9_000_000
 
-    private fun examAlarmId(examId: Long): Int =
-        (examId % 2_000_000).toInt() + 12_000_000
+    internal fun examAlarmId(examId: Long): Int =
+        ((examId and 0x7FFFFFFFL) % 2_000_000L).toInt() + 12_000_000
 
     private fun liveClassStartId(sessionId: String): Int =
-        Math.abs(sessionId.hashCode() % 1_000_000) + 15_000_000
+        ((sessionId.hashCode() and 0x7FFFFFFF) % 1_000_000) + 15_000_000
 
     private fun liveClassEndId(sessionId: String): Int =
-        Math.abs(sessionId.hashCode() % 1_000_000) + 16_000_000
+        ((sessionId.hashCode() and 0x7FFFFFFF) % 1_000_000) + 16_000_000
+
+    private fun liveShiftedStartId(attendanceId: String): Int =
+        ((attendanceId.hashCode() and 0x7FFFFFFF) % 500_000) + 17_000_000
+
+    private fun liveShiftedEndId(attendanceId: String): Int =
+        ((attendanceId.hashCode() and 0x7FFFFFFF) % 500_000) + 17_500_000
+
+    internal fun parseIsoDate(raw: String?): LocalDate? {
+        val cleaned = raw?.trim().orEmpty()
+        if (cleaned.isEmpty()) return null
+        return runCatching { LocalDate.parse(cleaned) }.getOrNull()
+    }
+
+    internal fun isDateWithinSemester(date: LocalDate, activeSemester: Semester?): Boolean {
+        if (activeSemester == null) return false
+        val start = parseIsoDate(activeSemester.startDate)
+        val end = parseIsoDate(activeSemester.endDate)
+        if (start != null && date.isBefore(start)) return false
+        if (end != null && date.isAfter(end)) return false
+        return true
+    }
+
+    internal fun isSemesterEndedOn(date: LocalDate, activeSemester: Semester?): Boolean {
+        if (activeSemester == null) return true
+        val end = parseIsoDate(activeSemester.endDate)
+        return end != null && date.isAfter(end)
+    }
 
     private fun scheduleBroadcastAlarm(
         context: Context,
@@ -83,27 +174,22 @@ object AlarmScheduler {
                         pendingIntent
                     )
                 }
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            } else {
                 alarmManager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     timeInMillis,
                     pendingIntent
                 )
-            } else {
-                alarmManager.setExact(
-                    AlarmManager.RTC_WAKEUP,
-                    timeInMillis,
-                    pendingIntent
-                )
             }
-        } catch (_: SecurityException) {
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Exact alarm denied for id=$id; falling back to inexact alarm", e)
             alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 timeInMillis,
                 pendingIntent
             )
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.w(TAG, "Failed to schedule alarm id=$id", e)
         }
     }
 
@@ -115,7 +201,13 @@ object AlarmScheduler {
         timeInMillis: Long,
         courseId: String? = null,
         classId: String? = null,
-        isRecurring: Boolean = false
+        isRecurring: Boolean = false,
+        extraType: String = "class",
+        taskId: String? = null,
+        examId: Long? = null,
+        occurrenceDate: String? = null,
+        isShiftedOccurrence: Boolean = false,
+        scheduledStartTime: String? = null
     ) {
         val intent = Intent(context, NotificationReceiver::class.java).apply {
             putExtra("id", id)
@@ -123,15 +215,23 @@ object AlarmScheduler {
             putExtra("message", message)
             putExtra("exact_time_ms", timeInMillis)
             putExtra("is_recurring", isRecurring)
+            putExtra("reminder_type", extraType)
+            putExtra("is_shifted_occurrence", isShiftedOccurrence)
             if (courseId != null) putExtra("courseId", courseId)
             if (classId != null) putExtra("classId", classId)
+            if (taskId != null) putExtra("taskId", taskId)
+            if (examId != null) putExtra("examId", examId)
+            if (occurrenceDate != null) putExtra("occurrence_date", occurrenceDate)
+            if (scheduledStartTime != null) putExtra("scheduled_start_time", scheduledStartTime)
         }
         scheduleBroadcastAlarm(context, id, timeInMillis, intent)
     }
 
-    fun cancelReminder(context: Context, id: Int) {
+    fun cancelReminder(context: Context, id: Int, action: String? = null) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(context, NotificationReceiver::class.java)
+        val intent = Intent(context, NotificationReceiver::class.java).apply {
+            if (action != null) this.action = action
+        }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
             id,
@@ -140,6 +240,7 @@ object AlarmScheduler {
         )
         if (pendingIntent != null) {
             alarmManager.cancel(pendingIntent)
+            pendingIntent.cancel()
         }
     }
 
@@ -157,24 +258,540 @@ object AlarmScheduler {
         scheduleBroadcastAlarm(context, id, timeInMillis, intent)
     }
 
+    /** Lightweight daily alarm to refresh widgets after midnight rollover. */
+    fun scheduleMidnightWidgetRefresh(context: Context) {
+        val nextMidnight = LocalDate.now().plusDays(1).atTime(0, 0, 5)
+        val triggerMillis = nextMidnight.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val intent = Intent(context, NotificationReceiver::class.java).apply {
+            action = NotificationHelper.ACTION_MIDNIGHT_WIDGET_REFRESH
+        }
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pi = PendingIntent.getBroadcast(
+            context,
+            MIDNIGHT_WIDGET_REFRESH_ID,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        try {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to schedule midnight widget refresh", e)
+        }
+    }
+
+    private fun loadTrackedIds(prefs: SharedPreferences, key: String): Set<Int> {
+        return prefs.getStringSet(key, emptySet())
+            ?.mapNotNull { it.toIntOrNull() }
+            ?.toSet()
+            ?: emptySet()
+    }
+
+    private fun saveTrackedIds(prefs: SharedPreferences, key: String, ids: Set<Int>) {
+        prefs.edit()
+            .putStringSet(key, ids.map { it.toString() }.toSet())
+            .apply()
+    }
+
+    private fun cancelAllTrackedAndExtra(
+        context: Context,
+        prefs: SharedPreferences,
+        key: String,
+        extraIds: Iterable<Int> = emptyList(),
+        action: String? = null
+    ) {
+        val all = HashSet<Int>(loadTrackedIds(prefs, key))
+        all.addAll(extraIds)
+        all.forEach { cancelReminder(context, it, action) }
+        saveTrackedIds(prefs, key, emptySet())
+    }
+
+    /**
+     * Pure planner for next regular or special class reminder within the active semester bounds.
+     * Skips academic holidays, cancelled/holiday/shifted-away dates, and stops past semester endDate.
+     */
+    internal fun computeNextClassTrigger(
+        session: ClassSession,
+        course: Course?,
+        activeSemester: Semester?,
+        attendances: List<Attendance>,
+        holidays: List<Holiday>,
+        bufferMinutes: Int,
+        now: LocalDateTime = LocalDateTime.now(),
+        minOccurrenceDate: LocalDate? = null
+    ): ClassReminderPlan? {
+        if (activeSemester == null) return null
+        if (session.semesterId != null && session.semesterId != activeSemester.id) return null
+
+        val today = now.toLocalDate()
+        if (isSemesterEndedOn(today, activeSemester)) return null
+
+        val startTime = parseLocalTime(session.startTime) ?: return null
+        val semStart = parseIsoDate(activeSemester.startDate)
+        val semEnd = parseIsoDate(activeSemester.endDate)
+        var scanStart = if (semStart != null && today.isBefore(semStart)) semStart else today
+        if (minOccurrenceDate != null && scanStart.isBefore(minOccurrenceDate)) {
+            scanStart = minOccurrenceDate
+        }
+        val scanLimit = semEnd ?: scanStart.plusDays(365)
+        if (scanStart.isAfter(scanLimit)) return null
+
+        val academicHolidays = holidays.asSequence()
+            .filter { it.isAcademic }
+            .map { it.date.trim() }
+            .toSet()
+
+        val attByDate = attendances.asSequence()
+            .filter { it.classId == session.id }
+            .sortedBy { parseMarkedAtEpochMillis(it.markedAt) }
+            .associateBy { it.date.trim() }
+
+        val safeBuffer = bufferMinutes.coerceAtLeast(0).toLong()
+        val isOneTime = session.repeatMode.equals("once", ignoreCase = true) || session.isExtra
+
+        fun evaluateCandidate(candidateDate: LocalDate, isRecurring: Boolean): ClassReminderPlan? {
+            if (!isDateWithinSemester(candidateDate, activeSemester)) return null
+            val dateStr = candidateDate.toString()
+            if (academicHolidays.contains(dateStr)) return null
+            val existingStatus = attByDate[dateStr]?.status
+            if (AttendanceStatus.isCancelled(existingStatus) ||
+                AttendanceStatus.isHoliday(existingStatus) ||
+                AttendanceStatus.isShifted(existingStatus)
+            ) {
+                return null
+            }
+
+            val classStartDt = candidateDate.atTime(startTime)
+            var triggerDt = classStartDt.minusMinutes(safeBuffer)
+            var wasClamped = false
+            if (!triggerDt.isAfter(now)) {
+                if (classStartDt.isAfter(now)) {
+                    triggerDt = now.plusSeconds(2)
+                    wasClamped = true
+                } else {
+                    return null
+                }
+            }
+
+            val isSpecial = !session.repeatMode.equals("weekly", ignoreCase = true) || session.isExtra
+            val prefix = if (isSpecial) {
+                "✦ ${session.repeatMode.replaceFirstChar { it.uppercase(Locale.ROOT) }}: "
+            } else {
+                ""
+            }
+            val title = when {
+                course != null && wasClamped -> "${prefix}${course.name} is starting now"
+                course != null -> "${prefix}${course.name} starts in $safeBuffer min"
+                wasClamped -> "${prefix}Class is starting now"
+                else -> "${prefix}Class starts in $safeBuffer min"
+            }
+            val room = session.room?.takeIf { it.isNotBlank() }
+                ?: course?.room?.takeIf { it.isNotBlank() }
+                ?: "N/A"
+            val message = "Room: $room | Time: ${session.startTime}"
+
+            return ClassReminderPlan(
+                alarmId = classAlarmId(session.id),
+                sessionId = session.id,
+                courseId = session.courseId,
+                occurrenceDate = candidateDate,
+                fireDateTime = triggerDt,
+                title = title,
+                message = message,
+                isRecurring = isRecurring,
+                isShiftedOccurrence = false,
+                scheduledStartTime = session.startTime
+            )
+        }
+
+        if (isOneTime) {
+            val extraDate = parseIsoDate(session.extraDate) ?: return null
+            if (extraDate.isBefore(scanStart)) return null
+            return evaluateCandidate(extraDate, isRecurring = false)
+        }
+
+        return when (session.repeatMode.lowercase(Locale.ROOT)) {
+            "monthly" -> {
+                val anchor = parseIsoDate(session.extraDate) ?: return null
+                var monthCursor = (if (scanStart.isBefore(anchor)) anchor else scanStart).withDayOfMonth(1)
+                var attempts = 0
+                while (!monthCursor.isAfter(scanLimit.withDayOfMonth(1)) && attempts < 24) {
+                    val candidate = monthCursor.withDayOfMonth(anchor.dayOfMonth.coerceAtMost(monthCursor.lengthOfMonth()))
+                    if (matchesClampedMonthlyDay(candidate, anchor) && !candidate.isBefore(scanStart)) {
+                        evaluateCandidate(candidate, isRecurring = true)?.let { return it }
+                    }
+                    monthCursor = monthCursor.plusMonths(1)
+                    attempts++
+                }
+                null
+            }
+            "yearly" -> {
+                val anchor = parseIsoDate(session.extraDate) ?: return null
+                var year = maxOf(scanStart.year, anchor.year)
+                var attempts = 0
+                while (attempts < 4) {
+                    val day = anchor.dayOfMonth.coerceAtMost(anchor.withYear(year).lengthOfMonth())
+                    val candidate = LocalDate.of(year, anchor.month, day)
+                    if (candidate.isAfter(scanLimit)) break
+                    if (matchesClampedYearlyDate(candidate, anchor) && !candidate.isBefore(scanStart)) {
+                        evaluateCandidate(candidate, isRecurring = true)?.let { return it }
+                    }
+                    year++
+                    attempts++
+                }
+                null
+            }
+            "bi-weekly", "biweekly" -> {
+                // Anchor strictly determines the 14-day cadence, matching ClassSession.isActiveOnDate().
+                val anchor = parseIsoDate(session.extraDate) ?: return null
+                var candidate = if (scanStart.isBefore(anchor)) anchor else {
+                    val daysBetween = ChronoUnit.DAYS.between(anchor, scanStart)
+                    val periods = (daysBetween + 13L) / 14L
+                    anchor.plusDays(periods * 14L)
+                }
+                while (!candidate.isAfter(scanLimit)) {
+                    if (session.isActiveOnDate(candidate)) {
+                        evaluateCandidate(candidate, isRecurring = true)?.let { return it }
+                    }
+                    candidate = candidate.plusWeeks(2)
+                }
+                null
+            }
+            else -> {
+                val dayOfWeek = parseDayOfWeek(session.dayOfWeek.trim()) ?: return null
+                var candidate = scanStart.with(TemporalAdjusters.nextOrSame(dayOfWeek))
+                var weeksChecked = 0
+                while (!candidate.isAfter(scanLimit) && weeksChecked < 53) {
+                    evaluateCandidate(candidate, isRecurring = true)?.let { return it }
+                    candidate = candidate.plusWeeks(1)
+                    weeksChecked++
+                }
+                null
+            }
+        }
+    }
+
+    internal fun computeShiftedClassTriggers(
+        classes: List<ClassSession>,
+        courses: List<Course>,
+        activeSemester: Semester?,
+        attendances: List<Attendance>,
+        holidays: List<Holiday>,
+        bufferMinutes: Int,
+        now: LocalDateTime = LocalDateTime.now()
+    ): List<ClassReminderPlan> {
+        if (activeSemester == null || isSemesterEndedOn(now.toLocalDate(), activeSemester)) {
+            return emptyList()
+        }
+        val sessionById = classes.associateBy { it.id }
+        val courseById = courses.associateBy { it.id }
+        val academicHolidays = holidays.asSequence()
+            .filter { it.isAcademic }
+            .map { it.date.trim() }
+            .toSet()
+
+        val safeBuffer = bufferMinutes.coerceAtLeast(0).toLong()
+        val results = mutableListOf<ClassReminderPlan>()
+
+        for (att in attendances) {
+            if (!AttendanceStatus.isShifted(att.status)) continue
+            val destDateStr = att.shiftedToDate?.trim().orEmpty()
+            val destDate = parseIsoDate(destDateStr) ?: continue
+            if (!isDateWithinSemester(destDate, activeSemester)) continue
+            if (academicHolidays.contains(destDateStr)) continue
+
+            val session = att.classId?.let { sessionById[it] } ?: continue
+            val startRaw = att.shiftedStartTime?.takeIf { it.isNotBlank() } ?: session.startTime
+            val startTime = parseLocalTime(startRaw) ?: continue
+            val classStartDt = destDate.atTime(startTime)
+            var triggerDt = classStartDt.minusMinutes(safeBuffer)
+            var wasClamped = false
+            if (!triggerDt.isAfter(now)) {
+                if (classStartDt.isAfter(now)) {
+                    triggerDt = now.plusSeconds(2)
+                    wasClamped = true
+                } else {
+                    continue
+                }
+            }
+
+            val course = courseById[session.courseId]
+            val room = att.shiftedRoom?.takeIf { it.isNotBlank() }
+                ?: session.room?.takeIf { it.isNotBlank() }
+                ?: course?.room?.takeIf { it.isNotBlank() }
+                ?: "N/A"
+            val title = when {
+                course != null && wasClamped -> "✦ Shifted: ${course.name} is starting now"
+                course != null -> "✦ Shifted: ${course.name} starts in $safeBuffer min"
+                wasClamped -> "✦ Shifted class is starting now"
+                else -> "✦ Shifted class starts in $safeBuffer min"
+            }
+
+            results += ClassReminderPlan(
+                alarmId = shiftedClassAlarmId(att.id),
+                sessionId = session.id,
+                courseId = session.courseId,
+                occurrenceDate = destDate,
+                fireDateTime = triggerDt,
+                title = title,
+                message = "Room: $room | Time: $startRaw",
+                isRecurring = false,
+                isShiftedOccurrence = true,
+                scheduledStartTime = startRaw
+            )
+        }
+        return results
+    }
+
+    internal fun computeTaskReminderTriggers(
+        tasks: List<Task>,
+        courses: List<Course>,
+        activeSemester: Semester?,
+        enabled: Boolean,
+        bufferMinutes: Int,
+        now: LocalDateTime = LocalDateTime.now()
+    ): List<TaskReminderPlan> {
+        if (!enabled) return emptyList()
+        val today = now.toLocalDate()
+        val semEnded = isSemesterEndedOn(today, activeSemester)
+        val semEnd = parseIsoDate(activeSemester?.endDate)
+        val courseMap = courses.associateBy { it.id }
+        val safeBuffer = bufferMinutes.coerceAtLeast(0).toLong()
+
+        val plans = mutableListOf<TaskReminderPlan>()
+        for (task in tasks) {
+            if (!task.status.equals("pending", ignoreCase = true) || task.dueDate.isNullOrBlank()) continue
+            val isCourseLinked = !task.courseId.isNullOrBlank()
+            if (isCourseLinked) {
+                if (!courseMap.containsKey(task.courseId)) continue
+                if (semEnded) continue
+            }
+
+            val dueDate = parseIsoDate(task.dueDate) ?: continue
+            if (isCourseLinked && semEnd != null && dueDate.isAfter(semEnd)) continue
+
+            val dueTime = parseLocalTime(task.dueTime ?: "09:00") ?: LocalTime.of(9, 0)
+            val dueDt = dueDate.atTime(dueTime)
+            var reminderDt = dueDt.minusMinutes(safeBuffer)
+            var wasClamped = false
+            if (!reminderDt.isAfter(now)) {
+                if (dueDt.isAfter(now)) {
+                    reminderDt = now.plusSeconds(2)
+                    wasClamped = true
+                } else {
+                    continue
+                }
+            }
+
+            val course = task.courseId?.let { courseMap[it] }
+            val coursePrefix = if (course != null) "[${course.name}] " else ""
+            val message = if (wasClamped) {
+                "$coursePrefix\"${task.title}\" is due now!"
+            } else {
+                "$coursePrefix\"${task.title}\" is due in $safeBuffer mins!"
+            }
+            plans += TaskReminderPlan(
+                alarmId = taskAlarmId(task.id),
+                taskId = task.id,
+                title = "Task Deadline Alert",
+                message = message,
+                fireDateTime = reminderDt
+            )
+        }
+        return plans
+    }
+
+    internal fun computeExamReminderTriggers(
+        exams: List<Exam>,
+        courses: List<Course>,
+        activeSemester: Semester?,
+        enabled: Boolean,
+        now: LocalDateTime = LocalDateTime.now()
+    ): List<ExamReminderPlan> {
+        if (!enabled || activeSemester == null) return emptyList()
+        val today = now.toLocalDate()
+        if (isSemesterEndedOn(today, activeSemester)) return emptyList()
+
+        val courseMap = courses.associateBy { it.id }
+        val plans = mutableListOf<ExamReminderPlan>()
+
+        for (exam in exams) {
+            if (exam.isCompleted) continue
+            if (exam.semesterId != activeSemester.id) continue
+
+            val examDate = parseIsoDate(exam.examDate) ?: continue
+            val localTime = parseExamTime(exam.examTime.trim()) ?: continue
+            val examDt = examDate.atTime(localTime)
+            val bufferMins = exam.reminderMinutesBefore.toLong().coerceAtLeast(5L)
+            var reminderDt = examDt.minusMinutes(bufferMins)
+
+            if (!reminderDt.isAfter(now)) {
+                if (examDt.isAfter(now)) {
+                    reminderDt = now.plusSeconds(2)
+                } else {
+                    continue
+                }
+            }
+
+            val course = courseMap[exam.courseId]
+            val coursePrefix = if (course != null) "[${course.name}] " else ""
+            val locationPart = if (!exam.location.isNullOrBlank()) " in ${exam.location}" else ""
+            plans += ExamReminderPlan(
+                alarmId = examAlarmId(exam.id),
+                examId = exam.id,
+                courseId = exam.courseId,
+                title = "Upcoming Exam: ${exam.title}",
+                message = "$coursePrefix${exam.examType} starts at ${exam.examTime}$locationPart",
+                fireDateTime = reminderDt
+            )
+        }
+        return plans
+    }
+
+    internal fun computeStudyModeBlockTriggers(
+        classes: List<ClassSession>,
+        activeSemester: Semester?,
+        holidays: List<Holiday>,
+        dndBufferMinutes: Int,
+        now: LocalDateTime = LocalDateTime.now(),
+        attendances: List<Attendance> = emptyList()
+    ): Pair<Boolean, List<StudyModeBlockTrigger>> {
+        if (activeSemester == null) return false to emptyList()
+        val today = now.toLocalDate()
+        if (isSemesterEndedOn(today, activeSemester)) return false to emptyList()
+
+        val safeBuffer = dndBufferMinutes.coerceAtLeast(0)
+        val semStart = parseIsoDate(activeSemester.startDate)
+        val semEnd = parseIsoDate(activeSemester.endDate)
+        val scanStart = if (semStart != null && today.isBefore(semStart)) semStart else today
+        val scanLimit = semEnd ?: scanStart.plusDays(365)
+        val academicHolidays = holidays.asSequence()
+            .filter { it.isAcademic }
+            .map { it.date.trim() }
+            .toSet()
+
+        val sessionById = classes.associateBy { it.id }
+        val attByClassAndDate = attendances
+            .filter { it.classId != null }
+            .sortedBy { parseMarkedAtEpochMillis(it.markedAt) }
+            .associateBy { "${it.classId}|${it.date.trim()}" }
+        val shiftedByDestDate = attendances
+            .filter { AttendanceStatus.isShifted(it.status) && !it.shiftedToDate.isNullOrBlank() }
+            .groupBy { it.shiftedToDate!!.trim() }
+
+        fun activeRangesForDate(date: LocalDate): List<ClassTimeRange> {
+            if (!isDateWithinSemester(date, activeSemester)) return emptyList()
+            val dateStr = date.toString()
+            if (academicHolidays.contains(dateStr)) return emptyList()
+
+            val ranges = mutableListOf<ClassTimeRange>()
+            for (session in classes) {
+                if (!session.isActiveOnDate(date)) continue
+                val status = attByClassAndDate["${session.id}|$dateStr"]?.status
+                if (AttendanceStatus.isCancelled(status) ||
+                    AttendanceStatus.isHoliday(status) ||
+                    AttendanceStatus.isShifted(status)
+                ) {
+                    continue
+                }
+                val startM = parseTimeToMinutes(session.startTime) ?: continue
+                val endM = parseTimeToMinutes(session.endTime) ?: continue
+                if (startM < endM) ranges += ClassTimeRange(startM, endM)
+            }
+            for (att in shiftedByDestDate[dateStr].orEmpty()) {
+                val orig = att.classId?.let { sessionById[it] } ?: continue
+                val startM = parseTimeToMinutes(att.shiftedStartTime?.takeIf { it.isNotBlank() } ?: orig.startTime) ?: continue
+                var endM = parseTimeToMinutes(att.shiftedEndTime?.takeIf { it.isNotBlank() } ?: orig.endTime) ?: continue
+                // Allow overnight shifted classes crossing midnight
+                if (endM <= startM) endM += 24 * 60
+                ranges += ClassTimeRange(startM, endM)
+            }
+            return mergeClassRanges(ranges)
+        }
+
+        val currentMinuteOfDay = now.hour * 60 + now.minute
+        val activeToday = activeRangesForDate(today).any { range ->
+            val bufferStartMin = range.startMinute - safeBuffer
+            currentMinuteOfDay >= bufferStartMin && currentMinuteOfDay < range.endMinute
+        }
+        // Handle midnight wrap when tomorrow's early class pre-mute buffer begins tonight
+        val activeTomorrowPreBuffer = activeRangesForDate(today.plusDays(1)).any { range ->
+            val bufferStartMin = range.startMinute - safeBuffer
+            bufferStartMin < 0 && currentMinuteOfDay >= (1440 + bufferStartMin)
+        }
+        // Handle overnight shifted class carrying over from yesterday
+        val activeFromYesterday = activeRangesForDate(today.minusDays(1)).any { range ->
+            range.endMinute > 1440 && currentMinuteOfDay < (range.endMinute - 1440)
+        }
+        val anyClassActiveNow = activeToday || activeTomorrowPreBuffer || activeFromYesterday
+
+        val triggers = mutableListOf<StudyModeBlockTrigger>()
+        val scheduledSlotsPerDay = IntArray(8) { 0 }
+        val maxHorizonEnd = minOf(scanLimit, scanStart.plusDays(14))
+        var cursor = scanStart
+        while (!cursor.isAfter(maxHorizonEnd) && triggers.size < 40) {
+            val dayRanges = activeRangesForDate(cursor)
+            val dow = cursor.dayOfWeek
+            for (range in dayRanges) {
+                val muteDt = cursor.atTime(range.startMinute / 60, range.startMinute % 60)
+                    .minusMinutes(safeBuffer.toLong())
+                val unmuteDt = cursor.atStartOfDay().plusMinutes(range.endMinute.toLong())
+                val slotIdx = scheduledSlotsPerDay[dow.value]
+                if (slotIdx < 48) {
+                    var added = false
+                    if (muteDt.isAfter(now)) {
+                        triggers += StudyModeBlockTrigger(3_000_000 + (dow.value * 100) + slotIdx, "mute", muteDt, dow)
+                        added = true
+                    }
+                    if (unmuteDt.isAfter(now)) {
+                        triggers += StudyModeBlockTrigger(6_000_000 + (dow.value * 100) + slotIdx, "unmute", unmuteDt, dow)
+                        added = true
+                    }
+                    if (added) {
+                        scheduledSlotsPerDay[dow.value] = slotIdx + 1
+                    }
+                }
+            }
+            cursor = cursor.plusDays(1)
+        }
+
+        return anyClassActiveNow to triggers
+    }
+
     fun scheduleLiveClassTriggers(
         context: Context,
         classes: List<ClassSession>,
-        enabled: Boolean
-    ) {
-        classes.forEach { session ->
-            cancelLiveClassAlarm(context, liveClassStartId(session.id))
-            cancelLiveClassAlarm(context, liveClassEndId(session.id))
-        }
+        enabled: Boolean,
+        activeSemester: Semester? = null,
+        attendances: List<Attendance> = emptyList(),
+        holidays: List<Holiday> = emptyList()
+    ) = synchronized(scheduleLock) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val staticLiveIds = classes.flatMap { listOf(liveClassStartId(it.id), liveClassEndId(it.id)) }
+        cancelAllTrackedAndExtra(
+            context = context,
+            prefs = prefs,
+            key = TRACKED_LIVE_IDS,
+            extraIds = staticLiveIds,
+            action = NotificationHelper.ACTION_UPDATE_LIVE_CLASS
+        )
 
-        if (!enabled) {
+        val today = LocalDate.now()
+        if (!enabled || activeSemester == null || isSemesterEndedOn(today, activeSemester)) {
             NotificationHelper.dismissLiveOngoingClassNotification(context)
-            return
+            return@synchronized
         }
 
-        val today = java.time.LocalDate.now()
-        val zone = java.time.ZoneId.systemDefault()
+        val zone = ZoneId.systemDefault()
         val nowMs = System.currentTimeMillis()
+        val academicHolidays = holidays.asSequence()
+            .filter { it.isAcademic }
+            .map { it.date.trim() }
+            .toSet()
+        val attByClassAndDate = attendances
+            .filter { it.classId != null }
+            .sortedBy { parseMarkedAtEpochMillis(it.markedAt) }
+            .associateBy { "${it.classId}|${it.date.trim()}" }
+        val scheduledIds = mutableSetOf<Int>()
 
         classes.forEach { session ->
             val startMin = parseTimeToMinutes(session.startTime) ?: return@forEach
@@ -186,7 +803,18 @@ object AlarmScheduler {
             for (dayOffset in 0..6) {
                 if (scheduledStart && scheduledEnd) break
                 val date = today.plusDays(dayOffset.toLong())
+                if (!isDateWithinSemester(date, activeSemester)) continue
+                val dateStr = date.toString()
+                if (academicHolidays.contains(dateStr)) continue
                 if (!session.isActiveOnDate(date)) continue
+
+                val status = attByClassAndDate["${session.id}|$dateStr"]?.status
+                if (AttendanceStatus.isCancelled(status) ||
+                    AttendanceStatus.isHoliday(status) ||
+                    AttendanceStatus.isShifted(status)
+                ) {
+                    continue
+                }
 
                 val startMs = date.atTime(startMin / 60, startMin % 60)
                     .atZone(zone).toInstant().toEpochMilli()
@@ -194,51 +822,94 @@ object AlarmScheduler {
                     .atZone(zone).toInstant().toEpochMilli()
 
                 if (!scheduledStart && startMs > nowMs) {
+                    val alarmId = liveClassStartId(session.id)
                     val startIntent = Intent(context, NotificationReceiver::class.java).apply {
                         action = NotificationHelper.ACTION_UPDATE_LIVE_CLASS
                     }
-                    scheduleBroadcastAlarm(context, liveClassStartId(session.id), startMs, startIntent)
+                    scheduleBroadcastAlarm(context, alarmId, startMs, startIntent)
+                    scheduledIds += alarmId
                     scheduledStart = true
                 }
                 if (!scheduledEnd && endMs > nowMs) {
+                    val alarmId = liveClassEndId(session.id)
                     val endIntent = Intent(context, NotificationReceiver::class.java).apply {
                         action = NotificationHelper.ACTION_UPDATE_LIVE_CLASS
                     }
-                    scheduleBroadcastAlarm(context, liveClassEndId(session.id), endMs, endIntent)
+                    scheduleBroadcastAlarm(context, alarmId, endMs, endIntent)
+                    scheduledIds += alarmId
                     scheduledEnd = true
                 }
             }
         }
-    }
 
-    private fun cancelLiveClassAlarm(context: Context, id: Int) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(context, NotificationReceiver::class.java).apply {
-            action = NotificationHelper.ACTION_UPDATE_LIVE_CLASS
+        // Also schedule boundaries for classes shifted onto yesterday (overnight) through next 6 days
+        val sessionById = classes.associateBy { it.id }
+        for (att in attendances) {
+            if (!AttendanceStatus.isShifted(att.status)) continue
+            val destDateStr = att.shiftedToDate?.trim() ?: continue
+            val destDate = parseIsoDate(destDateStr) ?: continue
+            if (destDate.isBefore(today.minusDays(1)) || destDate.isAfter(today.plusDays(6))) continue
+            if (!isDateWithinSemester(destDate, activeSemester)) continue
+            if (academicHolidays.contains(destDateStr)) continue
+
+            val session = att.classId?.let { sessionById[it] } ?: continue
+            val startMin = parseTimeToMinutes(att.shiftedStartTime ?: session.startTime) ?: continue
+            val rawEndMin = parseTimeToMinutes(att.shiftedEndTime ?: session.endTime) ?: continue
+            val isOvernight = rawEndMin <= startMin
+            if (destDate.isBefore(today) && !isOvernight) continue
+
+            val startMs = destDate.atTime(startMin / 60, startMin % 60)
+                .atZone(zone).toInstant().toEpochMilli()
+            val endDate = if (isOvernight) destDate.plusDays(1) else destDate
+            val endMs = endDate.atTime(rawEndMin / 60, rawEndMin % 60)
+                .atZone(zone).toInstant().toEpochMilli()
+            if (startMs > nowMs) {
+                val alarmId = liveShiftedStartId(att.id)
+                val startIntent = Intent(context, NotificationReceiver::class.java).apply {
+                    action = NotificationHelper.ACTION_UPDATE_LIVE_CLASS
+                }
+                scheduleBroadcastAlarm(context, alarmId, startMs, startIntent)
+                scheduledIds += alarmId
+            }
+            if (endMs > nowMs) {
+                val alarmId = liveShiftedEndId(att.id)
+                val endIntent = Intent(context, NotificationReceiver::class.java).apply {
+                    action = NotificationHelper.ACTION_UPDATE_LIVE_CLASS
+                }
+                scheduleBroadcastAlarm(context, alarmId, endMs, endIntent)
+                scheduledIds += alarmId
+            }
         }
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            id,
-            intent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        )
-        if (pendingIntent != null) {
-            alarmManager.cancel(pendingIntent)
-        }
+
+        saveTrackedIds(prefs, TRACKED_LIVE_IDS, scheduledIds)
     }
 
     fun cancelStudyModeAlarm(context: Context, id: Int) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(context, NotificationReceiver::class.java)
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            id,
-            intent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        )
-        if (pendingIntent != null) {
-            alarmManager.cancel(pendingIntent)
+        cancelReminder(context, id)
+    }
+
+    private fun pruneStaleFiredPrefs(prefs: SharedPreferences, today: LocalDate) {
+        val cutoff = today.minusDays(7)
+        val editor = prefs.edit()
+        var removedAny = false
+        for ((key, value) in prefs.all) {
+            if (key.startsWith("last_fired_occ_")) {
+                val rawDate = (value as? String)?.substringBefore('|')
+                val parsed = parseIsoDate(rawDate)
+                if (parsed == null || parsed.isBefore(cutoff)) {
+                    editor.remove(key)
+                    removedAny = true
+                }
+            } else if (key.startsWith("last_fired_shift_")) {
+                val rawDate = key.substringAfterLast('_')
+                val parsed = parseIsoDate(rawDate)
+                if (parsed == null || parsed.isBefore(cutoff)) {
+                    editor.remove(key)
+                    removedAny = true
+                }
+            }
         }
+        if (removedAny) editor.apply()
     }
 
     fun rescheduleAllReminders(
@@ -246,152 +917,145 @@ object AlarmScheduler {
         classes: List<ClassSession>,
         courses: List<Course>,
         enabled: Boolean,
-        bufferMinutes: Int
-    ) {
-        // Cancel all existing alarms first to clear stale reminders
-        classes.forEach { session ->
-            cancelReminder(context, classAlarmId(session.id))
-        }
+        bufferMinutes: Int,
+        activeSemester: Semester? = null,
+        attendances: List<Attendance> = emptyList(),
+        holidays: List<Holiday> = emptyList()
+    ) = synchronized(scheduleLock) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val extraIds = classes.map { classAlarmId(it.id) } + attendances.map { shiftedClassAlarmId(it.id) }
+        cancelAllTrackedAndExtra(context, prefs, TRACKED_CLASS_IDS, extraIds)
 
-        if (!enabled) return
+        val now = LocalDateTime.now()
+        pruneStaleFiredPrefs(prefs, now.toLocalDate())
 
+        if (!enabled || activeSemester == null) return@synchronized
+        if (isSemesterEndedOn(now.toLocalDate(), activeSemester)) return@synchronized
+
+        val zone = ZoneId.systemDefault()
         val courseMap = courses.associateBy { it.id }
+        val scheduledIds = mutableSetOf<Int>()
+        val today = now.toLocalDate()
 
         classes.forEach { session ->
             try {
-                val timeParts = session.startTime.trim().split(":")
-                if (timeParts.size < 2) return@forEach
-                val hour = timeParts[0].toIntOrNull() ?: return@forEach
-                val minute = timeParts[1].toIntOrNull() ?: return@forEach
+                val rawFired = prefs.getString("last_fired_occ_${session.id}", null)
+                val firedDate = rawFired?.substringBefore('|')?.let(::parseIsoDate)
+                val firedStartMin = rawFired?.substringAfter('|', "")?.takeIf { it.isNotEmpty() }
+                    ?.let(::parseTimeToMinutes)
+                val currentStartMin = parseTimeToMinutes(session.startTime)
+                // If user moved today's class start strictly later than the already-fired occurrence, allow re-fire.
+                val movedLaterToday = firedDate == today &&
+                    firedStartMin != null &&
+                    currentStartMin != null &&
+                    currentStartMin > firedStartMin
+                val firedMinDate = if (movedLaterToday) null else firedDate?.plusDays(1)
 
-                val now = java.time.LocalDateTime.now()
+                val plan = computeNextClassTrigger(
+                    session = session,
+                    course = courseMap[session.courseId],
+                    activeSemester = activeSemester,
+                    attendances = attendances,
+                    holidays = holidays,
+                    bufferMinutes = bufferMinutes,
+                    now = now,
+                    minOccurrenceDate = firedMinDate
+                ) ?: return@forEach
 
-                val classStartTime: java.time.LocalDateTime
-                val isRecurring: Boolean
-
-                val isOneTime = session.repeatMode == "once" || session.isExtra
-                if (isOneTime) {
-                    val date = session.extraDate?.let {
-                        try { java.time.LocalDate.parse(it) } catch (e: Exception) { null }
-                    } ?: return@forEach
-                    classStartTime = date.atTime(hour, minute, 0, 0)
-                    isRecurring = false
-                } else if (session.repeatMode == "monthly") {
-                    val anchorDate = session.extraDate?.let {
-                        try { java.time.LocalDate.parse(it) } catch (e: Exception) { null }
-                    } ?: now.toLocalDate()
-                    var targetMonthDate = now.toLocalDate().withDayOfMonth(anchorDate.dayOfMonth.coerceAtMost(now.toLocalDate().lengthOfMonth()))
-                    if (targetMonthDate.isBefore(anchorDate)) targetMonthDate = anchorDate
-                    classStartTime = targetMonthDate.atTime(hour, minute, 0, 0)
-                    isRecurring = true
-                } else if (session.repeatMode == "yearly") {
-                    val anchorDate = session.extraDate?.let {
-                        try { java.time.LocalDate.parse(it) } catch (e: Exception) { null }
-                    } ?: now.toLocalDate()
-                    var targetYearDate = anchorDate.withYear(now.year)
-                    if (targetYearDate.isBefore(anchorDate)) targetYearDate = anchorDate
-                    classStartTime = targetYearDate.atTime(hour, minute, 0, 0)
-                    isRecurring = true
-                } else {
-                    val dayOfWeek = parseDayOfWeek(session.dayOfWeek.trim()) ?: return@forEach
-                    classStartTime = now
-                        .with(java.time.temporal.TemporalAdjusters.nextOrSame(dayOfWeek))
-                        .withHour(hour)
-                        .withMinute(minute)
-                        .withSecond(0)
-                        .withNano(0)
-                    isRecurring = true
-                }
-
-                var triggerTime = classStartTime.minusMinutes(bufferMinutes.toLong())
-
-                // If this trigger is already in the past, handle it gracefully
-                if (!triggerTime.isAfter(now)) {
-                    if (classStartTime.isAfter(now)) {
-                        // Class is still in the future! Trigger warning immediately (2 seconds from now)
-                        triggerTime = now.plusSeconds(2)
-                    } else {
-                        if (isRecurring) {
-                            // Class has already started or passed today, move to next period
-                            triggerTime = if (session.repeatMode == "monthly") {
-                                triggerTime.plusMonths(1)
-                            } else if (session.repeatMode == "yearly") {
-                                triggerTime.plusYears(1)
-                            } else {
-                                triggerTime.plusWeeks(1)
-                            }
-                        } else {
-                            // One-time extra class in the past, skip scheduling
-                            return@forEach
-                        }
-                    }
-                }
-
-                val timeInMillis = triggerTime
-                    .atZone(java.time.ZoneId.systemDefault())
-                    .toInstant()
-                    .toEpochMilli()
-
-                val course = courseMap[session.courseId]
-                val isSpecial = session.repeatMode != "weekly" || session.isExtra
-                val prefix = if (isSpecial) "✦ ${session.repeatMode.replaceFirstChar { it.uppercase() }}: " else ""
-                val title = if (course != null) {
-                    "${prefix}${course.name} starts in $bufferMinutes min"
-                } else {
-                    "${prefix}Class starts in $bufferMinutes min"
-                }
-                val message = "Room: ${session.room ?: "N/A"} | Time: ${session.startTime}"
-
+                val timeInMillis = plan.fireDateTime.atZone(zone).toInstant().toEpochMilli()
                 scheduleExactAlarm(
                     context = context,
-                    id = classAlarmId(session.id),
-                    title = title,
-                    message = message,
+                    id = plan.alarmId,
+                    title = plan.title,
+                    message = plan.message,
                     timeInMillis = timeInMillis,
-                    courseId = session.courseId,
-                    classId = session.id,
-                    isRecurring = isRecurring
+                    courseId = plan.courseId,
+                    classId = plan.sessionId,
+                    isRecurring = plan.isRecurring,
+                    extraType = "class",
+                    occurrenceDate = plan.occurrenceDate.toString(),
+                    isShiftedOccurrence = false,
+                    scheduledStartTime = plan.scheduledStartTime
                 )
+                scheduledIds += plan.alarmId
             } catch (e: Exception) {
-                android.util.Log.e("AlarmScheduler", "Failed to schedule alarm for session ${session.id}", e)
+                Log.e(TAG, "Failed to schedule alarm for session ${session.id}", e)
             }
+        }
+
+        computeShiftedClassTriggers(
+            classes = classes,
+            courses = courses,
+            activeSemester = activeSemester,
+            attendances = attendances,
+            holidays = holidays,
+            bufferMinutes = bufferMinutes,
+            now = now
+        ).forEach { plan ->
+            val shiftKey = "last_fired_shift_${plan.sessionId}_${plan.occurrenceDate}"
+            if (prefs.getBoolean(shiftKey, false) && !plan.fireDateTime.isAfter(now.plusSeconds(10))) {
+                return@forEach
+            }
+            val timeInMillis = plan.fireDateTime.atZone(zone).toInstant().toEpochMilli()
+            scheduleExactAlarm(
+                context = context,
+                id = plan.alarmId,
+                title = plan.title,
+                message = plan.message,
+                timeInMillis = timeInMillis,
+                courseId = plan.courseId,
+                classId = plan.sessionId,
+                isRecurring = false,
+                extraType = "class",
+                occurrenceDate = plan.occurrenceDate.toString(),
+                isShiftedOccurrence = true,
+                scheduledStartTime = plan.scheduledStartTime
+            )
+            scheduledIds += plan.alarmId
+        }
+
+        saveTrackedIds(prefs, TRACKED_CLASS_IDS, scheduledIds)
+    }
+
+    internal fun markClassOccurrenceFired(
+        context: Context,
+        classId: String,
+        occurrenceDate: String,
+        isShifted: Boolean,
+        scheduledStartTime: String? = null
+    ) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (isShifted) {
+            prefs.edit().putBoolean("last_fired_shift_${classId}_$occurrenceDate", true).apply()
+        } else {
+            val value = if (!scheduledStartTime.isNullOrBlank()) {
+                "$occurrenceDate|$scheduledStartTime"
+            } else {
+                occurrenceDate
+            }
+            prefs.edit().putString("last_fired_occ_$classId", value).apply()
         }
     }
 
-    /**
-     * Parses a day-of-week string (e.g. "Monday", "TUESDAY") into a [java.time.DayOfWeek].
-     * Locale-independent — does NOT use Calendar.DAY_OF_WEEK which has locale-dependent behaviour.
-     */
-    private fun parseDayOfWeek(day: String): java.time.DayOfWeek? = when {
-        day.startsWith("MON", ignoreCase = true) -> java.time.DayOfWeek.MONDAY
-        day.startsWith("TUE", ignoreCase = true) -> java.time.DayOfWeek.TUESDAY
-        day.startsWith("WED", ignoreCase = true) -> java.time.DayOfWeek.WEDNESDAY
-        day.startsWith("THU", ignoreCase = true) -> java.time.DayOfWeek.THURSDAY
-        day.startsWith("FRI", ignoreCase = true) -> java.time.DayOfWeek.FRIDAY
-        day.startsWith("SAT", ignoreCase = true) -> java.time.DayOfWeek.SATURDAY
-        day.startsWith("SUN", ignoreCase = true) -> java.time.DayOfWeek.SUNDAY
+    internal fun digestNotificationId(): Int = DAILY_DIGEST_ID
+
+    internal fun parseDayOfWeek(day: String): DayOfWeek? = when {
+        day.startsWith("MON", ignoreCase = true) -> DayOfWeek.MONDAY
+        day.startsWith("TUE", ignoreCase = true) -> DayOfWeek.TUESDAY
+        day.startsWith("WED", ignoreCase = true) -> DayOfWeek.WEDNESDAY
+        day.startsWith("THU", ignoreCase = true) -> DayOfWeek.THURSDAY
+        day.startsWith("FRI", ignoreCase = true) -> DayOfWeek.FRIDAY
+        day.startsWith("SAT", ignoreCase = true) -> DayOfWeek.SATURDAY
+        day.startsWith("SUN", ignoreCase = true) -> DayOfWeek.SUNDAY
         else -> null
     }
 
-    /**
-     * Parses a "HH:mm" time string to total minutes since midnight (0..1439).
-     */
-    private fun parseTimeToMinutes(timeStr: String): Int? {
-        val parts = timeStr.trim().split(":")
-        if (parts.size >= 2) {
-            val h = parts[0].toIntOrNull() ?: return null
-            val m = parts[1].toIntOrNull() ?: return null
-            return h * 60 + m
-        }
-        return null
-    }
+    internal fun parseLocalTime(timeStr: String): LocalTime? = TimeParser.parseLocalTimeOrNull(timeStr)
+
+    private fun parseTimeToMinutes(timeStr: String): Int? = TimeParser.parseMinutesOrNull(timeStr)
 
     private data class ClassTimeRange(val startMinute: Int, val endMinute: Int)
 
-    /**
-     * Merges contiguous or overlapping time intervals on the same day.
-     * Prevents back-to-back classes from unmuting prematurely.
-     */
     private fun mergeClassRanges(ranges: List<ClassTimeRange>): List<ClassTimeRange> {
         if (ranges.isEmpty()) return emptyList()
         val sorted = ranges.sortedBy { it.startMinute }
@@ -400,7 +1064,6 @@ object AlarmScheduler {
         for (i in 1 until sorted.size) {
             val next = sorted[i]
             if (next.startMinute <= current.endMinute) {
-                // Overlapping or contiguous interval -> merge into a single study block
                 current = ClassTimeRange(current.startMinute, maxOf(current.endMinute, next.endMinute))
             } else {
                 merged.add(current)
@@ -414,303 +1077,168 @@ object AlarmScheduler {
     fun scheduleStudyModeAlarms(
         context: Context,
         classes: List<ClassSession>,
-        enabled: Boolean
-    ) {
-        val prefs = context.getSharedPreferences("classflow_prefs", Context.MODE_PRIVATE)
+        enabled: Boolean,
+        activeSemester: Semester? = null,
+        holidays: List<Holiday> = emptyList(),
+        attendances: List<Attendance> = emptyList()
+    ) = synchronized(scheduleLock) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        // Cancel only previously tracked study-mode IDs rather than probing 686 static slots on every DB update.
+        cancelAllTrackedAndExtra(context, prefs, TRACKED_STUDY_IDS)
 
-        // 1. Cancel all legacy session-based alarms as well as day slot alarms
-        classes.forEach { session ->
-            cancelStudyModeAlarm(context, studyMuteId(session.id))
-            cancelStudyModeAlarm(context, studyUnmuteId(session.id))
-        }
-        for (dayVal in 1..7) {
-            for (slot in 0..48) {
-                cancelStudyModeAlarm(context, 3_000_000 + (dayVal * 100) + slot)
-                cancelStudyModeAlarm(context, 6_000_000 + (dayVal * 100) + slot)
-            }
-        }
-
-        if (!enabled) {
-            // Restore previous ringer mode immediately if we disabled study mode
-            try {
-                val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-                val hasDndPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                    notificationManager.isNotificationPolicyAccessGranted
-                } else {
-                    true
-                }
-                if (hasDndPermission) {
-                    val saved = prefs.getInt("saved_ringer_mode", -1)
-                    if (saved != -1) {
-                        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                        audioManager.setRingerMode(saved)
-                        prefs.edit().putInt("saved_ringer_mode", -1).apply()
-                        android.util.Log.d("AlarmScheduler", "Study Mode disabled. Restored ringer mode: $saved")
-                    }
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("AlarmScheduler", "Failed to restore ringer mode on disable", e)
-            }
-            return
+        val now = LocalDateTime.now()
+        if (!enabled || activeSemester == null || isSemesterEndedOn(now.toLocalDate(), activeSemester)) {
+            restoreSavedRingerIfNeeded(context, prefs)
+            return@synchronized
         }
 
-        val now = java.time.LocalDateTime.now()
-        val currentDayOfWeek = now.dayOfWeek
-        val currentMinuteOfDay = now.hour * 60 + now.minute
-        var anyClassActiveNow = false
         val dndBufferMins = prefs.getInt("dnd_buffer_minutes", 5)
+        val (anyClassActiveNow, triggers) = computeStudyModeBlockTriggers(
+            classes = classes,
+            activeSemester = activeSemester,
+            holidays = holidays,
+            dndBufferMinutes = dndBufferMins,
+            now = now,
+            attendances = attendances
+        )
 
-        // 2. Group classes by weekday (exclude one-time and non-weekly classes for recurring DND)
-        val classesByDay = classes.filter { it.repeatMode == "weekly" && !it.isExtra }.groupBy { parseDayOfWeek(it.dayOfWeek.trim()) }
-
-        classesByDay.forEach { (dayOfWeek, dayClasses) ->
-            if (dayOfWeek == null) return@forEach
-
-            // Convert to minutes and merge overlapping / back-to-back intervals
-            val ranges = dayClasses.mapNotNull { session ->
-                val startM = parseTimeToMinutes(session.startTime) ?: return@mapNotNull null
-                val endM = parseTimeToMinutes(session.endTime) ?: return@mapNotNull null
-                if (startM < endM) ClassTimeRange(startM, endM) else null
-            }
-            val mergedRanges = mergeClassRanges(ranges)
-
-            mergedRanges.forEachIndexed { index, range ->
-                val startHour = range.startMinute / 60
-                val startMinute = range.startMinute % 60
-                val endHour = range.endMinute / 60
-                val endMinute = range.endMinute % 60
-
-                val muteAlarmId = 3_000_000 + (dayOfWeek.value * 100) + index
-                val unmuteAlarmId = 6_000_000 + (dayOfWeek.value * 100) + index
-
-                // Check if currently within this merged active study block
-                if (dayOfWeek == currentDayOfWeek) {
-                    val bufferStartMin = range.startMinute - dndBufferMins
-                    if (currentMinuteOfDay >= bufferStartMin && currentMinuteOfDay < range.endMinute) {
-                        anyClassActiveNow = true
-                    }
-                }
-
-                // Schedule Mute alarm (at class block start minus buffer minutes)
-                try {
-                    var muteTime = now
-                        .with(java.time.temporal.TemporalAdjusters.nextOrSame(dayOfWeek))
-                        .withHour(startHour)
-                        .withMinute(startMinute)
-                        .withSecond(0)
-                        .withNano(0)
-                        .minusMinutes(dndBufferMins.toLong())
-                    if (!muteTime.isAfter(now)) muteTime = muteTime.plusWeeks(1)
-                    val muteMillis = muteTime.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                    scheduleStudyModeActionAlarm(context, muteAlarmId, "mute", muteMillis)
-                } catch (e: Exception) {
-                    android.util.Log.e("AlarmScheduler", "Failed mute alarm for $dayOfWeek range $range", e)
-                }
-
-                // Schedule Unmute alarm (at class block end)
-                try {
-                    var unmuteTime = now
-                        .with(java.time.temporal.TemporalAdjusters.nextOrSame(dayOfWeek))
-                        .withHour(endHour)
-                        .withMinute(endMinute)
-                        .withSecond(0)
-                        .withNano(0)
-                    if (!unmuteTime.isAfter(now)) unmuteTime = unmuteTime.plusWeeks(1)
-                    val unmuteMillis = unmuteTime.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                    scheduleStudyModeActionAlarm(context, unmuteAlarmId, "unmute", unmuteMillis)
-                } catch (e: Exception) {
-                    android.util.Log.e("AlarmScheduler", "Failed unmute alarm for $dayOfWeek range $range", e)
-                }
-            }
+        val zone = ZoneId.systemDefault()
+        val scheduledIds = mutableSetOf<Int>()
+        triggers.forEach { t ->
+            val ms = t.fireDateTime.atZone(zone).toInstant().toEpochMilli()
+            scheduleStudyModeActionAlarm(context, t.alarmId, t.action, ms)
+            scheduledIds += t.alarmId
         }
+        saveTrackedIds(prefs, TRACKED_STUDY_IDS, scheduledIds)
 
-        // Apply mute/vibrate mode immediately if a class is active right now
         if (anyClassActiveNow) {
-            try {
-                val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-                val hasDndPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                    notificationManager.isNotificationPolicyAccessGranted
-                } else {
-                    true
-                }
-                if (hasDndPermission) {
-                    val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                    val targetMode = if (prefs.getString("study_mode_type", "vibrate") == "mute") {
-                        AudioManager.RINGER_MODE_SILENT
-                    } else {
-                        AudioManager.RINGER_MODE_VIBRATE
-                    }
-
-                    val current = audioManager.ringerMode
-                    val savedRinger = prefs.getInt("saved_ringer_mode", -1)
-                    if (savedRinger == -1) {
-                        prefs.edit().putInt("saved_ringer_mode", current).apply()
-                    }
-
-                    if (current != targetMode) {
-                        audioManager.setRingerMode(targetMode)
-                        android.util.Log.d("AlarmScheduler", "Muted active class immediately with mode $targetMode. Saved ringer mode: ${prefs.getInt("saved_ringer_mode", -1)}")
-                    }
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("AlarmScheduler", "Failed to immediately mute active class", e)
-            }
+            applyStudyModeRinger(context, prefs)
         }
     }
 
+    internal fun restoreSavedRingerIfNeeded(context: Context, prefs: SharedPreferences) {
+        try {
+            val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            val hasDndPermission = notificationManager.isNotificationPolicyAccessGranted
+            if (hasDndPermission) {
+                val saved = prefs.getInt("saved_ringer_mode", -1)
+                if (saved != -1) {
+                    val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                    audioManager.setRingerMode(saved)
+                    prefs.edit().putInt("saved_ringer_mode", -1).apply()
+                    Log.d(TAG, "Restored ringer mode: $saved")
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to restore ringer mode", e)
+        }
+    }
+
+    private fun applyStudyModeRinger(context: Context, prefs: SharedPreferences) {
+        try {
+            val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            val hasDndPermission = notificationManager.isNotificationPolicyAccessGranted
+            if (hasDndPermission) {
+                val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                val targetMode = if (prefs.getString("study_mode_type", "vibrate") == "mute") {
+                    AudioManager.RINGER_MODE_SILENT
+                } else {
+                    AudioManager.RINGER_MODE_VIBRATE
+                }
+                val current = audioManager.ringerMode
+                val savedRinger = prefs.getInt("saved_ringer_mode", -1)
+                if (savedRinger == -1) {
+                    prefs.edit().putInt("saved_ringer_mode", current).apply()
+                }
+                if (current != targetMode) {
+                    audioManager.setRingerMode(targetMode)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to immediately mute active class", e)
+        }
+    }
 
     fun rescheduleAllTaskReminders(
         context: Context,
-        tasks: List<com.anish18.classflow.core.data.model.Task>,
+        tasks: List<Task>,
         courses: List<Course>,
         enabled: Boolean,
-        bufferMinutes: Int
-    ) {
-        // Cancel all existing task alarms
-        tasks.forEach { task ->
-            cancelReminder(context, taskAlarmId(task.id))
+        bufferMinutes: Int,
+        activeSemester: Semester? = null
+    ) = synchronized(scheduleLock) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        cancelAllTrackedAndExtra(context, prefs, TRACKED_TASK_IDS, tasks.map { taskAlarmId(it.id) })
+
+        if (!enabled) return@synchronized
+
+        val now = LocalDateTime.now()
+        val zone = ZoneId.systemDefault()
+        val plans = computeTaskReminderTriggers(tasks, courses, activeSemester, enabled, bufferMinutes, now)
+        val scheduledIds = mutableSetOf<Int>()
+
+        plans.forEach { plan ->
+            val timeInMillis = plan.fireDateTime.atZone(zone).toInstant().toEpochMilli()
+            scheduleExactAlarm(
+                context = context,
+                id = plan.alarmId,
+                title = plan.title,
+                message = plan.message,
+                timeInMillis = timeInMillis,
+                isRecurring = false,
+                extraType = "task",
+                taskId = plan.taskId
+            )
+            scheduledIds += plan.alarmId
         }
-
-        if (!enabled) return
-
-        val now = java.time.LocalDateTime.now()
-        val courseMap = courses.associateBy { it.id }
-
-        tasks.filter { it.status.equals("pending", ignoreCase = true) && it.dueDate != null }.forEach { task ->
-            try {
-                val dateStr = task.dueDate!!.trim() // yyyy-MM-dd
-                val timeStr = (task.dueTime ?: "23:59").trim() // HH:mm
-                
-                val dateParts = dateStr.split("-")
-                val year = dateParts[0].toInt()
-                val month = dateParts[1].toInt()
-                val day = dateParts[2].toInt()
-
-                val timeParts = timeStr.split(":")
-                val hour = timeParts[0].toInt()
-                val minute = timeParts[1].toInt()
-
-                val dueDateTime = java.time.LocalDateTime.of(year, month, day, hour, minute)
-                var reminderDateTime = dueDateTime.minusMinutes(bufferMinutes.toLong())
-
-                if (!reminderDateTime.isAfter(now)) {
-                    if (dueDateTime.isAfter(now)) {
-                        // Task is still in the future! Trigger reminder immediately (2 seconds from now)
-                        reminderDateTime = now.plusSeconds(2)
-                    } else {
-                        // Task is already in the past, do not schedule
-                        return@forEach
-                    }
-                }
-
-                val timeInMillis = reminderDateTime.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                val course = courseMap[task.courseId]
-                val coursePrefix = if (course != null) "[${course.name}] " else ""
-                val title = "Task Deadline Alert"
-                val message = "$coursePrefix\"${task.title}\" is due in $bufferMinutes mins!"
-
-                scheduleExactAlarm(
-                    context = context,
-                    id = taskAlarmId(task.id),
-                    title = title,
-                    message = message,
-                    timeInMillis = timeInMillis,
-                    isRecurring = false
-                )
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
+        saveTrackedIds(prefs, TRACKED_TASK_IDS, scheduledIds)
     }
 
-    private fun parseExamTime(timeStr: String): java.time.LocalTime? {
-        val trimmed = timeStr.trim()
-        return try {
-            val upper = trimmed.uppercase(java.util.Locale.US)
-            if (upper.endsWith("AM") || upper.endsWith("PM")) {
-                val parts = upper.replace("AM", "").replace("PM", "").trim().split(":")
-                var hour = parts[0].toInt()
-                val min = parts[1].toInt()
-                if (upper.endsWith("PM") && hour < 12) hour += 12
-                if (upper.endsWith("AM") && hour == 12) hour = 0
-                java.time.LocalTime.of(hour, min)
-            } else {
-                val parts = trimmed.split(":")
-                java.time.LocalTime.of(parts[0].toInt(), parts[1].toInt())
-            }
-        } catch (e: Exception) {
-            null
-        }
-    }
+    internal fun parseExamTime(timeStr: String): LocalTime? = TimeParser.parseLocalTimeOrNull(timeStr)
 
     fun rescheduleAllExamReminders(
         context: Context,
         exams: List<Exam>,
         courses: List<Course>,
-        enabled: Boolean = true
-    ) {
-        // Cancel all existing exam alarms first
-        exams.forEach { exam ->
-            cancelReminder(context, examAlarmId(exam.id))
+        enabled: Boolean = true,
+        activeSemester: Semester? = null
+    ) = synchronized(scheduleLock) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        cancelAllTrackedAndExtra(context, prefs, TRACKED_EXAM_IDS, exams.map { examAlarmId(it.id) })
+
+        if (!enabled || activeSemester == null) return@synchronized
+
+        val now = LocalDateTime.now()
+        val zone = ZoneId.systemDefault()
+        val plans = computeExamReminderTriggers(exams, courses, activeSemester, enabled, now)
+        val scheduledIds = mutableSetOf<Int>()
+
+        plans.forEach { plan ->
+            val timeInMillis = plan.fireDateTime.atZone(zone).toInstant().toEpochMilli()
+            scheduleExactAlarm(
+                context = context,
+                id = plan.alarmId,
+                title = plan.title,
+                message = plan.message,
+                timeInMillis = timeInMillis,
+                courseId = plan.courseId,
+                isRecurring = false,
+                extraType = "exam",
+                examId = plan.examId
+            )
+            scheduledIds += plan.alarmId
         }
-
-        if (!enabled) return
-
-        val now = java.time.LocalDateTime.now()
-        val courseMap = courses.associateBy { it.id }
-
-        exams.filter { !it.isCompleted }.forEach { exam ->
-            try {
-                val dateStr = exam.examDate.trim() // yyyy-MM-dd
-                val timeRaw = exam.examTime.trim() // "09:00 AM" or "09:00"
-                
-                val localTime = parseExamTime(timeRaw) ?: return@forEach
-                val dateParts = dateStr.split("-")
-                if (dateParts.size < 3) return@forEach
-                val year = dateParts[0].toInt()
-                val month = dateParts[1].toInt()
-                val day = dateParts[2].toInt()
-
-                val examDateTime = java.time.LocalDateTime.of(year, month, day, localTime.hour, localTime.minute)
-                val bufferMins = exam.reminderMinutesBefore.toLong().coerceAtLeast(10L)
-                var reminderDateTime = examDateTime.minusMinutes(bufferMins)
-
-                if (!reminderDateTime.isAfter(now)) {
-                    if (examDateTime.isAfter(now)) {
-                        reminderDateTime = now.plusSeconds(2)
-                    } else {
-                        return@forEach
-                    }
-                }
-
-                val timeInMillis = reminderDateTime.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                val course = courseMap[exam.courseId]
-                val coursePrefix = if (course != null) "[${course.name}] " else ""
-                val title = "Upcoming Exam: ${exam.title}"
-                val message = "$coursePrefix${exam.examType} starts at ${exam.examTime}${if (!exam.location.isNullOrBlank()) " in ${exam.location}" else ""}"
-
-                scheduleExactAlarm(
-                    context = context,
-                    id = examAlarmId(exam.id),
-                    title = title,
-                    message = message,
-                    timeInMillis = timeInMillis,
-                    courseId = exam.courseId,
-                    isRecurring = false
-                )
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
+        saveTrackedIds(prefs, TRACKED_EXAM_IDS, scheduledIds)
     }
 
-    // ─── Explicit Cancellation Helpers ───────────────────────────────────────────
     fun cancelClassSessionAlarm(context: Context, sessionId: String) {
         cancelReminder(context, classAlarmId(sessionId))
         cancelStudyModeAlarm(context, studyMuteId(sessionId))
         cancelStudyModeAlarm(context, studyUnmuteId(sessionId))
-        cancelLiveClassAlarm(context, liveClassStartId(sessionId))
-        cancelLiveClassAlarm(context, liveClassEndId(sessionId))
+        cancelReminder(context, liveClassStartId(sessionId), NotificationHelper.ACTION_UPDATE_LIVE_CLASS)
+        cancelReminder(context, liveClassEndId(sessionId), NotificationHelper.ACTION_UPDATE_LIVE_CLASS)
+        // Note: Block-merged study mode alarms are recomputed and pruned by scheduleStudyModeAlarms()
+        // via tracked IDs whenever MainApplication observes activeClassesFlow changes.
     }
 
     fun cancelTaskAlarm(context: Context, taskId: String) {
@@ -721,10 +1249,35 @@ object AlarmScheduler {
         cancelReminder(context, examAlarmId(examId))
     }
 
-    // ─── Daily Digest ─────────────────────────────────────────────────────────────
-    private const val DAILY_DIGEST_ID = 999_001
+    internal fun computeNextDigestTrigger(
+        enabled: Boolean,
+        targetTime: LocalTime,
+        activeSemester: Semester?,
+        now: LocalDateTime = LocalDateTime.now()
+    ): LocalDateTime? {
+        if (!enabled || activeSemester == null) return null
+        val today = now.toLocalDate()
+        if (isSemesterEndedOn(today, activeSemester)) return null
 
-    fun scheduleDailyDigest(context: Context, enabled: Boolean, digestTime: String? = null) {
+        val semStart = parseIsoDate(activeSemester.startDate)
+        val semEnd = parseIsoDate(activeSemester.endDate)
+
+        var targetDate = if (now.toLocalTime().isBefore(targetTime)) today else today.plusDays(1)
+        if (semStart != null && targetDate.isBefore(semStart)) {
+            targetDate = semStart
+        }
+        if (semEnd != null && targetDate.isAfter(semEnd)) {
+            return null
+        }
+        return targetDate.atTime(targetTime)
+    }
+
+    fun scheduleDailyDigest(
+        context: Context,
+        enabled: Boolean,
+        digestTime: String? = null,
+        activeSemester: Semester? = null
+    ) = synchronized(scheduleLock) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, NotificationReceiver::class.java).apply {
             putExtra("daily_digest", true)
@@ -734,35 +1287,28 @@ object AlarmScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        if (!enabled) {
-            alarmManager.cancel(pi)
-            return
-        }
-
-        val prefs = context.getSharedPreferences("classflow_prefs", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val timeString = digestTime ?: prefs.getString("morning_digest_time", "07:30") ?: "07:30"
-        val timeParts = timeString.split(":")
-        val targetHour = timeParts.getOrNull(0)?.toIntOrNull() ?: 7
-        val targetMinute = timeParts.getOrNull(1)?.toIntOrNull() ?: 30
+        val parsedTime = parseLocalTime(timeString) ?: LocalTime.of(7, 30)
 
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, targetHour)
-            set(Calendar.MINUTE, targetMinute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-            if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
+        val nextDt = computeNextDigestTrigger(enabled, parsedTime, activeSemester, LocalDateTime.now())
+        if (nextDt == null) {
+            alarmManager.cancel(pi)
+            return@synchronized
         }
 
+        val triggerMillis = nextDt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
             } else {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
             }
         } catch (e: SecurityException) {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
+            Log.w(TAG, "Exact alarm denied for daily digest; falling back to inexact alarm", e)
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.w(TAG, "Failed to schedule daily digest alarm", e)
         }
     }
 }

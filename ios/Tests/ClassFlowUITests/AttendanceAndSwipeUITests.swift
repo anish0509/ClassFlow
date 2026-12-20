@@ -85,7 +85,7 @@ final class AttendanceAndSwipeUITests: XCTestCase {
     }
     
     func testWeekViewSwipeAndDayModeSwipeAndAttendanceMenu() throws {
-        let weekTab = app.tabBars.buttons["Week"]
+        let weekTab = app.tabBars.buttons["Schedule"]
         XCTAssertTrue(weekTab.waitForExistence(timeout: 10))
         weekTab.tap()
 

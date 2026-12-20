@@ -10,7 +10,7 @@ public struct AttendanceDao: Sendable {
     public func getAll() throws -> [Attendance] {
         try engine.query("SELECT * FROM attendance ORDER BY date DESC, markedAt DESC;") { row in
             Self.map(row)
-        }
+        }.compactMap { $0 }
     }
     
     public func getForCourse(_ courseId: String) throws -> [Attendance] {
@@ -19,40 +19,44 @@ public struct AttendanceDao: Sendable {
             bindings: [.text(courseId)]
         ) { row in
             Self.map(row)
-        }
+        }.compactMap { $0 }
     }
     
     public func getForClassAndDate(classId: String, courseId: String? = nil, date: String) throws -> Attendance? {
         if Self.isManualClassId(classId) {
             if let courseId {
                 return try engine.queryOne(
-                    "SELECT * FROM attendance WHERE classId IS NULL AND courseId = ? AND date = ? LIMIT 1;",
+                    "SELECT * FROM attendance WHERE classId IS NULL AND courseId = ? AND date = ? ORDER BY markedAt DESC, rowid DESC LIMIT 1;",
                     bindings: [.text(courseId), .text(date)]
-                ) { row in Self.map(row) }
+                ) { row in Self.map(row) } ?? nil
             }
             return try engine.queryOne(
-                "SELECT * FROM attendance WHERE classId IS NULL AND date = ? LIMIT 1;",
+                "SELECT * FROM attendance WHERE classId IS NULL AND date = ? ORDER BY markedAt DESC, rowid DESC LIMIT 1;",
                 bindings: [.text(date)]
-            ) { row in Self.map(row) }
+            ) { row in Self.map(row) } ?? nil
         }
         return try engine.queryOne(
-            "SELECT * FROM attendance WHERE classId = ? AND date = ? LIMIT 1;",
+            "SELECT * FROM attendance WHERE classId = ? AND date = ? ORDER BY markedAt DESC, rowid DESC LIMIT 1;",
             bindings: [.text(classId), .text(date)]
         ) { row in
             Self.map(row)
-        }
+        } ?? nil
     }
     
     public func getById(_ id: String) throws -> Attendance? {
         try engine.queryOne("SELECT * FROM attendance WHERE id = ? LIMIT 1;", bindings: [.text(id)]) { row in
             Self.map(row)
-        }
+        } ?? nil
     }
     
     /// Inserts a new attendance record directly (preserving manual records as distinct rows when called with unique id).
     public func insert(_ attendance: Attendance) throws {
         let resolvedClassId = try resolveSessionForeignKey(classId: attendance.classId)
-        try executeUpsert(attendance, resolvedClassId: resolvedClassId)
+        if resolvedClassId != nil {
+            try upsert(attendance)
+        } else {
+            try executeUpsert(attendance, resolvedClassId: nil)
+        }
     }
     
     /// Semantic update-or-insert matching either (classId, date) for scheduled sessions or (courseId, date) for manual logs.
@@ -63,14 +67,14 @@ public struct AttendanceDao: Sendable {
             let existing: Attendance?
             if let fkClassId = resolvedClassId {
                 existing = try engine.queryOne(
-                    "SELECT * FROM attendance WHERE classId = ? AND date = ? LIMIT 1;",
+                    "SELECT * FROM attendance WHERE classId = ? AND date = ? ORDER BY markedAt DESC, rowid DESC LIMIT 1;",
                     bindings: [.text(fkClassId), .text(attendance.date)]
-                ) { row in Self.map(row) }
+                ) { row in Self.map(row) } ?? nil
             } else {
                 existing = try engine.queryOne(
-                    "SELECT * FROM attendance WHERE classId IS NULL AND courseId = ? AND date = ? LIMIT 1;",
+                    "SELECT * FROM attendance WHERE classId IS NULL AND courseId = ? AND date = ? ORDER BY markedAt DESC, rowid DESC LIMIT 1;",
                     bindings: [.text(attendance.courseId), .text(attendance.date)]
-                ) { row in Self.map(row) }
+                ) { row in Self.map(row) } ?? nil
             }
             
             var target = attendance
@@ -146,13 +150,18 @@ public struct AttendanceDao: Sendable {
         return normalized.isEmpty || normalized == "manual" || normalized == "unknown"
     }
     
-    static func map(_ row: SQLiteRow) -> Attendance {
-        Attendance(
+    static func map(_ row: SQLiteRow) -> Attendance? {
+        let rawStatus = row.string("status")
+        guard let status = AttendanceStatus.fromStrict(rawStatus) else {
+            print("[AttendanceDao] Skipping row \(row.string("id")) with unknown status '\(rawStatus)'")
+            return nil
+        }
+        return Attendance(
             id: row.string("id"),
             classId: row.optionalString("classId") ?? "manual",
             courseId: row.string("courseId"),
             date: row.string("date"),
-            status: AttendanceStatus.from(row.string("status")),
+            status: status,
             markedAt: row.string("markedAt"),
             notes: row.optionalString("notes"),
             shiftedToDate: row.optionalString("shiftedToDate"),

@@ -109,9 +109,14 @@ fun LiquidGlassButton(
     val density = LocalDensity.current
     val pressLiftPx = with(density) { pressLift.toPx() }
     val animationScope = rememberCoroutineScope()
-    val interactiveLiquidSpecular = remember(animationScope, isInteractive) {
+    val interactiveLiquidSpecular: LiquidPressRipple? = remember(animationScope, isInteractive) {
         if (isInteractive) LiquidPressRipple(animationScope = animationScope) else null
     }
+    val pressGestureModifier = interactiveLiquidSpecular?.let { pressRipple ->
+        Modifier
+            .then(pressRipple.modifier)
+            .then(pressRipple.gestureModifier)
+    } ?: Modifier
 
     Row(
         modifier
@@ -184,15 +189,7 @@ fun LiquidGlassButton(
                 role = Role.Button,
                 onClick = onClick
             )
-            .then(
-                if (interactiveLiquidSpecular != null) {
-                    Modifier
-                        .then(interactiveLiquidSpecular.modifier)
-                        .then(interactiveLiquidSpecular.gestureModifier)
-                } else {
-                    Modifier
-                }
-            )
+            .then(pressGestureModifier)
             .then(if (height != null) Modifier.height(height) else Modifier)
             .padding(contentPadding),
         horizontalArrangement = horizontalArrangement,

@@ -9,6 +9,9 @@ interface HolidayDao {
     @Query("SELECT * FROM holidays ORDER BY date ASC")
     fun getAllHolidaysFlow(): Flow<List<Holiday>>
 
+    @Query("SELECT * FROM holidays ORDER BY date ASC")
+    suspend fun getAllHolidays(): List<Holiday>
+
     @Query("SELECT * FROM holidays WHERE date = :date")
     suspend fun getHolidaysByDate(date: String): List<Holiday>
 

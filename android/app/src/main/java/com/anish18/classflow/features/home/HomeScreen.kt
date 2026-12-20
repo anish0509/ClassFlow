@@ -47,7 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -130,15 +130,15 @@ fun HomeScreen(
     onOpenFlowAi: () -> Unit = {},
     onCourseClick: (String) -> Unit = {}
 ) {
-    val courses by viewModel.courses.collectAsState()
-    val classes by viewModel.classes.collectAsState()
-    val activeSemester by viewModel.activeSemester.collectAsState()
-    val selectedDate by viewModel.selectedDate.collectAsState()
-    val attendance by viewModel.attendance.collectAsState()
-    val allAttachments by viewModel.allAttachments.collectAsState()
-    val holidays by viewModel.holidays.collectAsState()
-    val tasks by viewModel.tasks.collectAsState()
-    val exams by viewModel.exams.collectAsState()
+    val courses by viewModel.courses.collectAsStateWithLifecycle()
+    val classes by viewModel.classes.collectAsStateWithLifecycle()
+    val activeSemester by viewModel.activeSemester.collectAsStateWithLifecycle()
+    val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
+    val attendance by viewModel.attendance.collectAsStateWithLifecycle()
+    val allAttachments by viewModel.allAttachments.collectAsStateWithLifecycle()
+    val holidays by viewModel.holidays.collectAsStateWithLifecycle()
+    val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val exams by viewModel.exams.collectAsStateWithLifecycle()
     val density = LocalDensity.current
 
     var selectedTaskCardBounds by remember { mutableStateOf<Rect?>(null) }
@@ -796,7 +796,7 @@ fun HomeScreen(
                     showEditExamDialog = false
                     examToEdit = null
                 },
-                onAddExam = { _, _, _, _, _, _, _ -> },
+                onAddExam = { _, _, _, _, _, _, _, _ -> },
                 onUpdateExam = { updated ->
                     viewModel.updateExam(updated)
                     showEditExamDialog = false

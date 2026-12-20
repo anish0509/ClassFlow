@@ -3,29 +3,47 @@ import WidgetKit
 
 struct ClassesTimelineEntry: TimelineEntry {
     let date: Date
-    let snapshot: WidgetSnapshot
+    let snapshot: WidgetSnapshot?
+    let isPlaceholder: Bool
+
+    init(date: Date, snapshot: WidgetSnapshot?, isPlaceholder: Bool = false) {
+        self.date = date
+        self.snapshot = snapshot
+        self.isPlaceholder = isPlaceholder
+    }
 }
 
 struct ClassesTimelineProvider: TimelineProvider {
     func placeholder(in context: Context) -> ClassesTimelineEntry {
-        ClassesTimelineEntry(date: Date(), snapshot: WidgetSnapshot.samplePreview())
+        ClassesTimelineEntry(date: Date(), snapshot: WidgetSnapshot.samplePreview(), isPlaceholder: true)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (ClassesTimelineEntry) -> Void) {
-        let snap = WidgetSnapshotStore.load() ?? WidgetSnapshot.samplePreview()
-        completion(ClassesTimelineEntry(date: Date(), snapshot: snap))
+        if context.isPreview {
+            completion(ClassesTimelineEntry(date: Date(), snapshot: WidgetSnapshotStore.load() ?? WidgetSnapshot.samplePreview(), isPlaceholder: true))
+        } else {
+            completion(ClassesTimelineEntry(date: Date(), snapshot: WidgetSnapshotStore.load()))
+        }
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<ClassesTimelineEntry>) -> Void) {
         let now = Date()
-        let snap = WidgetSnapshotStore.load() ?? WidgetSnapshot.samplePreview()
-        var entries: [ClassesTimelineEntry] = [ClassesTimelineEntry(date: now, snapshot: snap)]
+        guard let snap = WidgetSnapshotStore.load() else {
+            let retry = Calendar.current.date(byAdding: .minute, value: 30, to: now) ?? now.addingTimeInterval(1800)
+            completion(Timeline(entries: [ClassesTimelineEntry(date: now, snapshot: nil)], policy: .after(retry)))
+            return
+        }
 
+        var entries: [ClassesTimelineEntry] = [ClassesTimelineEntry(date: now, snapshot: snap)]
         let cal = Calendar.current
         let todayStart = cal.startOfDay(for: now)
         let todaySchedule = snap.schedule(for: todayStart)
         for cls in todaySchedule.classes {
             if let startDate = cal.date(byAdding: .minute, value: cls.startMinutes, to: todayStart), startDate > now {
+                let countdownStart = cal.date(byAdding: .minute, value: -59, to: startDate) ?? startDate
+                if countdownStart > now {
+                    entries.append(ClassesTimelineEntry(date: countdownStart, snapshot: snap))
+                }
                 entries.append(ClassesTimelineEntry(date: startDate, snapshot: snap))
             }
             if let endDate = cal.date(byAdding: .minute, value: cls.endMinutes, to: todayStart), endDate > now {
@@ -33,7 +51,6 @@ struct ClassesTimelineProvider: TimelineProvider {
             }
         }
 
-        // Pre-populate upcoming midnight rollover + next day's class boundaries from rollingDays.
         if let tomorrowStart = cal.date(byAdding: .day, value: 1, to: todayStart) {
             entries.append(ClassesTimelineEntry(date: tomorrowStart, snapshot: snap))
             let tomorrowSchedule = snap.schedule(for: tomorrowStart)
@@ -49,9 +66,9 @@ struct ClassesTimelineProvider: TimelineProvider {
             let sorted = entries.sorted { $0.date < $1.date }
             completion(Timeline(entries: sorted, policy: .after(dayAfterTomorrow)))
         } else {
-            let nextMidnight = now.addingTimeInterval(3600 * 6)
+            let nextRefresh = now.addingTimeInterval(3600 * 6)
             let sorted = entries.sorted { $0.date < $1.date }
-            completion(Timeline(entries: sorted, policy: .after(nextMidnight)))
+            completion(Timeline(entries: sorted, policy: .after(nextRefresh)))
         }
     }
 }
@@ -60,31 +77,66 @@ struct ClassesScheduleWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: ClassesTimelineEntry
 
+    private var isMissingSnapshot: Bool {
+        entry.snapshot == nil
+    }
+
+    private var isStaleSnapshot: Bool {
+        guard let snap = entry.snapshot, !entry.isPlaceholder else { return false }
+        return !snap.covers(date: entry.date)
+    }
+
     private var daySchedule: (isHoliday: Bool, holidayReason: String?, classes: [WidgetClassEntry]) {
-        entry.snapshot.schedule(for: entry.date)
+        entry.snapshot?.schedule(for: entry.date) ?? (false, nil, [])
     }
 
     var body: some View {
         Group {
-            switch family {
-            case .systemSmall:
-                smallView
-            case .systemMedium:
-                mediumView
-            case .systemLarge:
-                largeView
-            case .accessoryRectangular:
-                accessoryRectangularView
-            case .accessoryCircular:
-                accessoryCircularView
-            default:
-                mediumView
+            if isMissingSnapshot {
+                promptView(icon: "calendar.badge.plus", title: "Open ClassFlow", subtitle: "Sync your timetable to populate this widget.", tint: .cyan)
+            } else if isStaleSnapshot {
+                promptView(icon: "arrow.clockwise.circle", title: "Schedule Outdated", subtitle: "Open ClassFlow to refresh your upcoming week.", tint: .orange)
+            } else {
+                switch family {
+                case .systemSmall:
+                    smallView
+                case .systemMedium:
+                    mediumView
+                case .systemLarge:
+                    largeView
+                case .accessoryRectangular:
+                    accessoryRectangularView
+                case .accessoryCircular:
+                    accessoryCircularView
+                default:
+                    mediumView
+                }
             }
         }
         .widgetURL(URL(string: "classflow://tab/0"))
         .containerBackground(for: .widget) {
             WidgetLiquidGlassContainerBackground(kind: .classes)
         }
+    }
+
+    private func promptView(icon: String, title: String, subtitle: String, tint: Color) -> some View {
+        VStack(alignment: family == .accessoryCircular ? .center : .leading, spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundColor(tint)
+                .widgetAccentable()
+            if family != .accessoryCircular {
+                Text(title)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(.primary)
+                Text(subtitle)
+                    .font(.system(size: 10.5))
+                    .foregroundColor(.secondary)
+                    .lineLimit(2)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: family == .accessoryCircular ? .center : .leading)
     }
 
     private var smallView: some View {
@@ -125,7 +177,7 @@ struct ClassesScheduleWidgetView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .widgetGlassCard(cornerRadius: 13, accent: .green)
                 Spacer(minLength: 0)
-            } else if let nextClass = WidgetTimeStatus.nextRelevantClass(in: entry.snapshot, at: entry.date) {
+            } else if let snap = entry.snapshot, let nextClass = WidgetTimeStatus.nextRelevantClass(in: snap, at: entry.date) {
                 let badge = WidgetTimeStatus.badgeLabel(for: nextClass, at: entry.date)
                 let accent = Color.widgetHex(nextClass.colorHex)
                 VStack(alignment: .leading, spacing: 6) {
@@ -205,7 +257,7 @@ struct ClassesScheduleWidgetView: View {
                         .foregroundColor(.primary)
                 }
                 Spacer()
-                Text(entry.snapshot.semesterName)
+                Text(entry.snapshot?.semesterName ?? "ClassFlow")
                     .font(.system(size: 10, weight: .bold, design: .rounded))
                     .foregroundColor(.cyan)
                     .widgetAccentable()
@@ -280,14 +332,29 @@ struct ClassesScheduleWidgetView: View {
                     .widgetGlassPill(tint: .cyan)
             }
 
-            if sched.classes.isEmpty {
+            if sched.isHoliday {
                 Spacer(minLength: 0)
                 HStack(spacing: 10) {
-                    Image(systemName: sched.isHoliday ? "sun.max.fill" : "checkmark.seal.fill")
+                    Image(systemName: "sun.max.fill")
                         .font(.system(size: 20))
                         .foregroundColor(.green)
                         .widgetAccentable()
-                    Text(sched.isHoliday ? (sched.holidayReason ?? "Academic Holiday") : "No classes today.")
+                    Text(sched.holidayReason ?? "Academic Holiday")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .widgetGlassCard(cornerRadius: 14, accent: .green)
+                Spacer(minLength: 0)
+            } else if sched.classes.isEmpty {
+                Spacer(minLength: 0)
+                HStack(spacing: 10) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.system(size: 20))
+                        .foregroundColor(.green)
+                        .widgetAccentable()
+                    Text("No classes today.")
                         .font(.system(size: 13.5, weight: .medium))
                         .foregroundColor(.secondary)
                 }
@@ -316,7 +383,7 @@ struct ClassesScheduleWidgetView: View {
                 Text(sched.holidayReason ?? "No classes")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            } else if let next = WidgetTimeStatus.nextRelevantClass(in: entry.snapshot, at: entry.date) {
+            } else if let snap = entry.snapshot, let next = WidgetTimeStatus.nextRelevantClass(in: snap, at: entry.date) {
                 Label(next.shortName, systemImage: "graduationcap.fill")
                     .font(.headline)
                     .widgetAccentable()

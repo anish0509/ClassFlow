@@ -29,7 +29,7 @@
             android:layout_weight="1"
             android:layout_height="wrap_content"
             android:text="TODAY'S CLASSES"
-            android:textColor="#E02DD4BF"
+            android:textColor="@color/widget_cyan_tint"
             android:textSize="10sp"
             android:textStyle="bold"
             android:letterSpacing="0.14" />
@@ -38,7 +38,7 @@
             android:id="@+id/widget_progress_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="#FF2DD4BF"
+            android:textColor="@color/widget_cyan_tint"
             android:textSize="10sp"
             android:textStyle="bold"
             android:layout_marginRight="8dp" />
@@ -48,7 +48,7 @@
             android:id="@+id/widget_date_label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="#99FFFFFF"
+            android:textColor="@color/widget_text_muted"
             android:textSize="10sp"
             android:letterSpacing="0.04" />
     </LinearLayout>
@@ -68,7 +68,7 @@
         android:layout_height="match_parent"
         android:gravity="left|center_vertical"
         android:text="You're all clear! ✨"
-        android:textColor="#99FFFFFF"
+        android:textColor="@color/widget_text_muted"
         android:textSize="13sp"
         android:visibility="gone" />
 

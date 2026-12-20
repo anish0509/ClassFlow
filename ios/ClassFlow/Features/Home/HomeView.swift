@@ -466,7 +466,7 @@ public struct HomeView: View {
             .toolbarTitleDisplayMode(.inlineLarge)
             #endif
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .primaryAction) {
                     HStack(spacing: 8) {
                         if !isToday {
                             Button(action: {

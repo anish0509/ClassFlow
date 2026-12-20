@@ -28,7 +28,7 @@ final class SettingsWidgetsAnd24hWeekUITests: XCTestCase {
         attachScreenshot(app, named: "add_menu_liquid_glass")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.3)).tap()
         XCTAssertTrue(course.waitForNonExistence(timeout: 4))
-        app.tabBars.buttons["Week"].tap()
+        app.tabBars.buttons["Schedule"].tap()
         XCTAssertTrue(app.staticTexts["weekHeaderTitle"].waitForExistence(timeout: 5))
         let weekAdd = app.tabBars.buttons["Add"]
         XCTAssertTrue(weekAdd.waitForExistence(timeout: 5))
@@ -56,7 +56,7 @@ final class SettingsWidgetsAnd24hWeekUITests: XCTestCase {
             darkMode.tap()
             let actualDark = (darkMode.value as? String == "1")
             XCTAssertEqual(actualDark, expectedDark, "Dark mode toggle should reflect \(expectedDark)")
-            app.tabBars.buttons["Classes"].tap()
+            app.tabBars.buttons["Courses"].tap()
             XCTAssertTrue(app.navigationBars["My Courses"].waitForExistence(timeout: 5))
 
             // Sample the page gutter, outside the cards and navigation bars.
@@ -81,7 +81,7 @@ final class SettingsWidgetsAnd24hWeekUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        let weekTab = app.tabBars.buttons["Week"]
+        let weekTab = app.tabBars.buttons["Schedule"]
         XCTAssertTrue(weekTab.waitForExistence(timeout: 8))
         weekTab.tap()
 
@@ -118,7 +118,7 @@ final class SettingsWidgetsAnd24hWeekUITests: XCTestCase {
         app.tabBars.buttons["Settings"].tap()
         for (rowID, qrAction, backupAction, sheetTitle) in [
             ("settingsRowShare", "Show QR Code", "Share JSON Backup", "Share QR Code"),
-            ("settingsRowImport", "Scan QR Code", "Paste Backup", "Scan QR Code")
+            ("settingsRowImport", "Scan QR Code", "Import File (.json / .cf1)", "Scan QR Code")
         ] {
             let row = app.buttons[rowID]
             for _ in 0..<4 where !row.isHittable { app.swipeUp() }
@@ -263,22 +263,26 @@ final class SettingsWidgetsAnd24hWeekUITests: XCTestCase {
         attachScreenshot(app, named: "header_dark_today")
 
         // 2. Check Week compact header & toolbar view mode menu (no arrow buttons or date/semester subtitle)
-        app.tabBars.buttons["Week"].tap()
+        app.tabBars.buttons["Schedule"].tap()
         XCTAssertTrue(app.buttons["viewModeMenuButton"].waitForExistence(timeout: 5))
         let weekTitle = app.staticTexts["weekHeaderTitle"]
         XCTAssertTrue(weekTitle.waitForExistence(timeout: 5))
         XCTAssertEqual(weekTitle.label, "Week Schedule")
         XCTAssertLessThan(weekTitle.frame.minY, 130, "Week header title has too much top padding: y=\(weekTitle.frame.minY)")
         XCTAssertLessThan(weekTitle.frame.minX, 40, "Week header title should be left-aligned: x=\(weekTitle.frame.minX)")
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Semester'")).firstMatch.exists)
+        let visibleSemesterLabels = app.staticTexts
+            .matching(NSPredicate(format: "label CONTAINS 'Semester'"))
+            .allElementsBoundByIndex
+            .filter(\.isHittable)
+        XCTAssertTrue(visibleSemesterLabels.isEmpty, "Week header should not show a Semester subtitle")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "identifier IN {'chevron.left', 'chevron.right'}")).firstMatch.exists)
         let weekScroll = app.scrollViews.firstMatch.exists ? app.scrollViews.firstMatch : app
         weekScroll.swipeUp()
         XCTAssertLessThan(weekTitle.frame.minX, 40, "Week header title should stay left-aligned on vertical scroll: x=\(weekTitle.frame.minX)")
         attachScreenshot(app, named: "header_dark_week")
 
-        // 3. Check Classes compact header (no course count subtitle)
-        let classesTab = app.tabBars.buttons["Classes"]
+        // 3. Check Courses compact header (no course count subtitle)
+        let classesTab = app.tabBars.buttons["Courses"]
         XCTAssertTrue(classesTab.waitForExistence(timeout: 5))
         classesTab.tap()
         let classesNav = app.navigationBars["My Courses"]
@@ -310,18 +314,18 @@ final class SettingsWidgetsAnd24hWeekUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         attachScreenshot(app, named: "header_light_settings")
 
-        // Verify Today in Light Mode
-        app.tabBars.buttons["Today"].tap()
+        // Verify Home in Light Mode
+        app.tabBars.buttons["Home"].tap()
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 5))
         attachScreenshot(app, named: "header_light_today")
 
         // Verify Week in Light Mode
-        app.tabBars.buttons["Week"].tap()
+        app.tabBars.buttons["Schedule"].tap()
         XCTAssertTrue(app.buttons["viewModeMenuButton"].waitForExistence(timeout: 5))
         attachScreenshot(app, named: "header_light_week")
 
         // Verify Classes in Light Mode
-        app.tabBars.buttons["Classes"].tap()
+        app.tabBars.buttons["Courses"].tap()
         XCTAssertTrue(app.navigationBars["My Courses"].waitForExistence(timeout: 5))
         attachScreenshot(app, named: "header_light_classes")
 
@@ -355,7 +359,7 @@ final class SettingsWidgetsAnd24hWeekUITests: XCTestCase {
         markCompleted.tap()
 
         // Week screen 24h timeline displays task/exam blocks at scheduled hours
-        app.tabBars.buttons["Week"].tap()
+        app.tabBars.buttons["Schedule"].tap()
         XCTAssertTrue(app.staticTexts["weekHeaderTitle"].waitForExistence(timeout: 5))
         let afternoonScroll = app.scrollViews.firstMatch
         if afternoonScroll.exists {
@@ -367,7 +371,7 @@ final class SettingsWidgetsAnd24hWeekUITests: XCTestCase {
         attachScreenshot(app, named: "week_task_exam_blocks")
 
         // Courses screen displays upgraded Course cards with animated Percentage Rings
-        app.tabBars.buttons["Classes"].tap()
+        app.tabBars.buttons["Courses"].tap()
         XCTAssertTrue(app.navigationBars["My Courses"].waitForExistence(timeout: 5))
         usleep(900_000)
         attachScreenshot(app, named: "courses_animated_rings")
@@ -418,20 +422,28 @@ final class SettingsWidgetsAnd24hWeekUITests: XCTestCase {
         aiButton.tap()
 
         XCTAssertTrue(app.navigationBars["Flow AI"].waitForExistence(timeout: 5))
-        let attendanceChip = app.buttons["Attendance status"].firstMatch
-        XCTAssertTrue(attendanceChip.waitForExistence(timeout: 4))
-        attendanceChip.tap()
+        XCTAssertTrue(app.buttons["Daily briefing"].waitForExistence(timeout: 4))
+
+        let aiInput = app.textFields["Ask about schedule, syllabus, bunks..."]
+        XCTAssertTrue(aiInput.waitForExistence(timeout: 4))
+        aiInput.tap()
+        aiInput.typeText("Attendance status")
+        app.buttons["flowAiSendButton"].tap()
         XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Attendance Overview'")).firstMatch.waitForExistence(timeout: 4)
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Attendance Overview'")).firstMatch.waitForExistence(timeout: 5)
         )
 
         let freeChip = app.buttons["When am I free?"].firstMatch
         if freeChip.exists {
             freeChip.tap()
-            XCTAssertTrue(
-                app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Free Time Today'")).firstMatch.waitForExistence(timeout: 4)
-            )
+        } else {
+            aiInput.tap()
+            aiInput.typeText("When am I free?")
+            app.buttons["flowAiSendButton"].tap()
         }
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Free Time Today'")).firstMatch.waitForExistence(timeout: 5)
+        )
         attachScreenshot(app, named: "flow_ai_assistant")
         app.navigationBars["Flow AI"].buttons["Done"].tap()
         XCTAssertTrue(app.navigationBars["Flow AI"].waitForNonExistence(timeout: 4))
@@ -452,7 +464,6 @@ final class SettingsWidgetsAnd24hWeekUITests: XCTestCase {
         aboutRow.tap()
 
         XCTAssertTrue(app.navigationBars["About ClassFlow"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Official Website"].exists)
         XCTAssertTrue(app.staticTexts["Source Code & Docs"].exists)
         XCTAssertTrue(app.staticTexts["Anish Kumar"].exists)
         XCTAssertTrue(app.staticTexts["Instagram"].exists)
@@ -472,9 +483,8 @@ final class SettingsWidgetsAnd24hWeekUITests: XCTestCase {
         helpRow.tap()
 
         XCTAssertTrue(app.navigationBars["Help & User Guide"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["ClassFlow Handbook"].waitForExistence(timeout: 4))
         let guideSearch = app.textFields["Search guide topics..."]
-        XCTAssertTrue(guideSearch.exists)
+        XCTAssertTrue(guideSearch.waitForExistence(timeout: 4))
         XCTAssertTrue(app.staticTexts["Getting Started & Quick Add"].exists)
         guideSearch.tap()
         guideSearch.typeText("slider")
@@ -508,8 +518,8 @@ final class SettingsWidgetsAnd24hWeekUITests: XCTestCase {
             }
         }
 
-        // 2. Open Classes tab -> Course Details -> verify Goal Slider, no Quick Attendance Log or Attendance History, and Delete Session alert
-        let classesTab = app.tabBars.buttons["Classes"]
+        // 2. Open Courses tab -> Course Details -> verify Goal Menu badge, no Quick Attendance Log or Attendance History, and Delete Session alert
+        let classesTab = app.tabBars.buttons["Courses"]
         XCTAssertTrue(classesTab.waitForExistence(timeout: 6))
         classesTab.tap()
 
@@ -518,15 +528,17 @@ final class SettingsWidgetsAnd24hWeekUITests: XCTestCase {
         aiCourse.tap()
 
         XCTAssertTrue(app.staticTexts["Attendance Status"].waitForExistence(timeout: 5))
-        let goalSlider = app.sliders["courseGoalSlider"]
-        XCTAssertTrue(goalSlider.waitForExistence(timeout: 4), "Course Detail should display an interactive Attendance Goal slider")
+        let goalBadge = app.buttons["courseGoalBadge"]
+        XCTAssertTrue(goalBadge.waitForExistence(timeout: 4), "Course Detail should display an interactive Attendance Goal menu badge")
+        goalBadge.tap()
 
-        let preset85 = app.buttons["goalPreset_85"]
+        let preset85 = app.buttons.matching(NSPredicate(format: "label == '85%' OR label CONTAINS '85%'")).firstMatch
         XCTAssertTrue(preset85.waitForExistence(timeout: 4))
         preset85.tap()
         XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Goal: 85%'")).firstMatch.waitForExistence(timeout: 4),
-            "Course Goal badge should update live when selecting 85% preset"
+            app.buttons.matching(NSPredicate(format: "identifier == 'courseGoalBadge' AND label CONTAINS '85%'")).firstMatch.waitForExistence(timeout: 4)
+                || app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Goal: 85%'")).firstMatch.waitForExistence(timeout: 4),
+            "Course Goal badge should update live when selecting 85%"
         )
         attachScreenshot(app, named: "course_detail_goal_slider")
 

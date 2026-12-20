@@ -18,10 +18,9 @@ public struct NavigationTabItem: Identifiable, Equatable {
 }
 
 /// Official Apple iOS Liquid Glass Floating Tab Bar
-/// Authentic 1:1 match to Apple iOS 27 Liquid Glass design system:
+/// Authentic match to Apple iOS 26 Liquid Glass design system:
 /// - Pure crystalline translucent liquid glass with dynamic real-time refraction
-/// - Luminous specular hairline rim with dual-point refraction lighting
-/// - Fluid liquid droplet active tab indicator with authentic spring stretch & squash physics
+/// - Fluid liquid droplet active tab indicator with spring stretch & squash physics
 /// - Tactile haptic feedback ticks on live tab crossing
 /// - High-contrast SF Pro iconography (outline when inactive, filled when active)
 public struct LiquidGlassBottomTabs: View {
@@ -32,7 +31,7 @@ public struct LiquidGlassBottomTabs: View {
     @Environment(\.colorScheme) private var colorScheme
     @CFState private var dragOffset: CGFloat = 0
     @CFState private var isDragging: Bool = false
-    @CFState private var hoveredTabIndex: Int = 0
+    @CFState private var hoveredTabIndex: Int
     @CFState private var lastHapticTabIndex: Int = -1
     
     public init(
@@ -43,6 +42,7 @@ public struct LiquidGlassBottomTabs: View {
         self.tabs = tabs
         self._selectedIndex = selectedIndex
         self.onTabSelected = onTabSelected
+        self._hoveredTabIndex = CFState(initialValue: selectedIndex.wrappedValue)
     }
     
     public var body: some View {
@@ -52,8 +52,11 @@ public struct LiquidGlassBottomTabs: View {
             let availableWidth = max(0, totalWidth - (horizontalPadding * 2))
             let tabWidth = availableWidth / CGFloat(max(1, tabs.count))
             let indicatorInset: CGFloat = 3
-            let indicatorWidth = tabWidth - (indicatorInset * 2)
-            let baseDropletX = horizontalPadding + (CGFloat(selectedIndex) * tabWidth) + indicatorInset
+            let indicatorWidth = max(1, tabWidth - (indicatorInset * 2))
+            let selectedSlot = tabs.firstIndex(where: { $0.id == selectedIndex }) ?? max(0, min(tabs.count - 1, selectedIndex))
+            let minOffset = -CGFloat(selectedSlot) * tabWidth
+            let maxOffset = CGFloat(max(0, tabs.count - 1 - selectedSlot)) * tabWidth
+            let baseDropletX = horizontalPadding + (CGFloat(selectedSlot) * tabWidth) + indicatorInset
             let currentDropletX = baseDropletX + dragOffset
             
             // Fluid liquid mercury elasticity calculations
@@ -123,11 +126,13 @@ public struct LiquidGlassBottomTabs: View {
                         let isActive = isHoveredTab || (!isDragging && isSelectedTab)
                         
                         Button(action: {
+                            guard tab.id != selectedIndex else { return }
                             #if canImport(UIKit)
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             #endif
                             withAnimation(.spring(response: 0.32, dampingFraction: 0.68)) {
                                 selectedIndex = tab.id
+                                hoveredTabIndex = tab.id
                                 onTabSelected?(tab.id)
                             }
                         }) {
@@ -143,55 +148,33 @@ public struct LiquidGlassBottomTabs: View {
                                     .scaleEffect(isActive ? (isDragging ? 1.14 : 1.06) : 1.0)
                                 
                                 Text(tab.title)
-                                    .font(.system(size: 11, weight: isActive ? .semibold : .medium, design: .default))
+                                    .font(.caption2.weight(isActive ? .semibold : .medium))
                                     .foregroundColor(
                                         isActive
                                             ? (colorScheme == .dark ? Color.white : Color.black)
                                             : (colorScheme == .dark ? Color.white.opacity(0.60) : Color.black.opacity(0.55))
                                     )
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(PlainButtonStyle())
                         .suppressFocusRing()
+                        .accessibilityLabel(tab.title)
+                        .accessibilityAddTraits(isSelectedTab ? .isSelected : [])
                     }
                 }
                 .padding(.horizontal, horizontalPadding)
                 .frame(height: 64)
             }
             .frame(height: 64)
-            // Authentic Apple Liquid Glass Material Backing
-            .background(
-                Capsule(style: .continuous)
-                    .fill(.ultraThinMaterial)
-            )
-            .background(
-                Capsule(style: .continuous)
-                    .fill(colorScheme == .dark ? Color.white.opacity(0.10) : Color.white.opacity(0.40))
-            )
-            // Specular Hairline Perimeter Rim
-            .overlay(
-                Capsule(style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            stops: [
-                                .init(color: Color.white.opacity(0.75), location: 0.0),
-                                .init(color: Color.white.opacity(0.18), location: 0.45),
-                                .init(color: Color.white.opacity(0.45), location: 1.0)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 0.85
-                    )
-            )
-            .shadow(color: Color.black.opacity(0.22), radius: 18, x: 0, y: 8)
-            .shadow(color: Color.black.opacity(0.08), radius: 4, x: 0, y: 2)
-            .glassEffect(.regular.interactive(), in: Capsule())
+            .liquidCapsuleGlass(isInteractive: true)
             .simultaneousGesture(
-                DragGesture(minimumDistance: 0)
+                DragGesture(minimumDistance: 8)
                     .onChanged { value in
+                        guard !tabs.isEmpty else { return }
                         if !isDragging {
                             isDragging = true
                             hoveredTabIndex = selectedIndex
@@ -201,41 +184,51 @@ public struct LiquidGlassBottomTabs: View {
                             #endif
                         }
                         
-                        dragOffset = value.translation.width
+                        dragOffset = max(minOffset, min(maxOffset, value.translation.width))
                         
-                        // Compute live hovered tab index under finger
-                        let rawHoverIndex = selectedIndex + Int(round(dragOffset / max(1, tabWidth)))
-                        let currentHover = max(0, min(tabs.count - 1, rawHoverIndex))
+                        // Compute live hovered tab slot under finger
+                        let rawSlot = selectedSlot + Int(round(dragOffset / max(1, tabWidth)))
+                        let currentSlot = max(0, min(tabs.count - 1, rawSlot))
+                        let currentHoverId = tabs[currentSlot].id
                         
-                        if currentHover != lastHapticTabIndex {
-                            lastHapticTabIndex = currentHover
+                        if currentHoverId != lastHapticTabIndex {
+                            lastHapticTabIndex = currentHoverId
                             #if canImport(UIKit)
                             UISelectionFeedbackGenerator().selectionChanged()
                             #endif
                         }
-                        hoveredTabIndex = currentHover
+                        hoveredTabIndex = currentHoverId
                     }
                     .onEnded { value in
-                        let translation = value.translation.width
+                        guard !tabs.isEmpty else { return }
+                        let translation = max(minOffset, min(maxOffset, value.translation.width))
                         let velocity = value.predictedEndTranslation.width
-                        let predictedOffset = translation + (velocity * 0.2)
+                        let predictedOffset = max(minOffset, min(maxOffset, translation + (velocity * 0.2)))
                         let predictedTabChange = Int(round(predictedOffset / max(1, tabWidth)))
-                        let targetIndex = max(0, min(tabs.count - 1, selectedIndex + predictedTabChange))
+                        let targetSlot = max(0, min(tabs.count - 1, selectedSlot + predictedTabChange))
+                        let targetId = tabs[targetSlot].id
+                        let didChange = targetId != selectedIndex
                         
-                        #if canImport(UIKit)
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        #endif
+                        if didChange {
+                            #if canImport(UIKit)
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            #endif
+                        }
                         
                         withAnimation(.spring(response: 0.32, dampingFraction: 0.68)) {
-                            selectedIndex = targetIndex
+                            selectedIndex = targetId
                             dragOffset = 0
                             isDragging = false
-                            hoveredTabIndex = targetIndex
+                            hoveredTabIndex = targetId
                             lastHapticTabIndex = -1
-                            onTabSelected?(targetIndex)
+                            if didChange {
+                                onTabSelected?(targetId)
+                            }
                         }
                     }
             )
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Navigation bar")
         }
         .frame(height: 64)
     }

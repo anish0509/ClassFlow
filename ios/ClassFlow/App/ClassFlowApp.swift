@@ -5,11 +5,11 @@ import UIKit
 
 @MainActor
 public func handleIncomingURL(_ url: URL) {
-    print("[URL] handleIncomingURL: \(url)")
+    guard url.scheme?.lowercased() == "classflow" else { return }
     let nav = NavigationCoordinator.shared
     let store = TimetableStore.shared
     
-    let host = url.host ?? ""
+    let host = url.host?.lowercased() ?? ""
     let path = url.path
     
     if host == "tab" {
@@ -23,7 +23,7 @@ public func handleIncomingURL(_ url: URL) {
         nav.isSettingsSearchOpen = true
         nav.settingsSearchQuery = query
     } else if host == "tasks" {
-        nav.selectTab(0)
+        nav.activeSheet = .tasks
     } else if host == "ai" {
         nav.activeSheet = .ai
     } else if host == "course" {
@@ -47,11 +47,6 @@ public func handleIncomingURL(_ url: URL) {
     } else if host == "dismiss" {
         nav.showingActionMenu = false
         nav.activeSheet = nil
-    } else if host == "sync" {
-        if let endpoint = LanSyncCrypto.parsePairingURI(url.absoluteString) {
-            nav.pendingLanSyncEndpoint = endpoint
-            nav.selectTab(3)
-        }
     }
 }
 

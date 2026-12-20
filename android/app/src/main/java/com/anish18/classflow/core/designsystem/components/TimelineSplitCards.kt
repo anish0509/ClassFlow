@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -94,21 +95,26 @@ fun parseHexColorSafe(hex: String?, fallback: Color = Color(0xFF007AFF)): Color 
     }
 }
 
+private val AM_PM_TIME_REGEX = Regex("""(\d{1,2}):(\d{2})\s*(AM|PM)""")
+private val PLAIN_TIME_REGEX = Regex("""(\d{1,2}):(\d{2})""")
+
 fun parseMinutesFromTimeString(raw: String?): Int? {
     if (raw.isNullOrBlank()) return null
-    val trimmed = raw.trim().uppercase()
-    val amPm = Regex("""(\d{1,2}):(\d{2})\s*(AM|PM)""").find(trimmed)
+    val trimmed = raw.trim().uppercase(Locale.ROOT)
+    val amPm = AM_PM_TIME_REGEX.find(trimmed)
     if (amPm != null) {
         var hour = amPm.groupValues[1].toIntOrNull() ?: return null
         val minute = amPm.groupValues[2].toIntOrNull() ?: return null
+        if (hour !in 1..12 || minute !in 0..59) return null
         val suffix = amPm.groupValues[3]
         if (suffix == "PM" && hour < 12) hour += 12
         if (suffix == "AM" && hour == 12) hour = 0
         return hour * 60 + minute
     }
-    val plain = Regex("""(\d{1,2}):(\d{2})""").find(trimmed) ?: return null
+    val plain = PLAIN_TIME_REGEX.find(trimmed) ?: return null
     val hour = plain.groupValues[1].toIntOrNull() ?: return null
     val minute = plain.groupValues[2].toIntOrNull() ?: return null
+    if (hour !in 0..23 || minute !in 0..59) return null
     return hour * 60 + minute
 }
 
@@ -116,7 +122,7 @@ fun format24HourTime(raw: String?): String {
     val minutes = parseMinutesFromTimeString(raw) ?: return raw ?: "—"
     val h = (minutes / 60).coerceIn(0, 23)
     val m = (minutes % 60).coerceIn(0, 59)
-    return "%02d:%02d".format(h, m)
+    return "%02d:%02d".format(Locale.US, h, m)
 }
 
 fun formatDurationBadge(startTime: String, endTime: String): String {
@@ -142,16 +148,17 @@ data class BunkForecast(
 )
 
 fun calculateBunkForecast(attended: Int, held: Int, targetGoal: Int): BunkForecast {
-    if (held == 0) {
+    val goal = targetGoal.coerceIn(1, 100)
+    if (held <= 0) {
         return BunkForecast(
-            badgeText = "Target $targetGoal%",
+            badgeText = "Target $goal%",
             badgeColor = Color(0xFF8E8E93),
-            adviceMessage = "No classes held yet. Keep your goal at $targetGoal% once classes begin.",
+            adviceMessage = "No classes held yet. Keep your goal at $goal% once classes begin.",
             safeBunks = 0,
             mustAttend = 0
         )
     }
-    val p = targetGoal / 100.0
+    val p = goal / 100.0
     val currentRatio = attended.toDouble() / held.toDouble()
     return if (currentRatio >= p) {
         val safeBunks = floor((attended.toDouble() / p) - held.toDouble()).toInt().coerceAtLeast(0)
@@ -160,7 +167,7 @@ fun calculateBunkForecast(attended: Int, held: Int, targetGoal: Int): BunkForeca
             BunkForecast(
                 badgeText = "Safe +$safeBunks",
                 badgeColor = badgeColor,
-                adviceMessage = "On track! You can safely skip $safeBunks upcoming class${if (safeBunks == 1) "" else "es"} and still stay ≥$targetGoal%.",
+                adviceMessage = "On track! You can safely skip $safeBunks upcoming class${if (safeBunks == 1) "" else "es"} and still stay ≥$goal%.",
                 safeBunks = safeBunks,
                 mustAttend = 0
             )
@@ -168,12 +175,12 @@ fun calculateBunkForecast(attended: Int, held: Int, targetGoal: Int): BunkForeca
             BunkForecast(
                 badgeText = "On Target",
                 badgeColor = Color(0xFFFF9E29),
-                adviceMessage = "Right on your $targetGoal% goal. Attending your next class keeps a healthy buffer.",
+                adviceMessage = "Right on your $goal% goal. Attending your next class keeps a healthy buffer.",
                 safeBunks = 0,
                 mustAttend = 0
             )
         }
-    } else if (targetGoal >= 100) {
+    } else if (goal >= 100) {
         BunkForecast(
             badgeText = "Below 100%",
             badgeColor = Color(0xFFFF453A),
@@ -187,7 +194,7 @@ fun calculateBunkForecast(attended: Int, held: Int, targetGoal: Int): BunkForeca
         BunkForecast(
             badgeText = "Attend $mustAttend",
             badgeColor = Color(0xFFF25C5C),
-            adviceMessage = "Attend the next $mustAttend consecutive class${if (mustAttend == 1) "" else "es"} to climb back above $targetGoal%.",
+            adviceMessage = "Attend the next $mustAttend consecutive class${if (mustAttend == 1) "" else "es"} to climb back above $goal%.",
             safeBunks = 0,
             mustAttend = mustAttend
         )
@@ -374,34 +381,35 @@ fun TimelineActionPillLabel(
         glowIntensity = 0.18f,
     )
     val pillModifier = modifier
+        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
         .then(if (onPillBounds != null) Modifier.onGloballyPositioned { if (it.isAttached) onPillBounds(it.boundsInWindow()) } else Modifier)
         .graphicsLayer {
             with(pillMotion) { applyTransform() }
             if (isHidden) alpha = 0f
         }
-        .clip(CircleShape)
-    Surface(
-        modifier = pillModifier,
-        shape = CircleShape,
-        color = tint.copy(alpha = if (isEmphasized) 0.17f else 0.14f),
-        border = BorderStroke(0.75.dp, tint.copy(alpha = 0.34f))
-    ) {
-        Box(
-            modifier = Modifier
-                .then(pillMotion.highlightModifier { CircleShape })
-                .then(
-                    if (onClick != null) {
-                        Modifier.liquidGlassButtonInput(
-                            motion = pillMotion,
-                            enabled = !isHidden,
-                            consumesDrag = false,
-                            contentDescription = text,
-                            onClick = onClick
-                        )
-                    } else {
-                        Modifier
-                    }
+    Box(
+        modifier = pillModifier.then(
+            if (onClick != null) {
+                Modifier.liquidGlassButtonInput(
+                    motion = pillMotion,
+                    enabled = !isHidden,
+                    consumesDrag = false,
+                    contentDescription = text,
+                    onClick = onClick
                 )
+            } else {
+                Modifier
+            }
+        ),
+        contentAlignment = Alignment.CenterEnd
+    ) {
+        Surface(
+            modifier = Modifier
+                .clip(CircleShape)
+                .then(pillMotion.highlightModifier { CircleShape }),
+            shape = CircleShape,
+            color = tint.copy(alpha = if (isEmphasized) 0.17f else 0.14f),
+            border = BorderStroke(0.75.dp, tint.copy(alpha = 0.34f))
         ) {
             TimelineActionPillContent(
                 text = text,
@@ -703,11 +711,9 @@ fun ClassSessionGlassCard(
                             tint = pillTint,
                             isEmphasized = isPillMarked,
                             showChevron = true,
-                            modifier = Modifier
-                                .onGloballyPositioned { coords -> onPillBounds(coords.boundsInWindow()) }
-                                .graphicsLayer { alpha = if (isActionPillHidden) 0f else 1f }
-                                .clip(CircleShape)
-                                .clickable(enabled = !isActionPillHidden, onClick = onActionPillClick)
+                            isHidden = isActionPillHidden,
+                            onPillBounds = onPillBounds,
+                            onClick = onActionPillClick
                         )
                     }
                 }
@@ -778,8 +784,6 @@ fun ClassSessionGlassCard(
     }
 }
 
-private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
-
 // MARK: - 2. Task / Assignment Option 1 Split-Time Card (1:1 GlassCard.swift TaskTimelineGlassCard)
 
 @Composable
@@ -788,7 +792,7 @@ fun TaskTimelineGlassCard(
     course: Course?,
     isOverdue: Boolean = false,
     isActionPillHidden: Boolean = false,
-    onToggleComplete: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onToggleComplete: () -> Unit,
     onMoreClick: () -> Unit,
     onPillBounds: (Rect) -> Unit = {},
     modifier: Modifier = Modifier
@@ -893,15 +897,20 @@ fun TaskTimelineGlassCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Icon(
-                        imageVector = if (isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                        contentDescription = if (isCompleted) "Mark task pending" else "Mark task completed",
-                        tint = if (isCompleted) NeonGreen else accentColor,
+                    Box(
                         modifier = Modifier
-                            .size(18.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .clickable(onClick = onToggleComplete)
-                    )
+                            .clickable(onClick = onToggleComplete),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                            contentDescription = if (isCompleted) "Mark task pending" else "Mark task completed",
+                            tint = if (isCompleted) NeonGreen else accentColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
 
                     Text(
                         text = task.title,
@@ -959,7 +968,7 @@ fun ExamTimelineGlassCard(
     exam: Exam,
     course: Course?,
     isActionPillHidden: Boolean = false,
-    onToggleComplete: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onToggleComplete: () -> Unit,
     onMoreClick: () -> Unit,
     onPillBounds: (Rect) -> Unit = {},
     modifier: Modifier = Modifier

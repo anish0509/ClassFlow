@@ -29,8 +29,6 @@
 		B11E48301548483B89912001 /* AppleGlassSDK.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E48301548483B89912001 /* AppleGlassSDK.swift */; };
 		B22E48301548483B89912002 /* NavigationCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A22E48301548483B89912002 /* NavigationCoordinator.swift */; };
 		B46C28A554674695933E292C /* TasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71F05825E2E9400ABF7A05D2 /* TasksView.swift */; };
-		C0EFAFFAF12C4A339BBAF9EE /* iOSTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1170FB4DD0EC4F6F9F173D11 /* iOSTabBar.swift */; };
-		C11E48301548483B89912001 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912001 /* SearchView.swift */; };
 		C11E48301548483B89912002 /* AddExamDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912002 /* AddExamDialog.swift */; };
 		C11E48301548483B89912003 /* AddSemesterDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912003 /* AddSemesterDialog.swift */; };
 		C11E48301548483B89912004 /* AddHolidayDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912004 /* AddHolidayDialog.swift */; };
@@ -46,7 +44,9 @@
 		CF1000000000000000000008 /* ClassFlowLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = WD2000000000000000000008 /* ClassFlowLiveActivityAttributes.swift */; };
 		CF1000000000000000000009 /* SyllabusTopic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000009 /* SyllabusTopic.swift */; };
 		CF100000000000000000000A /* SyllabusTopicDao.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF200000000000000000000A /* SyllabusTopicDao.swift */; };
-		CF100000000000000000000B /* LanSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF200000000000000000000B /* LanSyncService.swift */; };
+		CF100000000000000000000B /* AutoBackupManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF200000000000000000000B /* AutoBackupManager.swift */; };
+		CF100000000000000000000C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = CF200000000000000000000C /* PrivacyInfo.xcprivacy */; };
+		WD100000000000000000000A /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = WD200000000000000000000A /* PrivacyInfo.xcprivacy */; };
 		D50E452595374B07BCF2A7CE /* CourseDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2722E572B6E4412DB1351889 /* CourseDetailView.swift */; };
 		D64ADAE2EFF748D0B271ED16 /* AddClassDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F94E415D46CF42678082D3C3 /* AddClassDialog.swift */; };
 		D731909346764F84BB6D6584 /* Semester.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD465022CA55425E8A17ED24 /* Semester.swift */; };
@@ -122,7 +122,6 @@
 /* Begin PBXFileReference section */
 		05862D6DA1BB45AAB5FA64F6 /* LiquidGlassBottomTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidGlassBottomTabs.swift; sourceTree = "<group>"; };
 		081D9BFECCD4443B83062488 /* AttendanceRing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttendanceRing.swift; sourceTree = "<group>"; };
-		1170FB4DD0EC4F6F9F173D11 /* iOSTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSTabBar.swift; sourceTree = "<group>"; };
 		1B0C02BBF5884C13BA165420 /* Course.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Course.swift; sourceTree = "<group>"; };
 		25F789C364704B68A0370A3D /* WeekView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekView.swift; sourceTree = "<group>"; };
 		2722E572B6E4412DB1351889 /* CourseDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseDetailView.swift; sourceTree = "<group>"; };
@@ -157,8 +156,9 @@
 		CF2000000000000000000007 /* LiveClassActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveClassActivityManager.swift; sourceTree = "<group>"; };
 		CF2000000000000000000009 /* SyllabusTopic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyllabusTopic.swift; sourceTree = "<group>"; };
 		CF200000000000000000000A /* SyllabusTopicDao.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyllabusTopicDao.swift; sourceTree = "<group>"; };
-		CF200000000000000000000B /* LanSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanSyncService.swift; sourceTree = "<group>"; };
-		D11E48301548483B89912001 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
+		CF200000000000000000000B /* AutoBackupManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoBackupManager.swift; sourceTree = "<group>"; };
+		CF200000000000000000000C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		WD200000000000000000000A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		D11E48301548483B89912002 /* AddExamDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddExamDialog.swift; sourceTree = "<group>"; };
 		D11E48301548483B89912003 /* AddSemesterDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddSemesterDialog.swift; sourceTree = "<group>"; };
 		D11E48301548483B89912004 /* AddHolidayDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddHolidayDialog.swift; sourceTree = "<group>"; };
@@ -248,6 +248,7 @@
 				3FF4FD77857944CBA88648C2 /* Assets.xcassets */,
 				461D62FC0AAF43E2A9DF3D1B /* Info.plist */,
 				CF2000000000000000000005 /* ClassFlow.entitlements */,
+				CF200000000000000000000C /* PrivacyInfo.xcprivacy */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -323,7 +324,7 @@
 				CF2000000000000000000001 /* NotificationManager.swift */,
 				CF2000000000000000000002 /* WidgetSnapshotStore.swift */,
 				CF2000000000000000000007 /* LiveClassActivityManager.swift */,
-				CF200000000000000000000B /* LanSyncService.swift */,
+				CF200000000000000000000B /* AutoBackupManager.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -400,7 +401,6 @@
 				9CF9A9A2B63C48D2A6FA57F9 /* Settings */,
 				700E9AC0169B4A508BC11587 /* Assistant */,
 				C8BF134FF32E417D88432A67 /* Dialogs */,
-				E11E48301548483B89912001 /* Search */,
 			);
 			path = Features;
 			sourceTree = "<group>";
@@ -450,20 +450,11 @@
 			path = ClassFlowTests;
 			sourceTree = "<group>";
 		};
-		E11E48301548483B89912001 /* Search */ = {
-			isa = PBXGroup;
-			children = (
-				D11E48301548483B89912001 /* SearchView.swift */,
-			);
-			path = Search;
-			sourceTree = "<group>";
-		};
 		FDE2D999F3ED457294060EB0 /* DesignSystem */ = {
 			isa = PBXGroup;
 			children = (
 				5490636D64854D9FB2005B1E /* CFState.swift */,
 				CF2000000000000000000006 /* CFTheme.swift */,
-				1170FB4DD0EC4F6F9F173D11 /* iOSTabBar.swift */,
 				7DED6DA16B4D4D9291BC962F /* LiquidGlassModifier.swift */,
 				05862D6DA1BB45AAB5FA64F6 /* LiquidGlassBottomTabs.swift */,
 				081D9BFECCD4443B83062488 /* AttendanceRing.swift */,
@@ -494,6 +485,7 @@
 				WD2000000000000000000005 /* ClassFlowWidgetBundle.swift */,
 				WD2000000000000000000006 /* Info.plist */,
 				WD2000000000000000000007 /* ClassFlowWidget.entitlements */,
+				WD200000000000000000000A /* PrivacyInfo.xcprivacy */,
 			);
 			path = ClassFlowWidget;
 			sourceTree = "<group>";
@@ -624,6 +616,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				7B11141155DB45AAB68ACEEE /* Assets.xcassets in Resources */,
+				CF100000000000000000000C /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -631,6 +624,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				WD100000000000000000000A /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -653,14 +647,12 @@
 				F9A0C324B4FC406EBCFF5512 /* TimetableStore.swift in Sources */,
 				119D423E0D2F422481E6266F /* ThemeManager.swift in Sources */,
 				69B60F9C592B481C9FB76E41 /* CFState.swift in Sources */,
-				C0EFAFFAF12C4A339BBAF9EE /* iOSTabBar.swift in Sources */,
 				7AE57A01732E480EA409E429 /* LiquidGlassModifier.swift in Sources */,
 				8521F3E6714B480AB32BB238 /* LiquidGlassBottomTabs.swift in Sources */,
 				DEBD74B055FD44F1A3A80B81 /* AttendanceRing.swift in Sources */,
 				0D93BBDB18C3462885B69051 /* GlassCard.swift in Sources */,
 				B11E48301548483B89912001 /* AppleGlassSDK.swift in Sources */,
 				B22E48301548483B89912002 /* NavigationCoordinator.swift in Sources */,
-				C11E48301548483B89912001 /* SearchView.swift in Sources */,
 				C11E48301548483B89912002 /* AddExamDialog.swift in Sources */,
 				C11E48301548483B89912003 /* AddSemesterDialog.swift in Sources */,
 				C11E48301548483B89912004 /* AddHolidayDialog.swift in Sources */,
@@ -700,7 +692,7 @@
 				CF1000000000000000000008 /* ClassFlowLiveActivityAttributes.swift in Sources */,
 				CF1000000000000000000009 /* SyllabusTopic.swift in Sources */,
 				CF100000000000000000000A /* SyllabusTopicDao.swift in Sources */,
-				CF100000000000000000000B /* LanSyncService.swift in Sources */,
+				CF100000000000000000000B /* AutoBackupManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

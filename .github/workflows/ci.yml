@@ -33,8 +33,8 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run unit tests & build Debug APK
-        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
+      - name: Run unit tests, lint & build Debug APK
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon
 
       - name: Upload JUnit test results
         if: always()
@@ -45,13 +45,16 @@ jobs:
           if-no-files-found: ignore
 
   ios:
-    name: iOS Simulator Build (when Xcode iOS 26+ SDK available)
+    name: macOS SwiftPM & iOS Simulator Build
     runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check available iOS SDK and build if supported
+      - name: Build macOS Swift 6 Preview package
+        run: swift build --package-path ios --product ClassFlowPreview
+
+      - name: Check available iOS SDK and build & test targets if supported
         run: |
           SDK_VER=$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null || echo "0")
           echo "Detected iphonesimulator SDK: $SDK_VER"
@@ -61,7 +64,16 @@ jobs:
               -scheme ClassFlow \
               -destination 'generic/platform=iOS Simulator' \
               CODE_SIGNING_ALLOWED=NO \
-              build
+              build-for-testing
+            SIM_ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; ips=[x['udid'] for k,v in d.items() if 'iOS' in k for x in v if 'iPhone' in x['name']]; print(ips[0] if ips else '')" 2>/dev/null || true)
+            if [ -n "$SIM_ID" ]; then
+              xcodebuild -project ios/ClassFlow.xcodeproj \
+                -scheme ClassFlow \
+                -destination "id=$SIM_ID" \
+                -only-testing:ClassFlowTests \
+                CODE_SIGNING_ALLOWED=NO \
+                test-without-building
+            fi
           else
-            echo "::notice::Skipping iOS build on hosted runner (iOS SDK $SDK_VER < deployment target 26.0)."
+            echo "::notice::Skipping iOS Xcode build on hosted runner (iOS SDK $SDK_VER < deployment target 26.0)."
           fi

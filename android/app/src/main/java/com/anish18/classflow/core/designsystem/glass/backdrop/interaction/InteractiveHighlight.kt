@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
 import com.anish18.classflow.core.designsystem.glass.backdrop.RuntimeShader
 import com.anish18.classflow.core.designsystem.glass.backdrop.asComposeShader
+import com.anish18.classflow.core.designsystem.glass.backdrop.isUsable
 import com.anish18.classflow.core.designsystem.glass.backdrop.isRuntimeShaderSupported
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -96,7 +97,7 @@ half4 main(float2 coord) {
         Modifier.drawWithContent {
             val progress = pressProgressAnimation.value
             if (progress > 0f) {
-                if (shader != null) {
+                if (isRuntimeShaderSupported() && shader != null && shader.isUsable) {
                     drawRect(
                         Color.White.copy(0.08f * progress),
                         blendMode = BlendMode.Plus

@@ -41,6 +41,7 @@ import com.anish18.classflow.core.designsystem.glass.agsl.depth.LiquidDepthInset
 import com.anish18.classflow.core.designsystem.glass.agsl.depth.LiquidDepthInsetElement
 import com.anish18.classflow.core.designsystem.glass.agsl.depth.LiquidDepthShadow
 import com.anish18.classflow.core.designsystem.glass.agsl.depth.LiquidDepthShadowElement
+import com.anish18.classflow.core.designsystem.theme.ThemeState
 
 private val DefaultSpecular = { LiquidSpecular.Default }
 private val DefaultDepthShadow = { LiquidDepthShadow.Default }
@@ -350,6 +351,10 @@ private class DrawLiquidGlassNode(
     }
 
     override fun ContentDrawScope.draw() {
+        if (size.width <= 0f || size.height <= 0f) {
+            drawContent()
+            return
+        }
         if (effectScope.update(this)) {
             observeEffects()
         }
@@ -358,7 +363,8 @@ private class DrawLiquidGlassNode(
         recordLiquidGlassLayer()
         drawLiquidGlassLayer()
         if (!isRenderEffectSupported() && effectScope.legacyFrostStrength > 0f) {
-            drawRect(Color.White.copy(alpha = effectScope.legacyFrostStrength))
+            val fallbackBase = if (ThemeState.isDark) Color(0xFF1C1C1E) else Color.White
+            drawRect(fallbackBase.copy(alpha = effectScope.legacyFrostStrength))
         }
         onDrawSurface?.invoke(this)
         drawContent()

@@ -1,6 +1,6 @@
 import Foundation
 import CryptoKit
-import Compression
+import zlib
 
 /// Serializable snapshot of the database (compatible with legacy JSON & iOS backup export)
 public struct DatabaseSnapshot: Codable, Equatable, Sendable {
@@ -60,12 +60,18 @@ public struct DatabaseSnapshot: Codable, Equatable, Sendable {
 
 public enum BackupImportError: Error, LocalizedError {
     case invalidEncoding
+    case invalidBase64
+    case corruptedCompressedPayload
+    case payloadTooLarge
     case unrecognizedFormat
     case checksumMismatch
     
     public var errorDescription: String? {
         switch self {
         case .invalidEncoding: return "The backup text could not be decoded as UTF-8."
+        case .invalidBase64: return "The compressed CF1 backup contains invalid Base64 data."
+        case .corruptedCompressedPayload: return "The compressed CF1 backup failed integrity verification."
+        case .payloadTooLarge: return "The backup exceeds the maximum allowed decompressed size (16 MB)."
         case .unrecognizedFormat: return "The backup payload does not match any supported ClassFlow format."
         case .checksumMismatch: return "Backup checksum verification failed. The payload may be corrupted or modified."
         }
@@ -79,16 +85,27 @@ public final class TimetableDatabase: @unchecked Sendable {
             let db = try TimetableDatabase(url: primaryURL, migrateLegacyJSONIfNeeded: true)
             return db
         } catch {
-            // Preserve the unreadable file for inspection and recover cleanly rather than crashing.
-            let backupName = "classflow_corrupt_\(Int(Date().timeIntervalSince1970)).sqlite"
-            let backupURL = defaultStorageDirectory().appendingPathComponent(backupName)
-            try? FileManager.default.moveItem(at: primaryURL, to: backupURL)
-            if let recreated = try? TimetableDatabase(url: primaryURL, migrateLegacyJSONIfNeeded: true) {
-                recreated.startupWarningMessage = "Database was repaired after an unexpected storage error (\(error.localizedDescription))."
-                return recreated
+            let isCorruption = (error as? SQLiteError)?.isCorruption == true
+            if isCorruption {
+                // Only quarantine the database file on genuine SQLite corruption (SQLITE_CORRUPT / SQLITE_NOTADB).
+                let stamp = Int(Date().timeIntervalSince1970)
+                for suffix in ["", "-wal", "-shm"] {
+                    let srcURL = URL(fileURLWithPath: primaryURL.path + suffix)
+                    if FileManager.default.fileExists(atPath: srcURL.path) {
+                        let backupName = "classflow_corrupt_\(stamp).sqlite\(suffix)"
+                        let backupURL = defaultStorageDirectory().appendingPathComponent(backupName)
+                        try? FileManager.default.moveItem(at: srcURL, to: backupURL)
+                    }
+                }
+                if let recreated = try? TimetableDatabase(url: primaryURL, migrateLegacyJSONIfNeeded: true) {
+                    recreated.startupWarningMessage = "Database was repaired after detecting file corruption (\(error.localizedDescription)). The original file was quarantined for inspection."
+                    return recreated
+                }
             }
+            // For non-corruption errors (SQLITE_BUSY, disk full, permissions, migration failures),
+            // preserve the user's database file untouched and report the error via startupWarningMessage.
             if let fallbackMemory = try? TimetableDatabase(inMemory: true) {
-                fallbackMemory.startupWarningMessage = "Using temporary in-memory storage because local database could not be opened: \(error.localizedDescription)"
+                fallbackMemory.startupWarningMessage = "Using temporary in-memory storage because local database could not be opened (original file preserved): \(error.localizedDescription)"
                 return fallbackMemory
             }
             preconditionFailure("Unable to initialize ClassFlow database or in-memory fallback: \(error)")
@@ -194,7 +211,12 @@ public final class TimetableDatabase: @unchecked Sendable {
         if candidateData == nil {
             let legacyURL = Self.defaultStorageDirectory().appendingPathComponent(Self.legacyJSONFileName)
             if FileManager.default.fileExists(atPath: legacyURL.path) {
-                candidateData = try? Data(contentsOf: legacyURL)
+                do {
+                    candidateData = try Data(contentsOf: legacyURL)
+                } catch {
+                    print("[TimetableDatabase] Failed reading legacy JSON snapshot at \(legacyURL.path): \(error.localizedDescription)")
+                    startupWarningMessage = "Could not read legacy backup file: \(error.localizedDescription)"
+                }
             }
         }
         
@@ -203,7 +225,12 @@ public final class TimetableDatabase: @unchecked Sendable {
         }
         
         guard let data = candidateData else { return false }
-        guard let snapshot = try? JSONDecoder().decode(DatabaseSnapshot.self, from: data) else {
+        let snapshot: DatabaseSnapshot
+        do {
+            snapshot = try JSONDecoder().decode(DatabaseSnapshot.self, from: data)
+        } catch {
+            print("[TimetableDatabase] Failed decoding legacy JSON snapshot: \(error.localizedDescription)")
+            startupWarningMessage = "Legacy backup file could not be decoded: \(error.localizedDescription)"
             return false
         }
         
@@ -509,9 +536,15 @@ public final class TimetableDatabase: @unchecked Sendable {
         startTime: String,
         endTime: String,
         semesterId: String?,
-        excludeClassId: String? = nil
+        excludeClassId: String? = nil,
+        isExtra: Bool = false,
+        repeatMode: String = "weekly",
+        onDate: String? = nil
     ) throws -> ClassSession? {
         let normalizedTarget = ClassSession.normalizeDay(dayOfWeek)
+        let targetMode = repeatMode.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let normalizedDate = onDate?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetDateObj = (normalizedDate?.isEmpty == false) ? ClassSession.parseDate(normalizedDate!) : nil
         let candidateSessions = try semesterId.map { try classSessionDao.getBySemester($0) }
             ?? classSessionDao.getAll()
         
@@ -521,24 +554,71 @@ public final class TimetableDatabase: @unchecked Sendable {
         
         for session in candidateSessions {
             if session.id == excludeClassId { continue }
-            if session.repeatMode.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "once" {
-                continue
-            }
-            if ClassSession.normalizeDay(session.dayOfWeek) == normalizedTarget {
-                let start2 = session.startMinutes
-                let end2 = session.endMinutes
-                if start1 < end2 && start2 < end1 {
+            let start2 = session.startMinutes
+            let end2 = session.endMinutes
+            guard start1 < end2 && start2 < end1 else { continue }
+
+            let sessionMode = session.repeatMode.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+            // When a concrete date is supplied (e.g. one-off / extra / anchored recurring), check exact date activity.
+            if let targetDateObj {
+                if session.isActive(on: targetDateObj) {
                     return session
                 }
+                continue
+            }
+
+            // One-off or dated extra sessions without a target date do not clash with recurring slots.
+            if targetMode == "once" || isExtra {
+                if sessionMode == "once" || session.isExtra == true {
+                    if let d1 = normalizedDate, !d1.isEmpty, d1 == session.extraDate {
+                        return session
+                    }
+                }
+                continue
+            }
+
+            if sessionMode == "once" || (session.isExtra == true && (session.extraDate?.isEmpty == false)) {
+                continue
+            }
+
+            // Recurring mode overlap checks (weekly / bi-weekly / monthly / yearly)
+            if (targetMode == "monthly" || targetMode == "yearly") && sessionMode == targetMode {
+                if let existingExtra = session.extraDate, let anchor = ClassSession.parseDate(existingExtra) {
+                    let cal = Calendar(identifier: .gregorian)
+                    if let targetAnchor = normalizedDate.flatMap(ClassSession.parseDate) {
+                        if targetMode == "monthly" && cal.component(.day, from: anchor) != cal.component(.day, from: targetAnchor) {
+                            continue
+                        }
+                        if targetMode == "yearly" &&
+                            (cal.component(.month, from: anchor) != cal.component(.month, from: targetAnchor) ||
+                             cal.component(.day, from: anchor) != cal.component(.day, from: targetAnchor)) {
+                            continue
+                        }
+                        return session
+                    }
+                }
+            }
+
+            if ClassSession.normalizeDay(session.dayOfWeek) == normalizedTarget {
+                if (targetMode == "bi-weekly" || targetMode == "biweekly"),
+                   (sessionMode == "bi-weekly" || sessionMode == "biweekly"),
+                   let anchorStr1 = normalizedDate, let anchor1 = ClassSession.parseDate(anchorStr1),
+                   let anchorStr2 = session.extraDate, let anchor2 = ClassSession.parseDate(anchorStr2) {
+                    let cal = Calendar(identifier: .gregorian)
+                    let days = abs(cal.dateComponents([.day], from: cal.startOfDay(for: anchor1), to: cal.startOfDay(for: anchor2)).day ?? 0)
+                    if (days / 7) % 2 != 0 {
+                        continue // Alternating weeks do not clash
+                    }
+                }
+                return session
             }
         }
         return nil
     }
     
     private func timeToMinutes(_ timeStr: String) -> Int {
-        let parts = timeStr.split(separator: ":").compactMap { Int($0) }
-        guard parts.count == 2 else { return 0 }
-        return parts[0] * 60 + parts[1]
+        ClassSession.parseTimeMinutes(timeStr) ?? 0
     }
     
     @discardableResult
@@ -550,6 +630,9 @@ public final class TimetableDatabase: @unchecked Sendable {
         try engine.transaction {
             let existing = try semesterDao.getAll()
             let existingNames = Set(existing.map { $0.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) })
+            var existingSemIds = Set(existing.map(\.id))
+            var existingCourseIds = Set(try courseDao.getAll().map(\.id))
+            var existingClassIds = Set(try classSessionDao.getAll().map(\.id))
             
             var finalName = semester.name.trimmingCharacters(in: .whitespacesAndNewlines)
             if finalName.isEmpty { finalName = "Imported Semester" }
@@ -565,16 +648,33 @@ public final class TimetableDatabase: @unchecked Sendable {
             
             try semesterDao.deactivateAll()
             var finalSemester = semester
+            if existingSemIds.contains(finalSemester.id) {
+                finalSemester.id = UUID().uuidString
+            }
+            existingSemIds.insert(finalSemester.id)
             finalSemester.name = finalName
             finalSemester.isActive = true
             try semesterDao.upsert(finalSemester)
             
+            var courseIdMap: [String: String] = [:]
             for var course in courses {
+                let originalId = course.id
+                if existingCourseIds.contains(course.id) {
+                    course.id = UUID().uuidString
+                }
+                existingCourseIds.insert(course.id)
+                courseIdMap[originalId] = course.id
                 course.semesterId = finalSemester.id
                 try courseDao.upsert(course)
             }
             
             for var session in classes {
+                guard let mappedCourseId = courseIdMap[session.courseId] else { continue }
+                if existingClassIds.contains(session.id) {
+                    session.id = UUID().uuidString
+                }
+                existingClassIds.insert(session.id)
+                session.courseId = mappedCourseId
                 session.semesterId = finalSemester.id
                 try classSessionDao.upsert(session)
             }
@@ -613,11 +713,18 @@ public final class TimetableDatabase: @unchecked Sendable {
                 validCourseIds.insert(course.id)
             }
             
+            let courseSemesters = Dictionary(
+                courses.compactMap { c in c.semesterId.map { (c.id, $0) } },
+                uniquingKeysWith: { first, _ in first }
+            )
             var validClassIds = Set<String>()
             for var session in classes {
                 guard validCourseIds.contains(session.courseId) else { continue }
                 if let sid = session.semesterId, !validSemesterIds.contains(sid) {
                     session.semesterId = nil
+                }
+                if session.semesterId == nil {
+                    session.semesterId = courseSemesters[session.courseId]
                 }
                 try classSessionDao.upsert(session)
                 validClassIds.insert(session.id)
@@ -628,13 +735,16 @@ public final class TimetableDatabase: @unchecked Sendable {
                 if !validClassIds.contains(att.classId) {
                     att.classId = "manual"
                 }
+                let trimmedTs = att.markedAt.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let numeric = Double(trimmedTs), !trimmedTs.isEmpty {
+                    let secs = numeric > 10_000_000_000 ? numeric / 1000.0 : numeric
+                    att.markedAt = ClassSession.isoTimestamp(for: Date(timeIntervalSince1970: secs))
+                } else if trimmedTs.isEmpty {
+                    att.markedAt = ClassSession.isoTimestamp()
+                }
                 try attendanceDao.insert(att)
             }
             
-            let courseSemesters = Dictionary(
-                courses.compactMap { c in c.semesterId.map { (c.id, $0) } },
-                uniquingKeysWith: { first, _ in first }
-            )
             for var task in tasks {
                 if let cid = task.courseId, !validCourseIds.contains(cid) {
                     task.courseId = nil
@@ -658,6 +768,9 @@ public final class TimetableDatabase: @unchecked Sendable {
                 }
                 if let sid = exam.semesterId, !validSemesterIds.contains(sid) {
                     exam.semesterId = nil
+                }
+                if exam.semesterId == nil, let cid = exam.courseId {
+                    exam.semesterId = courseSemesters[cid]
                 }
                 try examDao.upsert(exam)
             }
@@ -698,10 +811,40 @@ public final class TimetableDatabase: @unchecked Sendable {
     
     public func exportJSON() throws -> String {
         let snapshot = try exportSnapshot()
+        let payload = AndroidMinifiedBackupData(
+            sem: snapshot.semesters,
+            crs: snapshot.courses,
+            cls: snapshot.classes,
+            att: snapshot.attendances,
+            tsk: snapshot.tasks,
+            hol: snapshot.holidays,
+            exm: snapshot.exams,
+            syl: snapshot.syllabusTopics ?? [],
+            attachments: snapshot.attachments ?? [],
+            minAttendanceGoal: snapshot.minAttendanceGoal
+        )
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(snapshot)
-        return String(data: data, encoding: .utf8) ?? "{}"
+        encoder.outputFormatting = [.sortedKeys]
+        let payloadData = try encoder.encode(payload)
+        guard let dataObj = try JSONSerialization.jsonObject(with: payloadData) as? [String: Any] else {
+            throw BackupImportError.invalidEncoding
+        }
+        let normalized = Self.canonicalJSONString(dataObj)
+        let checksum = Self.sha256Hex(normalized)
+        let wrapper: [String: Any] = [
+            "metadata": [
+                "schemaVersion": "1.0",
+                "appVersion": "1.0.0",
+                "exportedAt": Int64(Date().timeIntervalSince1970 * 1000)
+            ],
+            "checksum": checksum,
+            "data": dataObj
+        ]
+        let data = try JSONSerialization.data(withJSONObject: wrapper, options: [.prettyPrinted, .sortedKeys])
+        guard let text = String(data: data, encoding: .utf8) else {
+            throw BackupImportError.invalidEncoding
+        }
+        return text
     }
     
     public func importJSON(_ input: String, sharedSemesterOnly: Bool = false) throws {
@@ -716,7 +859,7 @@ public final class TimetableDatabase: @unchecked Sendable {
         
         let decoder = JSONDecoder()
         
-        // 1. Android Unified Backup format: { metadata, checksum, data: { sem, crs, cls, att, tsk, hol, exm } }
+        // 1. Android Unified Backup format: { metadata, checksum, data: { sem, crs, cls, att, tsk, hol, exm, syl, ... } }
         if root["metadata"] != nil, let checksum = root["checksum"] as? String, let dataObj = root["data"] {
             guard !sharedSemesterOnly else { throw BackupImportError.unrecognizedFormat }
             let normalized = Self.canonicalJSONString(dataObj)
@@ -734,7 +877,9 @@ public final class TimetableDatabase: @unchecked Sendable {
                 tasks: payload.tsk,
                 holidays: payload.hol ?? [],
                 exams: payload.exm ?? [],
-                syllabusTopics: payload.syl ?? []
+                attachments: payload.attachments ?? [],
+                syllabusTopics: payload.syl ?? [],
+                minAttendanceGoal: payload.minAttendanceGoal
             )
             return
         }
@@ -766,8 +911,8 @@ public final class TimetableDatabase: @unchecked Sendable {
             var sessions: [ClassSession] = []
             for item in clArr {
                 let cIdx = (item.count > 0 ? (item[0] as? NSNumber)?.intValue : nil) ?? 0
-                guard courses.indices.contains(cIdx) || !courses.isEmpty else { continue }
-                let targetCourseId = courses.indices.contains(cIdx) ? courses[cIdx].id : courses[0].id
+                guard courses.indices.contains(cIdx) else { continue }
+                let targetCourseId = courses[cIdx].id
                 let day = (item.count > 1 ? item[1] as? String : nil) ?? "monday"
                 let start = (item.count > 2 ? item[2] as? String : nil) ?? "09:00"
                 let end = (item.count > 3 ? item[3] as? String : nil) ?? "10:00"
@@ -811,8 +956,7 @@ public final class TimetableDatabase: @unchecked Sendable {
             var sessions: [ClassSession] = []
             for item in clArr {
                 let oldCourseId = (item["ci"] as? String) ?? ""
-                let mappedId = idMap[oldCourseId] ?? courses.first?.id ?? oldCourseId
-                guard !mappedId.isEmpty else { continue }
+                guard let mappedId = idMap[oldCourseId], !mappedId.isEmpty else { continue }
                 let rawRoom = item["r"] as? String
                 let room = (rawRoom?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) ? rawRoom : nil
                 sessions.append(ClassSession(
@@ -875,24 +1019,53 @@ public final class TimetableDatabase: @unchecked Sendable {
             if CFGetTypeID(num) == CFBooleanGetTypeID() {
                 return num.boolValue ? "true" : "false"
             }
-            let doubleVal = num.doubleValue
-            let intVal = num.int64Value
-            if doubleVal == Double(intVal) {
-                return String(intVal)
-            }
-            return num.stringValue
+            return canonicalizeNumber(num)
         } else {
             return "null"
         }
     }
+
+    /// Formats numbers matching Android BigDecimal.stripTrailingZeros() semantics without Double truncation for >2^53 ints.
+    private static func canonicalizeNumber(_ num: NSNumber) -> String {
+        if !CFNumberIsFloatType(num) {
+            let objCType = UInt8(bitPattern: num.objCType.pointee)
+            if objCType == UInt8(ascii: "Q") || objCType == UInt8(ascii: "I") || objCType == UInt8(ascii: "S") || objCType == UInt8(ascii: "C") || objCType == UInt8(ascii: "L") {
+                if num.uint64Value > UInt64(Int64.max) {
+                    return String(num.uint64Value)
+                }
+            }
+            return String(num.int64Value)
+        }
+        let dec = num.decimalValue
+        if dec.isNaN { return "null" }
+        var rounded = Decimal()
+        var copy = dec
+        NSDecimalRound(&rounded, &copy, 0, .plain)
+        if rounded == dec {
+            return NSDecimalNumber(decimal: rounded).stringValue
+        }
+        return num.stringValue
+    }
     
     private static func escapeJSONString(_ s: String) -> String {
-        s
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-            .replacingOccurrences(of: "\n", with: "\\n")
-            .replacingOccurrences(of: "\r", with: "\\r")
-            .replacingOccurrences(of: "\t", with: "\\t")
+        var result = ""
+        result.reserveCapacity(s.count)
+        for scalar in s.unicodeScalars {
+            switch scalar.value {
+            case 0x5C: result += "\\\\"
+            case 0x22: result += "\\\""
+            case 0x08: result += "\\b"
+            case 0x0C: result += "\\f"
+            case 0x0A: result += "\\n"
+            case 0x0D: result += "\\r"
+            case 0x09: result += "\\t"
+            case 0x00...0x1F:
+                result += String(format: "\\u%04x", scalar.value)
+            default:
+                result.unicodeScalars.append(scalar)
+            }
+        }
+        return result
     }
     
     private func decompressQRPayloadIfNeeded(_ payload: String) throws -> String {
@@ -906,100 +1079,82 @@ public final class TimetableDatabase: @unchecked Sendable {
         let remainder = encoded.count % 4
         let padded = remainder == 0 ? encoded : encoded + String(repeating: "=", count: 4 - remainder)
         guard let compressed = Data(base64Encoded: padded) else {
-            return trimmed
+            throw BackupImportError.invalidBase64
         }
-        if let decompressed = Self.gunzip(compressed), let text = String(data: decompressed, encoding: .utf8) {
-            return text
+        let decompressed = try Self.gunzip(compressed)
+        guard let text = String(data: decompressed, encoding: .utf8) else {
+            throw BackupImportError.invalidEncoding
         }
-        return trimmed
+        return text
     }
     
-    private static func gunzip(_ data: Data) -> Data? {
-        // Parse RFC 1952 GZIP header safely, then stream-decompress the DEFLATE payload via Compression.
-        guard data.count > 18,
+    /// RFC 1952 GZIP decompression via zlib (`windowBits = 31`), verifying CRC32 & ISIZE trailers with a 16 MB cap.
+    private static func gunzip(_ data: Data) throws -> Data {
+        guard data.count >= 18,
               data[data.startIndex] == 0x1f,
               data[data.index(after: data.startIndex)] == 0x8b else {
-            return nil
+            throw BackupImportError.corruptedCompressedPayload
         }
-        var offset = 10
-        let flags = data[data.index(data.startIndex, offsetBy: 3)]
-        if (flags & 0x04) != 0 {
-            guard offset + 2 <= data.count else { return nil }
-            let low = Int(data[data.index(data.startIndex, offsetBy: offset)])
-            let high = Int(data[data.index(data.startIndex, offsetBy: offset + 1)])
-            let xlen = low | (high << 8)
-            offset += 2
-            guard offset + xlen <= data.count else { return nil }
-            offset += xlen
-        }
-        if (flags & 0x08) != 0 {
-            while offset < data.count && data[data.index(data.startIndex, offsetBy: offset)] != 0 { offset += 1 }
-            guard offset < data.count else { return nil }
-            offset += 1
-        }
-        if (flags & 0x10) != 0 {
-            while offset < data.count && data[data.index(data.startIndex, offsetBy: offset)] != 0 { offset += 1 }
-            guard offset < data.count else { return nil }
-            offset += 1
-        }
-        if (flags & 0x02) != 0 {
-            guard offset + 2 <= data.count else { return nil }
-            offset += 2
-        }
-        guard offset < data.count - 8 else { return nil }
-        let payloadSlice = data.subdata(in: offset..<(data.count - 8))
 
-        let dummyPtr = UnsafeMutablePointer<UInt8>.allocate(capacity: 1)
-        defer { dummyPtr.deallocate() }
-        var stream = compression_stream(
-            dst_ptr: dummyPtr,
-            dst_size: 0,
-            src_ptr: dummyPtr,
-            src_size: 0,
-            state: nil
-        )
-        guard compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else {
-            return nil
+        var stream = z_stream()
+        let initRc = inflateInit2_(&stream, 31, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size))
+        guard initRc == Z_OK else {
+            throw BackupImportError.corruptedCompressedPayload
         }
-        defer { compression_stream_destroy(&stream) }
+        defer { inflateEnd(&stream) }
 
         let chunkSize = 65_536
-        let maxOutputBytes = 32 * 1024 * 1024
-        let dstBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: chunkSize)
-        defer { dstBuffer.deallocate() }
-
+        let maxOutputBytes = 16 * 1024 * 1024
+        var chunk = [UInt8](repeating: 0, count: chunkSize)
         var output = Data()
-        return payloadSlice.withUnsafeBytes { rawBuffer -> Data? in
-            guard let baseAddress = rawBuffer.bindMemory(to: UInt8.self).baseAddress else { return nil }
-            stream.src_ptr = baseAddress
-            stream.src_size = payloadSlice.count
+
+        try data.withUnsafeBytes { rawBuffer in
+            guard let baseAddress = rawBuffer.bindMemory(to: UInt8.self).baseAddress else {
+                throw BackupImportError.corruptedCompressedPayload
+            }
+            guard data.count <= Int(UInt32.max) else {
+                throw BackupImportError.payloadTooLarge
+            }
+            stream.next_in = UnsafeMutablePointer(mutating: baseAddress)
+            stream.avail_in = uInt(data.count)
 
             while true {
-                stream.dst_ptr = dstBuffer
-                stream.dst_size = chunkSize
-                let status = compression_stream_process(&stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
-                let produced = chunkSize - stream.dst_size
+                var produced = 0
+                let status: Int32 = chunk.withUnsafeMutableBufferPointer { dst in
+                    stream.next_out = dst.baseAddress
+                    stream.avail_out = uInt(chunkSize)
+                    let rc = inflate(&stream, Z_NO_FLUSH)
+                    produced = chunkSize - Int(stream.avail_out)
+                    return rc
+                }
+
                 if produced > 0 {
                     if output.count + produced > maxOutputBytes {
-                        return nil
+                        throw BackupImportError.payloadTooLarge
                     }
-                    output.append(dstBuffer, count: produced)
+                    output.append(contentsOf: chunk[0..<produced])
                 }
-                if status == COMPRESSION_STATUS_END {
-                    return output.isEmpty ? nil : output
+
+                if status == Z_STREAM_END {
+                    return
                 }
-                if status == COMPRESSION_STATUS_ERROR {
-                    return nil
+                if status != Z_OK {
+                    throw BackupImportError.corruptedCompressedPayload
                 }
-                if produced == 0 && stream.src_size == 0 {
-                    return output.isEmpty ? nil : output
+                if produced == 0 && stream.avail_in == 0 {
+                    throw BackupImportError.corruptedCompressedPayload
                 }
             }
         }
+
+        guard !output.isEmpty else {
+            throw BackupImportError.corruptedCompressedPayload
+        }
+        return output
     }
 }
 
-private struct AndroidMinifiedBackupData: Decodable {
+private struct AndroidMinifiedBackupData: Codable {
     let sem: [SemesterItem]
     let crs: [Course]
     let cls: [ClassSession]
@@ -1008,4 +1163,6 @@ private struct AndroidMinifiedBackupData: Decodable {
     let hol: [HolidayItem]?
     let exm: [ExamItem]?
     let syl: [SyllabusTopic]?
+    let attachments: [CourseAttachment]?
+    let minAttendanceGoal: Int?
 }

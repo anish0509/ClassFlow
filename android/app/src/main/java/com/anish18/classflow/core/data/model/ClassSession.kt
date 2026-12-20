@@ -4,6 +4,10 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.anish18.classflow.core.data.util.normalizeDay
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 @Entity(
     tableName = "classes",
@@ -38,96 +42,54 @@ data class ClassSession(
     val floor: String? = null,
     val isExtra: Boolean = false,
     val extraDate: String? = null, // yyyy-MM-dd
-    val repeatMode: String = "weekly" // "once", "weekly", "monthly", "yearly"
+    val repeatMode: String = "weekly" // "once", "weekly", "bi-weekly", "monthly", "yearly"
 )
 
-fun ClassSession.isActiveOnDate(date: java.time.LocalDate): Boolean {
+private fun parseAnchorDateOrNull(raw: String?): LocalDate? {
+    val clean = raw?.trim().orEmpty()
+    if (clean.isEmpty()) return null
+    return runCatching { LocalDate.parse(clean) }.getOrNull()
+}
+
+/** Shared day-of-month clamping used by both [ClassSession.isActiveOnDate] and AlarmScheduler. */
+fun matchesClampedMonthlyDay(date: LocalDate, anchorDate: LocalDate): Boolean {
+    if (date.isBefore(anchorDate)) return false
+    val clampedDay = anchorDate.dayOfMonth.coerceAtMost(date.lengthOfMonth())
+    return date.dayOfMonth == clampedDay
+}
+
+/** Shared month/day clamping (e.g. Feb 29 -> Feb 28 on non-leap years). */
+fun matchesClampedYearlyDate(date: LocalDate, anchorDate: LocalDate): Boolean {
+    if (date.isBefore(anchorDate)) return false
+    if (date.month != anchorDate.month) return false
+    val clampedDay = anchorDate.dayOfMonth.coerceAtMost(date.lengthOfMonth())
+    return date.dayOfMonth == clampedDay
+}
+
+fun ClassSession.isActiveOnDate(date: LocalDate): Boolean {
     val dateStr = date.toString()
-    return when (repeatMode.lowercase()) {
-        "once" -> {
-            extraDate == dateStr
-        }
+    val targetDay = date.dayOfWeek.name.normalizeDay()
+    return when (repeatMode.lowercase(Locale.ROOT)) {
+        "once" -> extraDate?.trim() == dateStr
         "monthly" -> {
-            val anchorDate = extraDate?.let {
-                try { java.time.LocalDate.parse(it) } catch (e: Exception) { null }
-            }
-            if (anchorDate != null) {
-                !date.isBefore(anchorDate) && date.dayOfMonth == anchorDate.dayOfMonth
-            } else {
-                false
-            }
+            val anchorDate = parseAnchorDateOrNull(extraDate) ?: return false
+            matchesClampedMonthlyDay(date, anchorDate)
         }
         "yearly" -> {
-            val anchorDate = extraDate?.let {
-                try { java.time.LocalDate.parse(it) } catch (e: Exception) { null }
-            }
-            if (anchorDate != null) {
-                !date.isBefore(anchorDate) && date.month == anchorDate.month && date.dayOfMonth == anchorDate.dayOfMonth
-            } else {
-                false
-            }
+            val anchorDate = parseAnchorDateOrNull(extraDate) ?: return false
+            matchesClampedYearlyDate(date, anchorDate)
         }
         "bi-weekly", "biweekly" -> {
-            val anchorDate = extraDate?.let {
-                try { java.time.LocalDate.parse(it) } catch (_: Exception) { null }
-            }
-            if (anchorDate != null) {
-                !date.isBefore(anchorDate) &&
-                    java.time.temporal.ChronoUnit.DAYS.between(anchorDate, date) % 14L == 0L
-            } else {
-                false
-            }
+            val anchorDate = parseAnchorDateOrNull(extraDate) ?: return false
+            !date.isBefore(anchorDate) &&
+                ChronoUnit.DAYS.between(anchorDate, date) % 14L == 0L
         }
-        "weekly" -> {
-            val targetDay = when (date.dayOfWeek) {
-                java.time.DayOfWeek.MONDAY -> "Monday"
-                java.time.DayOfWeek.TUESDAY -> "Tuesday"
-                java.time.DayOfWeek.WEDNESDAY -> "Wednesday"
-                java.time.DayOfWeek.THURSDAY -> "Thursday"
-                java.time.DayOfWeek.FRIDAY -> "Friday"
-                java.time.DayOfWeek.SATURDAY -> "Saturday"
-                java.time.DayOfWeek.SUNDAY -> "Sunday"
-                else -> ""
-            }
-            val d = dayOfWeek
-            val normalized = when {
-                d.startsWith("MON", ignoreCase = true) -> "Monday"
-                d.startsWith("TUE", ignoreCase = true) -> "Tuesday"
-                d.startsWith("WED", ignoreCase = true) -> "Wednesday"
-                d.startsWith("THU", ignoreCase = true) -> "Thursday"
-                d.startsWith("FRI", ignoreCase = true) -> "Friday"
-                d.startsWith("SAT", ignoreCase = true) -> "Saturday"
-                d.startsWith("SUN", ignoreCase = true) -> "Sunday"
-                else -> d
-            }
-            normalized.equals(targetDay, ignoreCase = true)
-        }
+        "weekly" -> dayOfWeek.trim().normalizeDay().equals(targetDay, ignoreCase = true)
         else -> {
             if (isExtra) {
-                extraDate == dateStr
+                extraDate?.trim() == dateStr
             } else {
-                val targetDay = when (date.dayOfWeek) {
-                    java.time.DayOfWeek.MONDAY -> "Monday"
-                    java.time.DayOfWeek.TUESDAY -> "Tuesday"
-                    java.time.DayOfWeek.WEDNESDAY -> "Wednesday"
-                    java.time.DayOfWeek.THURSDAY -> "Thursday"
-                    java.time.DayOfWeek.FRIDAY -> "Friday"
-                    java.time.DayOfWeek.SATURDAY -> "Saturday"
-                    java.time.DayOfWeek.SUNDAY -> "Sunday"
-                    else -> ""
-                }
-                val d = dayOfWeek
-                val normalized = when {
-                    d.startsWith("MON", ignoreCase = true) -> "Monday"
-                    d.startsWith("TUE", ignoreCase = true) -> "Tuesday"
-                    d.startsWith("WED", ignoreCase = true) -> "Wednesday"
-                    d.startsWith("THU", ignoreCase = true) -> "Thursday"
-                    d.startsWith("FRI", ignoreCase = true) -> "Friday"
-                    d.startsWith("SAT", ignoreCase = true) -> "Saturday"
-                    d.startsWith("SUN", ignoreCase = true) -> "Sunday"
-                    else -> d
-                }
-                normalized.equals(targetDay, ignoreCase = true)
+                dayOfWeek.trim().normalizeDay().equals(targetDay, ignoreCase = true)
             }
         }
     }

@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anish18.classflow.core.data.model.Semester
 import java.time.LocalDate
@@ -33,37 +36,50 @@ fun AddSemesterLiquidDialog(
     editingSemester: Semester? = null,
     onSaveSemester: ((name: String, startDate: String, endDate: String, isActive: Boolean) -> Unit)? = null
 ) {
-    if (!visible) return
-
-    var name by remember(visible, editingSemester) { mutableStateOf(editingSemester?.name ?: "") }
-    var startLocalDate by remember(visible, editingSemester) {
+    var name by rememberSaveable(editingSemester?.id) { mutableStateOf(editingSemester?.name ?: "") }
+    var startLocalDate by remember(editingSemester?.id) {
         mutableStateOf(
             editingSemester?.startDate?.let {
                 try { LocalDate.parse(it) } catch (_: Exception) { LocalDate.now() }
             } ?: LocalDate.now()
         )
     }
-    var endLocalDate by remember(visible, editingSemester) {
+    var endLocalDate by remember(editingSemester?.id) {
         mutableStateOf(
             editingSemester?.endDate?.let {
                 try { LocalDate.parse(it) } catch (_: Exception) { LocalDate.now().plusMonths(4) }
             } ?: LocalDate.now().plusMonths(4)
         )
     }
-    var isActive by remember(visible, editingSemester) {
+    var isActive by rememberSaveable(editingSemester?.id) {
         mutableStateOf(editingSemester?.isActive ?: true)
     }
     var showStartDatePicker by remember { mutableStateOf(false) }
     var showEndDatePicker by remember { mutableStateOf(false) }
 
+    LaunchedEffect(visible, editingSemester?.id) {
+        if (visible) {
+            name = editingSemester?.name ?: ""
+            startLocalDate = editingSemester?.startDate?.let {
+                try { LocalDate.parse(it) } catch (_: Exception) { LocalDate.now() }
+            } ?: LocalDate.now()
+            endLocalDate = editingSemester?.endDate?.let {
+                try { LocalDate.parse(it) } catch (_: Exception) { LocalDate.now().plusMonths(4) }
+            } ?: LocalDate.now().plusMonths(4)
+            isActive = editingSemester?.isActive ?: true
+            showStartDatePicker = false
+            showEndDatePicker = false
+        }
+    }
+
     val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.US) }
     val canSave = name.trim().isNotEmpty()
 
     LiquidDialog(
-        visible = true,
+        visible = visible,
         onDismissRequest = onDismissRequest,
         title = null,
-        dialogHeight = 9999.dp,
+        dialogHeight = Dp.Infinity,
         topGap = 10.dp,
         cornerRadius = 32.dp,
         avoidNavBar = true,

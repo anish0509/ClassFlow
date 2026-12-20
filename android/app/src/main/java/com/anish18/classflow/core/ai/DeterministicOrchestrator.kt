@@ -20,6 +20,10 @@ class DeterministicOrchestrator @Inject constructor(
 
     private var pendingAction: PendingAction? = null
 
+    fun clearPendingAction() {
+        pendingAction = null
+    }
+
     override suspend fun process(
         userText: String,
         history: List<ChatMessage>,
@@ -27,20 +31,42 @@ class DeterministicOrchestrator @Inject constructor(
         extraImages: List<android.graphics.Bitmap>,
         documentName: String?
     ): AssistantResponse {
-        // Proactively clean up any accidental duplicate courses
-        executor.cleanupDuplicateCourses()
-
         if (imageBitmap != null || extraImages.isNotEmpty()) {
+            pendingAction = null
             val label = documentName ?: "timetable or syllabus image"
             return AssistantResponse(
-                text = "📄 Received **$label**! To extract syllabus topics or classes automatically with Gemini Vision, connect your Gemini API key in Settings (or top header).",
-                suggestions = listOf("Connect Gemini", "Today's schedule", "Show attendance")
+                text = "📄 Received **$label**! Vision scanning requires an active internet connection and valid Gemini API key.",
+                card = ActionCard.ErrorCard(
+                    reason = "Connect internet & verify your Gemini key in Setup to scan images or PDFs.",
+                    canRetry = true
+                ),
+                suggestions = listOf("Setup Gemini", "Today's schedule", "Daily briefing")
             )
         }
 
         // 1. Multi-turn slot filling if a pending action is waiting for user input
         val pending = pendingAction
         if (pending != null) {
+            val maybeNewIntent = IntentParser.parse(userText)
+            val isExplicitPivot = when (maybeNewIntent) {
+                is UserIntent.Unknown, is UserIntent.Greeting -> false
+                is UserIntent.QueryTodaySchedule,
+                is UserIntent.QueryScheduleForDate,
+                is UserIntent.QueryAttendance,
+                is UserIntent.QueryUpcomingTasks,
+                is UserIntent.QueryUpcomingExams,
+                is UserIntent.QueryStats,
+                is UserIntent.QueryDailyBriefing,
+                is UserIntent.QueryWeeklyWorkload,
+                is UserIntent.QueryExamReadiness,
+                is UserIntent.Help,
+                is UserIntent.RevertAction -> true
+                else -> false
+            }
+            if (isExplicitPivot) {
+                pendingAction = null
+                return executeIntent(maybeNewIntent)
+            }
             return handlePendingAction(pending, userText)
         }
 
@@ -69,6 +95,12 @@ class DeterministicOrchestrator @Inject constructor(
                     PendingAction.PendingStep.ASK_REPEAT_MODE -> {
                         val isOnce = q.containsAny("once", "one time", "only once", "one-off", "single", "just this", "only this")
                         val isWeekly = q.containsAny("weekly", "week", "every", "repeat", "regular", "recurring")
+                        if (!isOnce && !isWeekly) {
+                            return AssistantResponse(
+                                text = "Please choose **Repeats weekly** or **Only once** (or say **Cancel**).",
+                                suggestions = listOf("Repeats weekly", "Only once", "Cancel")
+                            )
+                        }
                         val chosenRepeat = if (isOnce) "once" else "weekly"
 
                         if (pending.roomHint.isNullOrBlank() && (pending.defaultRoom.isNullOrBlank() || pending.defaultRoom.equals("TBA", ignoreCase = true))) {
@@ -165,14 +197,13 @@ class DeterministicOrchestrator @Inject constructor(
                 |• "Move today's AI class to 3 PM"
                 |• "Revert back" / "Undo"
                 |
-                |📊 **Attendance & Academics**
-                |• "Show attendance" / "Attendance for AI"
-                |• "Can I bunk?" / "Low attendance"
-                |• "Mark present for CS 305 today" / "I was absent for Math"
-                |• "Overall stats" / "Academic dashboard"
-                |• "Add holiday tomorrow for Diwali"
+                |📊 **Attendance & Smart Audits**
+                |• "Daily briefing" / "Analyze my week"
+                |• "Exam readiness" / "Syllabus status for AI"
+                |• "Show attendance" / "Can I bunk?" / "What if I skip Friday?"
+                |• "Mark present for CS 305 today" / "Add holiday tomorrow for Diwali"
             """.trimMargin(),
-            suggestions = listOf("What's today?", "Show attendance", "Stats overview", "Upcoming exams")
+            suggestions = listOf("Daily briefing", "Today's schedule", "Exam readiness", "Analyze my week")
         )
 
         // ── Query: Today's Schedule ────────────────────────────────────────────
@@ -180,30 +211,30 @@ class DeterministicOrchestrator @Inject constructor(
             val card = executor.getTodaySchedule()
             val todayStr = LocalDate.now().dayOfWeek.name.lowercase()
                 .replaceFirstChar { it.uppercase() }
-            val text = if (card.entries.isEmpty()) {
-                "You have no classes today ($todayStr). Enjoy your free day! 🎉"
-            } else {
-                "Here's your schedule for today ($todayStr) — ${card.entries.size} class${if (card.entries.size > 1) "es" else ""}:"
+            val text = when {
+                card.holidayReason != null -> "🌴 Today ($todayStr) is marked as an Academic Holiday (**${card.holidayReason}**). Classes are muted with zero attendance impact!"
+                card.entries.isEmpty() -> "You have no classes today ($todayStr). Enjoy your free day! 🎉"
+                else -> "Here's your schedule for today ($todayStr) — ${card.entries.size} class${if (card.entries.size > 1) "es" else ""}:"
             }
             AssistantResponse(
                 text = text,
                 card = card,
-                suggestions = listOf("Next class", "When am I free today?", "Pending tasks")
+                suggestions = listOf("Daily briefing", "When am I free today?", "Pending tasks")
             )
         }
 
         // ── Query: Schedule for Specific Date ──────────────────────────────────
         is UserIntent.QueryScheduleForDate -> {
             val card = executor.getScheduleForDate(intent.dateStr)
-            val text = if (card.entries.isEmpty()) {
-                "No classes scheduled for ${card.dateLabel}."
-            } else {
-                "Here is the timetable for ${card.dateLabel} (${card.entries.size} class${if (card.entries.size > 1) "es" else ""}):"
+            val text = when {
+                card.holidayReason != null -> "🌴 ${card.dateLabel} is an Academic Holiday (**${card.holidayReason}**). No classes held."
+                card.entries.isEmpty() -> "No classes scheduled for ${card.dateLabel}."
+                else -> "Here is the timetable for ${card.dateLabel} (${card.entries.size} class${if (card.entries.size > 1) "es" else ""}):"
             }
             AssistantResponse(
                 text = text,
                 card = card,
-                suggestions = listOf("Today's schedule", "Upcoming exams", "Stats")
+                suggestions = listOf("Today's schedule", "Upcoming exams", "Analyze my week")
             )
         }
 
@@ -326,11 +357,146 @@ class DeterministicOrchestrator @Inject constructor(
                     |⚡ *Connect Google Gemini in the top header to unlock dynamic AI syllabus generation, multi-week study schedules, and exam preparation.*
                 """.trimMargin()
 
+                val readiness = executor.getExamReadiness(matchedCourse?.name)
                 AssistantResponse(
                     text = text,
-                    suggestions = listOf("Connect Gemini", "Today's schedule", "Upcoming tasks", "When am I free?")
+                    card = if (readiness.items.isNotEmpty()) readiness else null,
+                    suggestions = listOf("Exam readiness", "Today's schedule", "Upcoming tasks", "When am I free?")
                 )
             }
+        }
+
+        // ── Query: Daily Briefing ─────────────────────────────────────────────
+        is UserIntent.QueryDailyBriefing -> {
+            val (summaryText, card) = executor.getDailyBriefing()
+            AssistantResponse(
+                text = summaryText,
+                card = card,
+                suggestions = listOf("Today's schedule", "Exam readiness", "Analyze my week")
+            )
+        }
+
+        // ── Query: Exam Readiness & Syllabus Coverage ─────────────────────────
+        is UserIntent.QueryExamReadiness -> {
+            val card = executor.getExamReadiness(intent.courseHint)
+            AssistantResponse(
+                text = card.summary,
+                card = card,
+                suggestions = listOf("Pending tasks", "When am I free?", "Today's schedule")
+            )
+        }
+
+        // ── Query: Weekly Workload & Clashes ──────────────────────────────────
+        is UserIntent.QueryWeeklyWorkload -> {
+            val card = executor.getWeeklyWorkload()
+            val text = buildString {
+                append("Weekly schedule load: **${"%.1f".format(card.totalHours)} hrs**")
+                card.peakDay?.let { append(" · Peak: **$it**") }
+                if (card.clashes.isNotEmpty()) {
+                    append("\n⚠️ Detected **${card.clashes.size} overlapping clash(es)**.")
+                } else {
+                    append(" · ✅ Zero overlapping classes.")
+                }
+            }
+            AssistantResponse(
+                text = text,
+                card = card,
+                suggestions = listOf("Daily briefing", "Today's schedule", "Exam readiness")
+            )
+        }
+
+        // ── Query & Toggle: Syllabus Checklist ────────────────────────────────
+        is UserIntent.QuerySyllabusStatus -> {
+            val card = executor.getSyllabusStatus(intent.courseHint)
+            val text = if (card.topics.isEmpty()) {
+                "No syllabus topics added for **${card.courseName}** yet. Attach a syllabus PDF or photo anytime!"
+            } else {
+                "**${card.courseName} Syllabus:** ${card.completedCount}/${card.totalCount} topics completed. Tap any topic below to check it off!"
+            }
+            AssistantResponse(
+                text = text,
+                card = card,
+                suggestions = listOf("Exam readiness", "Pending tasks", "Today's schedule")
+            )
+        }
+
+        is UserIntent.ToggleSyllabusTopic -> {
+            val card = executor.toggleSyllabusTopic(intent.topicHint, intent.courseHint, intent.completed)
+            AssistantResponse(
+                text = card.detail,
+                card = card,
+                suggestions = listOf("Exam readiness", "Show attendance", "Today's schedule")
+            )
+        }
+
+        is UserIntent.QueryHolidays -> {
+            val card = executor.getHolidays()
+            val text = if (card.holidays.isEmpty()) {
+                "No academic holidays added yet."
+            } else {
+                "You have **${card.holidays.size} holiday(s)** on your calendar:"
+            }
+            AssistantResponse(
+                text = text,
+                card = card,
+                suggestions = listOf("Today's schedule", "Analyze my week")
+            )
+        }
+
+        is UserIntent.UpdateCourseSettings -> {
+            val card = executor.updateCourseSettings(intent.courseHint, intent.minAttendanceGoal, intent.roomHint)
+            AssistantResponse(
+                text = card.detail,
+                card = card,
+                suggestions = listOf("Show attendance", "Revert back", "Today's schedule")
+            )
+        }
+
+        is UserIntent.RemoveHoliday -> {
+            val card = executor.removeHoliday(intent.dateHint, intent.reasonHint)
+            AssistantResponse(
+                text = card.detail,
+                card = card,
+                suggestions = listOf("Show holidays", "Revert back", "Today's schedule")
+            )
+        }
+
+        is UserIntent.DeleteTask -> {
+            val card = executor.deleteTask(intent.titleHint)
+            AssistantResponse(
+                text = card.detail,
+                card = card,
+                suggestions = listOf("Pending tasks", "Revert back", "Today's schedule")
+            )
+        }
+
+        is UserIntent.CompleteExam -> {
+            val card = executor.markExamDone(intent.titleHint)
+            AssistantResponse(
+                text = card.detail,
+                card = card,
+                suggestions = listOf("Upcoming exams", "Exam readiness", "Revert back")
+            )
+        }
+
+        is UserIntent.DeleteExam -> {
+            val card = executor.deleteExam(intent.titleHint)
+            AssistantResponse(
+                text = card.detail,
+                card = card,
+                suggestions = listOf("Upcoming exams", "Revert back", "Today's schedule")
+            )
+        }
+
+        is UserIntent.SaveSyllabusText -> {
+            val courses = executor.getActiveCourses()
+            val courseName = intent.courseHint ?: courses.firstOrNull()?.name.orEmpty()
+            val card = executor.saveSyllabusTopics(courseName, intent.rawTopicsText)
+            AssistantResponse(
+                text = "${card.action}: ${card.detail}",
+                card = card,
+                suggestions = listOf("Exam readiness", "Syllabus status", "Today's schedule")
+            )
         }
 
         // ── Query: Upcoming Tasks ─────────────────────────────────────────────
@@ -462,7 +628,7 @@ class DeterministicOrchestrator @Inject constructor(
                             startTime = intent.startTime,
                             endTime = intent.endTime,
                             roomHint = intent.roomHint,
-                            repeatMode = intent.repeatMode ?: "weekly"
+                            repeatMode = intent.repeatMode
                         )
                         AssistantResponse(
                             text = "Class added directly to your schedule!",
@@ -643,7 +809,7 @@ class DeterministicOrchestrator @Inject constructor(
             val status = when (intent.statusHint?.lowercase()) {
                 "absent" -> "absent"
                 "cancelled", "canceled" -> "cancelled"
-                else -> "attended"
+                else -> "present"
             }
             val card = executor.markAttendance(intent.courseHint, status, dateStr)
             AssistantResponse(

@@ -5,8 +5,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,9 +14,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -26,17 +23,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anish18.classflow.core.data.repository.AppSettings
 import com.anish18.classflow.core.designsystem.components.BackgroundMesh
-import com.anish18.classflow.core.designsystem.theme.*
 import kotlinx.coroutines.launch
 
 data class OnboardingPage(
@@ -54,7 +50,8 @@ fun OnboardingScreen(
     appSettings: AppSettings,
     onFinished: () -> Unit
 ) {
-    val pages = listOf(
+    val pages = remember {
+        listOf(
         OnboardingPage(
             emoji = "🎓",
             title = "Welcome to\nClassFlow",
@@ -87,15 +84,16 @@ fun OnboardingScreen(
             gradientColors = listOf(Color(0xFF2E1A00), Color(0xFF140C00)),
             accentColor = Color(0xFFFF9F0A)
         ),
-        OnboardingPage(
-            emoji = "✅",
-            title = "Tasks &\nReminders",
-            subtitle = "Stay on top of deadlines",
-            description = "Create tasks linked to your courses, set due dates, and get reminded. Your academic life, perfectly organised.",
-            gradientColors = listOf(Color(0xFF2E0A0A), Color(0xFF140303)),
-            accentColor = Color(0xFFFF453A)
+            OnboardingPage(
+                emoji = "✅",
+                title = "Tasks &\nReminders",
+                subtitle = "Stay on top of deadlines",
+                description = "Create tasks linked to your courses, set due dates, and get reminded. Your academic life, perfectly organised.",
+                gradientColors = listOf(Color(0xFF2E0A0A), Color(0xFF140303)),
+                accentColor = Color(0xFFFF453A)
+            )
         )
-    )
+    }
 
     val pagerState = rememberPagerState(pageCount = { pages.size })
     val scope = rememberCoroutineScope()
@@ -138,22 +136,30 @@ fun OnboardingScreen(
                 horizontalArrangement = Arrangement.End
             ) {
                 AnimatedVisibility(visible = currentPage < pages.size - 1) {
-                    Text(
-                        text = "Skip",
-                        color = Color.White.copy(alpha = 0.5f),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
+                    Box(
                         modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(CircleShape)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
-                                indication = null
+                                indication = null,
+                                role = Role.Button
                             ) {
                                 scope.launch {
                                     appSettings.setHasSeenOnboarding(true)
                                     onFinished()
                                 }
                             }
-                    )
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Skip",
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
 
@@ -266,7 +272,7 @@ fun OnboardingScreen(
                             )
                         }
                         Icon(
-                            imageVector = if (isLastPage) Icons.Default.Check else Icons.Default.ArrowForward,
+                            imageVector = if (isLastPage) Icons.Default.Check else Icons.AutoMirrored.Filled.ArrowForward,
                             contentDescription = null,
                             tint = Color.Black.copy(alpha = 0.75f),
                             modifier = Modifier.size(18.dp)

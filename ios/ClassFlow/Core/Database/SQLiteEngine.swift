@@ -2,22 +2,48 @@ import Foundation
 import SQLite3
 
 public enum SQLiteError: Error, LocalizedError, Equatable {
-    case openFailed(message: String)
-    case prepareFailed(sql: String, message: String)
-    case stepFailed(sql: String, message: String)
-    case executionFailed(sql: String, message: String)
+    case openFailed(message: String, code: Int32? = nil)
+    case prepareFailed(sql: String, message: String, code: Int32? = nil)
+    case stepFailed(sql: String, message: String, code: Int32? = nil)
+    case executionFailed(sql: String, message: String, code: Int32? = nil)
     
+    public var sqliteCode: Int32? {
+        switch self {
+        case .openFailed(_, let code),
+             .prepareFailed(_, _, let code),
+             .stepFailed(_, _, let code),
+             .executionFailed(_, _, let code):
+            return code
+        }
+    }
+
+    public var isCorruption: Bool {
+        guard let code = sqliteCode else { return false }
+        let primary = code & 0xFF
+        return primary == SQLITE_CORRUPT || primary == SQLITE_NOTADB
+    }
+
     public var errorDescription: String? {
         switch self {
-        case .openFailed(let message):
+        case .openFailed(let message, _):
             return "SQLite open failed: \(message)"
-        case .prepareFailed(let sql, let message):
+        case .prepareFailed(let sql, let message, _):
             return "SQLite prepare failed [\(message)] for SQL: \(sql)"
-        case .stepFailed(let sql, let message):
+        case .stepFailed(let sql, let message, _):
             return "SQLite step failed [\(message)] for SQL: \(sql)"
-        case .executionFailed(let sql, let message):
+        case .executionFailed(let sql, let message, _):
             return "SQLite execution failed [\(message)] for SQL: \(sql)"
         }
+    }
+}
+
+extension SQLiteEngine {
+    static func escapedLikePattern(_ query: String) -> String {
+        let escaped = query
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "%", with: "\\%")
+            .replacingOccurrences(of: "_", with: "\\_")
+        return "%\(escaped)%"
     }
 }
 
@@ -132,18 +158,27 @@ public final class SQLiteEngine: @unchecked Sendable {
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
         let rc = sqlite3_open_v2(path, &handle, flags, nil)
         guard rc == SQLITE_OK, let openedDb = handle else {
+            let errCode = handle.map { sqlite3_extended_errcode($0) } ?? rc
             let errMsg = handle.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "Unknown error (\(rc))"
             if let handle { sqlite3_close(handle) }
-            throw SQLiteError.openFailed(message: errMsg)
+            throw SQLiteError.openFailed(message: errMsg, code: errCode)
         }
         self.db = openedDb
         
         try execute("PRAGMA foreign_keys = ON;")
         try execute("PRAGMA busy_timeout = 5000;")
         if path != ":memory:" {
-            // Best-effort WAL mode for concurrency & durability
-            _ = try? execute("PRAGMA journal_mode = WAL;")
-            _ = try? execute("PRAGMA synchronous = NORMAL;")
+            // Best-effort WAL mode for concurrency & durability; log failures rather than ignoring silently.
+            do {
+                try execute("PRAGMA journal_mode = WAL;")
+            } catch {
+                print("[SQLiteEngine] WAL mode setup failed: \(error.localizedDescription)")
+            }
+            do {
+                try execute("PRAGMA synchronous = NORMAL;")
+            } catch {
+                print("[SQLiteEngine] PRAGMA synchronous = NORMAL failed: \(error.localizedDescription)")
+            }
         }
     }
     
@@ -249,16 +284,19 @@ public final class SQLiteEngine: @unchecked Sendable {
             var errPtr: UnsafeMutablePointer<CChar>?
             let rc = sqlite3_exec(db, sql, nil, nil, &errPtr)
             if rc != SQLITE_OK {
+                let errCode = sqlite3_extended_errcode(db)
                 let msg = errPtr.map { String(cString: $0) } ?? String(cString: sqlite3_errmsg(db))
                 sqlite3_free(errPtr)
-                throw SQLiteError.executionFailed(sql: sql, message: msg)
+                throw SQLiteError.executionFailed(sql: sql, message: msg, code: errCode == SQLITE_OK ? rc : errCode)
             }
             return
         }
         
         var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let statement = stmt else {
-            throw SQLiteError.prepareFailed(sql: sql, message: String(cString: sqlite3_errmsg(db)))
+        let prepRc = sqlite3_prepare_v2(db, sql, -1, &stmt, nil)
+        guard prepRc == SQLITE_OK, let statement = stmt else {
+            let errCode = sqlite3_extended_errcode(db)
+            throw SQLiteError.prepareFailed(sql: sql, message: String(cString: sqlite3_errmsg(db)), code: errCode == SQLITE_OK ? prepRc : errCode)
         }
         defer { sqlite3_finalize(statement) }
         
@@ -266,7 +304,8 @@ public final class SQLiteEngine: @unchecked Sendable {
         
         let stepResult = sqlite3_step(statement)
         guard stepResult == SQLITE_DONE || stepResult == SQLITE_ROW else {
-            throw SQLiteError.stepFailed(sql: sql, message: String(cString: sqlite3_errmsg(db)))
+            let errCode = sqlite3_extended_errcode(db)
+            throw SQLiteError.stepFailed(sql: sql, message: String(cString: sqlite3_errmsg(db)), code: errCode == SQLITE_OK ? stepResult : errCode)
         }
     }
     
@@ -276,8 +315,10 @@ public final class SQLiteEngine: @unchecked Sendable {
         }
         
         var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let statement = stmt else {
-            throw SQLiteError.prepareFailed(sql: sql, message: String(cString: sqlite3_errmsg(db)))
+        let prepRc = sqlite3_prepare_v2(db, sql, -1, &stmt, nil)
+        guard prepRc == SQLITE_OK, let statement = stmt else {
+            let errCode = sqlite3_extended_errcode(db)
+            throw SQLiteError.prepareFailed(sql: sql, message: String(cString: sqlite3_errmsg(db)), code: errCode == SQLITE_OK ? prepRc : errCode)
         }
         defer { sqlite3_finalize(statement) }
         
@@ -306,7 +347,13 @@ public final class SQLiteEngine: @unchecked Sendable {
                         rowDict[name] = .double(sqlite3_column_double(statement, colIdx))
                     case SQLITE_TEXT:
                         if let ptr = sqlite3_column_text(statement, colIdx) {
-                            rowDict[name] = .text(String(cString: ptr))
+                            let byteCount = Int(sqlite3_column_bytes(statement, colIdx))
+                            if byteCount > 0 {
+                                let data = Data(bytes: ptr, count: byteCount)
+                                rowDict[name] = .text(String(decoding: data, as: UTF8.self))
+                            } else {
+                                rowDict[name] = .text("")
+                            }
                         } else {
                             rowDict[name] = .text("")
                         }
@@ -314,7 +361,13 @@ public final class SQLiteEngine: @unchecked Sendable {
                         rowDict[name] = .null
                     default:
                         if let ptr = sqlite3_column_text(statement, colIdx) {
-                            rowDict[name] = .text(String(cString: ptr))
+                            let byteCount = Int(sqlite3_column_bytes(statement, colIdx))
+                            if byteCount > 0 {
+                                let data = Data(bytes: ptr, count: byteCount)
+                                rowDict[name] = .text(String(decoding: data, as: UTF8.self))
+                            } else {
+                                rowDict[name] = .text("")
+                            }
                         } else {
                             rowDict[name] = .null
                         }
@@ -324,7 +377,8 @@ public final class SQLiteEngine: @unchecked Sendable {
             } else if rc == SQLITE_DONE {
                 break
             } else {
-                throw SQLiteError.stepFailed(sql: sql, message: String(cString: sqlite3_errmsg(db)))
+                let errCode = sqlite3_extended_errcode(db)
+                throw SQLiteError.stepFailed(sql: sql, message: String(cString: sqlite3_errmsg(db)), code: errCode == SQLITE_OK ? rc : errCode)
             }
         }
         return results
@@ -337,7 +391,20 @@ public final class SQLiteEngine: @unchecked Sendable {
             let rc: Int32
             switch value {
             case .text(let str):
-                rc = sqlite3_bind_text(statement, paramIndex, str, -1, sqliteTransient)
+                let utf8 = Array(str.utf8)
+                rc = utf8.withUnsafeBufferPointer { buf in
+                    if let base = buf.baseAddress {
+                        return sqlite3_bind_text(
+                            statement,
+                            paramIndex,
+                            UnsafeRawPointer(base).assumingMemoryBound(to: CChar.self),
+                            Int32(buf.count),
+                            sqliteTransient
+                        )
+                    } else {
+                        return sqlite3_bind_text(statement, paramIndex, "", 0, sqliteTransient)
+                    }
+                }
             case .integer(let num):
                 rc = sqlite3_bind_int64(statement, paramIndex, num)
             case .double(let num):
@@ -348,7 +415,8 @@ public final class SQLiteEngine: @unchecked Sendable {
                 rc = sqlite3_bind_null(statement, paramIndex)
             }
             if rc != SQLITE_OK {
-                throw SQLiteError.prepareFailed(sql: sql, message: "Bind failed at index \(paramIndex): \(String(cString: sqlite3_errmsg(db)))")
+                let errCode = sqlite3_extended_errcode(db)
+                throw SQLiteError.prepareFailed(sql: sql, message: "Bind failed at index \(paramIndex): \(String(cString: sqlite3_errmsg(db)))", code: errCode == SQLITE_OK ? rc : errCode)
             }
         }
     }

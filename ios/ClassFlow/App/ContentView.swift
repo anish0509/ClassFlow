@@ -14,9 +14,9 @@ public enum AppTab: Int, CaseIterable, Identifiable {
     
     public var title: String {
         switch self {
-        case .today: "Today"
-        case .week: "Week"
-        case .classes: "Classes"
+        case .today: "Home"
+        case .week: "Schedule"
+        case .classes: "Courses"
         case .settings: "Settings"
         case .action: "Add"
         }
@@ -24,10 +24,10 @@ public enum AppTab: Int, CaseIterable, Identifiable {
     
     public var icon: String {
         switch self {
-        case .today: "sun.horizon"
+        case .today: "TabHome"
         case .week: "calendar"
         case .classes: "books.vertical"
-        case .settings: "gearshape"
+        case .settings: "TabSettings"
         case .action: "plus"
         }
     }
@@ -57,24 +57,22 @@ public struct ContentView: View {
     
     public var body: some View {
         TabView(selection: $selectedTab) {
-            Tab("Today", systemImage: "sun.horizon", value: AppTab.today) {
+            Tab("Home", image: "TabHome", value: AppTab.today) {
                 HomeView(
                     onOpenAdd: { nav.showingAddClassSheet = true },
                     onOpenAi: { nav.showingAiSheet = true }
                 )
             }
-            Tab("Week", systemImage: "calendar", value: AppTab.week) {
+            Tab("Schedule", systemImage: "calendar", value: AppTab.week) {
                 WeekView()
             }
-            Tab("Classes", systemImage: "books.vertical", value: AppTab.classes) {
-                ClassesView(
-                    onOpenAdd: { nav.showingAddClassSheet = true }
-                )
+            Tab("Courses", systemImage: "books.vertical", value: AppTab.classes) {
+                ClassesView()
             }
-            Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
+            Tab("Settings", image: "TabSettings", value: AppTab.settings) {
                 SettingsView()
             }
-            if #available(iOS 27.0, *) {
+            if #available(iOS 27.0, macOS 27.0, *) {
                 Tab(
                     selectedTab == .settings ? "Search" : "Add",
                     systemImage: selectedTab == .settings ? "magnifyingglass" : (nav.showingActionMenu ? "xmark" : "plus"),
@@ -146,6 +144,8 @@ public struct ContentView: View {
                     FlowAiView()
                 case .courseDetail(let course):
                     CourseDetailView(course: course)
+                case .tasks:
+                    TasksView()
                 }
             }
             .preferredColorScheme(theme.isDarkMode ? .dark : .light)
@@ -157,9 +157,11 @@ public struct ContentView: View {
                 transaction.disablesAnimations = true
             }
         }
+        #if !os(iOS)
         .onOpenURL { url in
             handleIncomingURL(url)
         }
+        #endif
         .onChange(of: selectedTab) { oldTab, newTab in
             if newTab == .action {
                 selectedTab = oldTab
@@ -540,7 +542,7 @@ extension AnyTransition {
 }
 
 /// Travel as a bead first; reveal the controls only after the glass neck separates.
-struct ActionFission: AnimatableModifier {
+struct ActionFission: ViewModifier, @preconcurrency Animatable {
     var progress: CGFloat
     let source: CGRect
 

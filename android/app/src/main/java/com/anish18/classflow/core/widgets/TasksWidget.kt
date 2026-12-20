@@ -57,15 +57,28 @@ class TasksWidget : GlanceAppWidget() {
         var courseColorMap = emptyMap<String, String>()
 
         try {
-            pendingTasks = db.taskDao().getPendingTasks()
+            val allPending = db.taskDao().getPendingTasks()
             val activeSemester = db.semesterDao().getActiveSemester()
-            if (activeSemester != null) {
+            val activeCourseIds = if (activeSemester != null) {
                 val courses = db.courseDao().getCoursesBySemester(activeSemester.id)
                 coursesShortNameMap = courses.associate {
                     it.id to if (it.shortName.isNotBlank()) it.shortName else it.name.take(6)
                 }
                 courseColorMap = courses.associate { it.id to it.color }
+                courses.map { it.id }.toSet()
+            } else {
+                emptySet()
             }
+            pendingTasks = allPending
+                .filter { it.courseId == null || it.courseId in activeCourseIds }
+                .sortedWith(
+                    compareBy<Task>(
+                        { it.dueDate.isNullOrBlank() },
+                        { it.dueDate?.trim() ?: "" },
+                        { it.dueTime?.trim().orEmpty() },
+                        { it.title }
+                    )
+                )
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -102,13 +115,13 @@ class TasksWidget : GlanceAppWidget() {
             resolveSystemWidgetCornerDp(context)
         }
 
-        val textPrimary = ColorProvider(R.color.widget_text_primary)
-        val textSecondary = ColorProvider(R.color.widget_text_secondary)
-        val textMuted = ColorProvider(R.color.widget_text_muted)
-        val purpleTint = ColorProvider(R.color.widget_purple_tint)
-        val greenTint = ColorProvider(R.color.widget_green_tint)
-        val orangeTint = ColorProvider(R.color.widget_orange_tint)
-        val redTint = ColorProvider(R.color.widget_red_tint)
+        val textPrimary = WidgetColors.textPrimary
+        val textSecondary = WidgetColors.textSecondary
+        val textMuted = WidgetColors.textMuted
+        val purpleTint = WidgetColors.purpleTint
+        val greenTint = WidgetColors.greenTint
+        val orangeTint = WidgetColors.orangeTint
+        val redTint = WidgetColors.redTint
 
         val today = LocalDate.now()
         val overdueCount = pendingTasks.count { task ->

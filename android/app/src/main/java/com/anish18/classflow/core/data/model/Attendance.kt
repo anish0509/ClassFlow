@@ -23,22 +23,32 @@ import androidx.room.PrimaryKey
     ],
     indices = [
         Index(value = ["classId"]),
-        Index(value = ["courseId"])
+        Index(value = ["courseId"]),
+        Index(value = ["classId", "date"], unique = true)
     ]
 )
 data class Attendance(
     @PrimaryKey val id: String,
-    val classId: String,
+    val classId: String? = null,
     val courseId: String,
     val date: String, // yyyy-MM-dd
-    val status: String, // "attended", "absent", "cancelled", "holiday"
-    val markedAt: String, // ISO timestamp
+    val status: String, // "present", "absent", "cancelled", "shifted", "holiday"
+    val markedAt: String, // ISO-8601 timestamp
     val notes: String? = null,
     val shiftedToDate: String? = null,
     val shiftedStartTime: String? = null,
     val shiftedEndTime: String? = null,
     val shiftedRoom: String? = null
 )
+
+fun parseMarkedAtEpochMillis(raw: String?): Long {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty()) return 0L
+    trimmed.toLongOrNull()?.let { return it }
+    return runCatching { java.time.Instant.parse(trimmed).toEpochMilli() }
+        .recoverCatching { java.time.OffsetDateTime.parse(trimmed).toInstant().toEpochMilli() }
+        .getOrDefault(0L)
+}
 
 enum class AttendanceStatus(val value: String) {
     PRESENT("present"),

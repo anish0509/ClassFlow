@@ -6,29 +6,32 @@ import com.google.ai.client.generativeai.type.defineFunction
 
 /**
  * Native Gemini Function Declarations for ClassFlow academic operations.
+ *
+ * NOTE: Destructive and batch mutation tools stage a two-step user confirmation card
+ * instead of modifying the database immediately.
  */
 object GeminiTools {
 
     val addClass = defineFunction(
         name = "addClass",
-        description = "Add or schedule a class on the timetable. IMPORTANT: If the user did not specify whether this is a 'weekly' recurring class or a 'once' (one-time/today-only) class, DO NOT assume weekly—ask them first conversationally before calling this tool!",
+        description = "Add or schedule a single class on the timetable. IMPORTANT: If the user did not specify whether this is 'weekly' or 'once' (one-time/today-only), DO NOT assume weekly—ask them first conversationally before calling this tool!",
         parameters = listOf(
             Schema.str("courseName", "Name or code of the course, e.g. CS 305, Artificial Intelligence, EP-302"),
-            Schema.str("dayOfWeek", "Day of the week e.g. Monday, Tuesday, today"),
+            Schema.str("dayOfWeek", "Day of the week: one of Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday, or YYYY-MM-DD"),
             Schema.str("startTime", "Start time in 24-hour HH:mm format e.g. 06:00, 09:00, 14:00"),
-            Schema.str("endTime", "End time in 24-hour HH:mm format e.g. 07:00, 10:00, 15:00"),
+            Schema.str("endTime", "End time in 24-hour HH:mm format (must be after startTime) e.g. 07:00, 10:00, 15:00"),
             Schema.str("room", "Optional room, hall or lab name e.g. A13-1A"),
-            Schema.str("repeatMode", "Repeat mode: 'weekly' (every week) or 'once' (one-time on specified date/today only)")
+            Schema.str("repeatMode", "Repeat mode: must be 'weekly' or 'once'")
         ),
         requiredParameters = listOf("courseName", "dayOfWeek", "startTime", "endTime", "repeatMode")
     )
 
     val deleteClasses = defineFunction(
         name = "deleteClasses",
-        description = "Delete or cancel classes from the timetable. Use scope='today' to delete/cancel only today's session (keeps other weeks intact), scope='date' for a specific date, scope='after_today' to delete all future classes after today, or scope='all' to delete all scheduled sessions for the course.",
+        description = "Stage a confirmation card to delete or cancel classes from the timetable. Does NOT execute immediately — the user must tap Confirm on the card. scope must be one of: 'today', 'date', 'after_today', 'all'.",
         parameters = listOf(
             Schema.str("courseName", "Course name or course code e.g. Artificial Intelligence, AI, CS 305"),
-            Schema.str("scope", "Deletion scope: 'today' (only today's session), 'date' (only on specified date), 'after_today' (all classes from today onwards), or 'all' (all sessions)"),
+            Schema.str("scope", "Allowed values: 'today', 'date', 'after_today', 'all'"),
             Schema.str("dateStr", "Optional target date in YYYY-MM-DD or weekday format for 'date' scope")
         ),
         requiredParameters = listOf("courseName", "scope")
@@ -36,20 +39,20 @@ object GeminiTools {
 
     val revertLastAction = defineFunction(
         name = "revertLastAction",
-        description = "Revert or undo the most recent timetable modification, deletion, cancellation, reschedule, or addition (e.g. 'revert back the deleted class', 'undo', 'bring back what I deleted'). Restores the schedule back to its previous state.",
+        description = "Revert or undo the most recent timetable modification, deletion, cancellation, reschedule, or addition.",
         parameters = emptyList()
     )
 
     val rescheduleClass = defineFunction(
         name = "rescheduleClass",
-        description = "Reschedule or move an existing class session to a new time or room (e.g. 'move today's AI class to 3 PM', 'shift tomorrow's class to 11 AM in Room A13-1A').",
+        description = "Reschedule or move an existing class session to a new time or room.",
         parameters = listOf(
             Schema.str("courseName", "Course name or course code e.g. AI, Artificial Intelligence"),
             Schema.str("targetDateOrDay", "Day or date being moved e.g. 'today', 'tomorrow', 'Monday', '2026-10-14'"),
             Schema.str("newStartTime", "New start time in 24-hour HH:mm format e.g. 15:00"),
-            Schema.str("newEndTime", "New end time in 24-hour HH:mm format e.g. 16:00"),
+            Schema.str("newEndTime", "New end time in 24-hour HH:mm format (after newStartTime) e.g. 16:00"),
             Schema.str("newRoom", "Optional new room e.g. A13-1A"),
-            Schema.str("scope", "'only_today' (default) or 'all_future'")
+            Schema.str("scope", "Allowed values: 'only_today' (default) or 'all_future'")
         ),
         requiredParameters = listOf("courseName", "newStartTime")
     )
@@ -77,7 +80,7 @@ object GeminiTools {
 
     val getFreeTime = defineFunction(
         name = "getFreeTime",
-        description = "Find all free slots, breaks, and gaps in the student's schedule today",
+        description = "Find all remaining free slots, breaks, and gaps in the student's schedule today",
         parameters = emptyList()
     )
 
@@ -91,13 +94,13 @@ object GeminiTools {
 
     val getLowAttendance = defineFunction(
         name = "getLowAttendance",
-        description = "Check which courses are currently below the required attendance threshold (e.g. < 75%)",
+        description = "Check which courses are currently below their required attendance threshold",
         parameters = emptyList()
     )
 
     val getStats = defineFunction(
         name = "getStats",
-        description = "Get overall academic statistics including average attendance, courses count, pending tasks, and exams",
+        description = "Get overall academic statistics including attendance, courses count, pending tasks, and exams",
         parameters = emptyList()
     )
 
@@ -108,7 +111,7 @@ object GeminiTools {
             Schema.str("title", "Title of the task or assignment"),
             Schema.str("courseName", "Optional associated course name or code"),
             Schema.str("dueDate", "Due date in YYYY-MM-DD format or 'today', 'tomorrow'"),
-            Schema.str("priority", "Priority: 'high', 'medium', or 'low'")
+            Schema.str("priority", "Allowed values: 'high', 'medium', 'low'")
         ),
         requiredParameters = listOf("title")
     )
@@ -124,10 +127,10 @@ object GeminiTools {
 
     val markAttendance = defineFunction(
         name = "markAttendance",
-        description = "Record attendance for a course (present, absent, cancelled) for today or a specific date",
+        description = "Record attendance for a course (present, absent, or cancelled) for today or a specific date",
         parameters = listOf(
             Schema.str("courseName", "Course name or course code"),
-            Schema.str("status", "Attendance status: 'attended' (present), 'absent', or 'cancelled'"),
+            Schema.str("status", "Allowed values: 'present', 'absent', 'cancelled'"),
             Schema.str("date", "Date in YYYY-MM-DD format (defaults to today)")
         ),
         requiredParameters = listOf("courseName", "status")
@@ -141,7 +144,7 @@ object GeminiTools {
             Schema.str("courseName", "Associated course name or code"),
             Schema.str("examDate", "Date of the exam in YYYY-MM-DD format"),
             Schema.str("examTime", "Time of exam e.g. 10:00 AM"),
-            Schema.str("examType", "Exam type: Midterm, Quiz, Final, Viva, Lab Exam"),
+            Schema.str("examType", "Allowed values: 'Midterm', 'Quiz', 'Final', 'Viva', 'Lab Exam'"),
             Schema.str("location", "Room or hall for the exam")
         ),
         requiredParameters = listOf("title")
@@ -149,7 +152,7 @@ object GeminiTools {
 
     val simulateAttendance = defineFunction(
         name = "simulateAttendance",
-        description = "Simulate attendance percentage impacts for hypothetical scenarios (e.g. 'What if I take Friday off?', 'What if I miss 3 classes of Math?', 'Can I bunk tomorrow's classes?'). Calculates projected percentages and warns if attendance will fall below target.",
+        description = "Simulate attendance percentage impacts for hypothetical scenarios (e.g. 'What if I take Friday off?', 'What if I miss 3 classes of Math?').",
         parameters = listOf(
             Schema.str("courseName", "Optional course name or code, or empty to evaluate all courses on that day/period"),
             Schema.str("scenarioDescription", "The what-if scenario description e.g. 'take Friday off', 'skip 2 classes', 'miss tomorrow'")
@@ -159,7 +162,7 @@ object GeminiTools {
 
     val reportClassCancelled = defineFunction(
         name = "reportClassCancelled",
-        description = "Report a class cancelled by the professor or department (e.g. 'Prof cancelled AI today', 'Physics class got cancelled'). Automatically marks session cancelled, calculates the newly opened free time gap, and suggests urgent pending tasks to study during the gap.",
+        description = "Report a class cancelled by the professor or department. Marks session cancelled, calculates opened gap, and suggests a pending task.",
         parameters = listOf(
             Schema.str("courseName", "Course name or course code"),
             Schema.str("reason", "Optional cancellation reason")
@@ -169,7 +172,7 @@ object GeminiTools {
 
     val swapClasses = defineFunction(
         name = "swapClasses",
-        description = "Swap timetable slots and classrooms of two courses (e.g. 'Swap Wednesday AI class with Friday Math class', 'Swap Math and Physics'). Updates the timetable and provides instant 1-tap undo.",
+        description = "Swap timetable slots and classrooms of two distinct courses with 1-tap undo.",
         parameters = listOf(
             Schema.str("course1Name", "First course name or code"),
             Schema.str("course2Name", "Second course name or code"),
@@ -181,7 +184,7 @@ object GeminiTools {
 
     val declareHolidayRange = defineFunction(
         name = "declareHolidayRange",
-        description = "Declare an entire date range of college holidays, fest, or closure (e.g. 'College closed from Thursday to Sunday for Tech Fest', 'Diwali break from Nov 1 to Nov 5'). Mutes all classes during that period without attendance penalties.",
+        description = "Stage a confirmation card to declare a date range (max 60 days) of academic holidays. Does NOT execute immediately — the user must tap Confirm. Existing attendance records are preserved.",
         parameters = listOf(
             Schema.str("startDate", "Start date in YYYY-MM-DD or weekday/relative format e.g. Thursday, 2026-10-15"),
             Schema.str("endDate", "End date in YYYY-MM-DD or weekday/relative format e.g. Sunday, 2026-10-18"),
@@ -192,7 +195,7 @@ object GeminiTools {
 
     val saveSyllabusTopics = defineFunction(
         name = "saveSyllabusTopics",
-        description = "Save structured syllabus units and topics to a course's Syllabus Checklist after extracting them from an attached syllabus PDF/image or pasted text. topicsJson must be a JSON array string of objects with keys: unitTitle (string), topicTitle (string), estimatedMinutes (integer, optional, default 45).",
+        description = "Stage a confirmation card to save extracted syllabus units and topics to a course. Does NOT write until the user taps Confirm.",
         parameters = listOf(
             Schema.str("courseName", "Course name or course code e.g. CS 305, Algorithms"),
             Schema.str("topicsJson", "JSON array of objects [{\"unitTitle\":\"Unit 1\",\"topicTitle\":\"BFS & DFS\",\"estimatedMinutes\":45}]"),
@@ -211,9 +214,150 @@ object GeminiTools {
         requiredParameters = listOf("courseName")
     )
 
+    val batchImportTimetable = defineFunction(
+        name = "batchImportTimetable",
+        description = "Stage a confirmation card to batch import multiple class sessions from an attached timetable or multi-line list. Does NOT write until the user taps Confirm.",
+        parameters = listOf(
+            Schema.str("entriesJson", "JSON array of class objects [{\"courseName\":\"Operating Systems\",\"shortName\":\"CS305\",\"dayOfWeek\":\"Monday\",\"startTime\":\"09:00\",\"endTime\":\"10:00\",\"room\":\"A13-1A\",\"repeatMode\":\"weekly\"}]")
+        ),
+        requiredParameters = listOf("entriesJson")
+    )
+
+    val getExamReadiness = defineFunction(
+        name = "getExamReadiness",
+        description = "Audit upcoming exam readiness combining days remaining, syllabus completion %, scheduled revision study blocks, and current attendance safety.",
+        parameters = listOf(
+            Schema.str("courseName", "Optional course name or code to focus on a single subject")
+        ),
+        requiredParameters = emptyList()
+    )
+
+    val getWeeklyWorkload = defineFunction(
+        name = "getWeeklyWorkload",
+        description = "Analyze full Monday-to-Sunday weekly class hours, peak and light days, overlapping timetable clashes, and the longest open daytime study window.",
+        parameters = emptyList(),
+        requiredParameters = emptyList()
+    )
+
+    val getSyllabusStatus = defineFunction(
+        name = "getSyllabusStatus",
+        description = "Inspect syllabus units, topics, completion progress, and estimated remaining minutes for a course.",
+        parameters = listOf(
+            Schema.str("courseName", "Course name or course code e.g. Algorithms, CS305")
+        ),
+        requiredParameters = emptyList()
+    )
+
+    val toggleSyllabusTopic = defineFunction(
+        name = "toggleSyllabusTopic",
+        description = "Check off or reopen a syllabus unit/topic as completed or pending.",
+        parameters = listOf(
+            Schema.str("topicQuery", "Topic or unit title keyword"),
+            Schema.str("courseName", "Optional course name or code"),
+            Schema.str("completed", "Allowed values: 'true' (completed) or 'false' (pending)")
+        ),
+        requiredParameters = listOf("topicQuery")
+    )
+
+    val getUpcomingTasks = defineFunction(
+        name = "getUpcomingTasks",
+        description = "Get pending homework, assignments, and tasks (with IDs, due dates, and priorities).",
+        parameters = emptyList(),
+        requiredParameters = emptyList()
+    )
+
+    val getUpcomingExams = defineFunction(
+        name = "getUpcomingExams",
+        description = "Get upcoming quizzes, midterms, finals, and exam dates (with IDs and countdowns).",
+        parameters = emptyList(),
+        requiredParameters = emptyList()
+    )
+
+    val addCourse = defineFunction(
+        name = "addCourse",
+        description = "Create a new academic course in the active semester.",
+        parameters = listOf(
+            Schema.str("name", "Course full name e.g. Distributed Systems"),
+            Schema.str("shortName", "Course code e.g. CS-402"),
+            Schema.str("professor", "Optional professor or instructor name"),
+            Schema.str("room", "Optional default room"),
+            Schema.int("credits", "Credit hours (1-10), default 3")
+        ),
+        requiredParameters = listOf("name")
+    )
+
+    val updateCourseSettings = defineFunction(
+        name = "updateCourseSettings",
+        description = "Stage a confirmation card to update a course's minimum attendance requirement goal (60-100%), default room, or professor. Does NOT execute until confirmed.",
+        parameters = listOf(
+            Schema.str("courseName", "Course name or code"),
+            Schema.int("minAttendanceGoal", "Optional new minimum attendance target percentage (60-100)"),
+            Schema.str("room", "Optional updated default classroom"),
+            Schema.str("professor", "Optional updated instructor name")
+        ),
+        requiredParameters = listOf("courseName")
+    )
+
+    val addHoliday = defineFunction(
+        name = "addHoliday",
+        description = "Mark a single date as an academic holiday without wiping existing attendance rows.",
+        parameters = listOf(
+            Schema.str("date", "YYYY-MM-DD, 'today', 'tomorrow', or weekday"),
+            Schema.str("reason", "Holiday reason e.g. Republic Day")
+        ),
+        requiredParameters = listOf("date", "reason")
+    )
+
+    val getHolidays = defineFunction(
+        name = "getHolidays",
+        description = "List all marked academic holidays.",
+        parameters = emptyList(),
+        requiredParameters = emptyList()
+    )
+
+    val removeHoliday = defineFunction(
+        name = "removeHoliday",
+        description = "Stage a confirmation card to remove an academic holiday by date or reason. Does NOT execute until confirmed.",
+        parameters = listOf(
+            Schema.str("date", "Optional YYYY-MM-DD, 'today', 'tomorrow', or weekday"),
+            Schema.str("reason", "Optional holiday name keyword")
+        ),
+        requiredParameters = emptyList()
+    )
+
+    val deleteTask = defineFunction(
+        name = "deleteTask",
+        description = "Stage a confirmation card to delete a task or assignment by title keyword. Does NOT execute until confirmed.",
+        parameters = listOf(
+            Schema.str("titleHint", "Task title keyword to delete")
+        ),
+        requiredParameters = listOf("titleHint")
+    )
+
+    val markExamDone = defineFunction(
+        name = "markExamDone",
+        description = "Mark an upcoming exam as completed.",
+        parameters = listOf(
+            Schema.str("titleHint", "Exam title keyword")
+        ),
+        requiredParameters = listOf("titleHint")
+    )
+
+    val deleteExam = defineFunction(
+        name = "deleteExam",
+        description = "Stage a confirmation card to delete an exam by title keyword. Does NOT execute until confirmed.",
+        parameters = listOf(
+            Schema.str("titleHint", "Exam title keyword")
+        ),
+        requiredParameters = listOf("titleHint")
+    )
+
     val allTools: Tool = Tool(
         listOf(
             addClass,
+            batchImportTimetable,
+            addCourse,
+            updateCourseSettings,
             deleteClasses,
             revertLastAction,
             rescheduleClass,
@@ -224,16 +368,28 @@ object GeminiTools {
             getAttendanceSummary,
             getLowAttendance,
             getStats,
+            getUpcomingTasks,
+            getUpcomingExams,
             addTask,
             markTaskDone,
+            deleteTask,
             markAttendance,
             addExam,
+            markExamDone,
+            deleteExam,
             simulateAttendance,
             reportClassCancelled,
             swapClasses,
+            addHoliday,
+            getHolidays,
+            removeHoliday,
             declareHolidayRange,
             saveSyllabusTopics,
-            generateRevisionPlan
+            generateRevisionPlan,
+            getExamReadiness,
+            getWeeklyWorkload,
+            getSyllabusStatus,
+            toggleSyllabusTopic
         )
     )
 }

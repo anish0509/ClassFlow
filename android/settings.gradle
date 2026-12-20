@@ -16,7 +16,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven { url 'https://www.jitpack.io' }
+        // Removed unrestricted JitPack repository (all declared dependencies resolve from Google/Maven Central)
     }
 }
 

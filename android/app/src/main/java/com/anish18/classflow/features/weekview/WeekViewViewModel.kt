@@ -11,8 +11,12 @@ import com.anish18.classflow.core.data.model.Holiday
 import com.anish18.classflow.core.data.repository.AppSettings
 import com.anish18.classflow.core.data.repository.TimetableRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -47,11 +51,20 @@ class WeekViewViewModel @Inject constructor(
     val attendance: StateFlow<List<Attendance>> = repository.allAttendanceFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val tasks: StateFlow<List<Task>> = repository.allTasksFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val tasks: StateFlow<List<Task>> = combine(
+        repository.allTasksFlow,
+        courses,
+        activeSemester
+    ) { allTasks, activeCourses, sem ->
+        if (sem == null) return@combine emptyList()
+        val courseIds = activeCourses.map { it.id }.toHashSet()
+        allTasks.filter { it.courseId == null || it.courseId in courseIds }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val exams: StateFlow<List<Exam>> = examRepository.getAllExamsFlow()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val exams: StateFlow<List<Exam>> = activeSemester.flatMapLatest { sem ->
+        if (sem == null) flowOf(emptyList()) else examRepository.getExamsForSemester(sem.id)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val holidays: StateFlow<List<Holiday>> = repository.allHolidaysFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -150,7 +163,11 @@ class WeekViewViewModel @Inject constructor(
                 it.classId == classSession.id && it.shiftedToDate == originalDate.toString() && it.status == "shifted"
             }
             if (parentRecord != null) {
-                if (newDate.toString() == parentRecord.date) {
+                val matchesOriginalSchedule = newDate.toString() == parentRecord.date &&
+                    startTime == classSession.startTime &&
+                    endTime == classSession.endTime &&
+                    room == (classSession.room ?: "")
+                if (matchesOriginalSchedule) {
                     repository.deleteAttendance(parentRecord)
                 } else {
                     repository.insertAttendance(
@@ -159,7 +176,7 @@ class WeekViewViewModel @Inject constructor(
                             shiftedStartTime = startTime,
                             shiftedEndTime = endTime,
                             shiftedRoom = room,
-                            markedAt = System.currentTimeMillis().toString()
+                            markedAt = java.time.Instant.now().toString()
                         )
                     )
                 }
@@ -177,7 +194,7 @@ class WeekViewViewModel @Inject constructor(
                     shiftedStartTime = startTime,
                     shiftedEndTime = endTime,
                     shiftedRoom = room,
-                    markedAt = System.currentTimeMillis().toString()
+                    markedAt = java.time.Instant.now().toString()
                 ) ?: Attendance(
                     id = UUID.randomUUID().toString(),
                     classId = classSession.id,

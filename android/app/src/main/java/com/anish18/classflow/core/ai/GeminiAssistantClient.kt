@@ -2,6 +2,7 @@ package com.anish18.classflow.core.ai
 
 import android.graphics.Bitmap
 import android.util.Log
+import com.anish18.classflow.core.data.model.AttendanceStatus
 import com.anish18.classflow.core.data.repository.AppSettings
 import com.google.ai.client.generativeai.GenerativeModel
 import kotlinx.coroutines.withTimeout
@@ -54,14 +55,22 @@ class GeminiAssistantClient @Inject constructor(
         }
     }
 
+    private fun sanitizeContextText(raw: String?): String =
+        raw.orEmpty()
+            .replace(Regex("""[\r\n\t]+"""), " ")
+            .replace(Regex("""\p{Cntrl}"""), "")
+            .trim()
+            .take(180)
+
     suspend fun process(
         userText: String,
         history: List<ChatMessage>,
         imageBitmap: Bitmap? = null,
         extraImages: List<Bitmap> = emptyList(),
-        documentName: String? = null
+        documentName: String? = null,
+        apiKeyOverride: String? = null
     ): AssistantResponse {
-        val apiKey = appSettings.geminiApiKey.value?.trim()
+        val apiKey = (apiKeyOverride ?: appSettings.geminiApiKey.value)?.trim()
             ?: throw IllegalStateException("Gemini API key is not configured.")
 
         val rawModel = appSettings.geminiModel.value.ifBlank { "gemini-2.5-flash" }
@@ -74,7 +83,7 @@ class GeminiAssistantClient @Inject constructor(
 
         val activeCourses = executor.getActiveCourses()
         val coursesSummary = activeCourses.joinToString("\n") { c ->
-            "• ${c.name} (Code: ${c.shortName}, Prof: ${c.professor}, Default Room: ${c.room}, Target Attendance: ${c.minAttendanceRequirement ?: 75}%)"
+            "• ${sanitizeContextText(c.name)} (Code: ${sanitizeContextText(c.shortName)}, Prof: ${sanitizeContextText(c.professor)}, Default Room: ${sanitizeContextText(c.room)}, Target Attendance: ${c.minAttendanceRequirement ?: 75}%)"
         }
 
         val todayCard = executor.getTodaySchedule()
@@ -87,7 +96,7 @@ class GeminiAssistantClient @Inject constructor(
                     e.isPast -> "[FINISHED]"
                     else -> "[UPCOMING]"
                 }
-                "• ${e.startTime}–${e.endTime}: ${e.courseName} (${e.room ?: "No room"}) $status"
+                "• ${e.startTime}–${e.endTime}: ${sanitizeContextText(e.courseName)} (${sanitizeContextText(e.room).ifBlank { "No room" }}) $status"
             }
         }
 
@@ -103,7 +112,7 @@ class GeminiAssistantClient @Inject constructor(
             "No pending tasks."
         } else {
             tasksCard.tasks.joinToString("\n") { t ->
-                "• \"${t.title}\"${t.courseName?.let { " for $it" } ?: ""} due ${t.dueDate ?: "No due date"} [${t.priority} priority]"
+                "• \"${sanitizeContextText(t.title)}\"${t.courseName?.let { " for ${sanitizeContextText(it)}" } ?: ""} due ${t.dueDate ?: "No due date"} [${t.priority} priority]"
             }
         }
 
@@ -112,7 +121,7 @@ class GeminiAssistantClient @Inject constructor(
             "No upcoming exams scheduled."
         } else {
             examsCard.exams.joinToString("\n") { ex ->
-                "• ${ex.title} (${ex.courseName ?: "General"}) on ${ex.examDate} at ${ex.examTime ?: "TBA"} in ${ex.location ?: "TBA"}"
+                "• ${sanitizeContextText(ex.title)} (${sanitizeContextText(ex.courseName).ifBlank { "General" }}) on ${ex.examDate} at ${ex.examTime ?: "TBA"} in ${sanitizeContextText(ex.location).ifBlank { "TBA" }}"
             }
         }
 
@@ -128,11 +137,13 @@ class GeminiAssistantClient @Inject constructor(
                 } else {
                     "Safe to skip ${r.skipCount} classes while staying >= ${target}%"
                 }
-                "• ${r.courseName}: ${r.percentage.toInt()}% (${r.attended}/${r.total} classes) — $statusHint"
+                "• ${sanitizeContextText(r.courseName)}: ${r.percentage.toInt()}% (${r.attended}/${r.total} classes) — $statusHint"
             }
         }
 
         val weeklyScheduleSummary = executor.getWeeklyScheduleSummary()
+            .lines()
+            .joinToString("\n") { sanitizeContextText(it) }
 
         val systemInstruction = """
             |You are Flow AI, the ultimate intelligent academic companion trained EXCLUSIVELY and ONLY for the "ClassFlow" university student companion app.
@@ -191,79 +202,55 @@ class GeminiAssistantClient @Inject constructor(
             |$attendanceSummary
             |
             |CLASSFLOW APP KNOWLEDGE & NAVIGATION:
-            |• Home Tab: Shows countdown to next class, interactive attendance punch card, today's schedule, pending tasks, and semester progress.
-            |• Week Tab: 7-day visual timetable grid with color-coded course blocks.
-            |• Courses Tab: List of all enrolled subjects with attendance percentage rings and professor details.
-            |• Tasks Tab: Divided into Today, Upcoming, and Completed assignments with priority badges.
-            |• Settings Tab: Attendance target criteria (e.g. 75%), Holiday Manager, Gemini API setup, and iOS 27 Liquid Glass theme.
-            |• Bunk Advisor: Mathematically calculates safe skips: floor((attended - target% * total) / target%), or classes needed to recover: ceil((target% * total - attended) / (1 - target%)).
-            |• 1-Tap Undo Stack: Reverts accidental deletions, cancellations, or reschedules with 'revert back' or 'undo'.
+            |• Today Tab: Live next-class countdown, daily schedule with 1-tap attendance punch menu, deadlines & exams.
+            |• Week Tab: 7-day, 3-day, 1-day & Month calendar views with color-coded blocks and '+ Add' menu.
+            |• Classes Tab: Enrolled subjects with animated attendance rings, per-course Goal menu (60%–100%), attachments, notes & Syllabus Checklist.
+            |• Settings Tab: Academic Holidays, Notifications (1-tap notification attendance actions & live class countdown), Auto-Backup (.cf1), Widgets & Gemini setup.
+            |• Bunk Advisor: Calculates safe skips: floor((attended - target% * total) / target%), or classes needed to recover: ceil((target% * total - attended) / (1 - target%)).
+            |• 1-Tap Undo Stack: Reverts accidental deletions, batch imports, cancellations, reschedules, swaps, holidays & tasks via 'revert back' or confirmation Undo button.
             |
             |CORE BEHAVIORS & NLP GUIDELINES:
-            |1. CONTEXT-AWARE STUDY PLANS & TUTORING:
-            |   • When the student asks to plan their study schedule, revision, exam prep, or asks "How should I study today?" / "Plan my study schedule for AI":
-            |     DO NOT CALL `addClass`! Generate a comprehensive, inspiring, actionable study plan in markdown.
-            |     Specifically allocate their ACTUAL free time windows today ($freeSlotsSummary), prioritizing pending homework and upcoming exams.
-            |   • If asked "Can I bunk AI today?" or about skipping classes:
-            |     DO NOT CALL TOOLS! Use the Attendance & Bunk Safety numbers directly to give accurate mathematical and witty academic advice.
+            |1. CONTEXT-AWARE STUDY PLANS, READINESS & WORKLOAD AUDITS:
+            |   • When the student asks to plan study, revision, or exam prep: DO NOT call `addClass`. First call `getExamReadiness` / `generateRevisionPlan` if syllabus topics exist, or build an actionable plan using their ACTUAL free windows ($freeSlotsSummary).
+            |   • When asked "Am I ready for exams?" / "Check syllabus progress" -> call `getExamReadiness` or `getSyllabusStatus`.
+            |   • When asked "Analyze my week" / "Any clashes?" / "Busiest day?" -> call `getWeeklyWorkload`.
+            |   • If asked "Can I bunk AI today?" -> use Attendance & Bunk Safety numbers directly or `simulateAttendance` for hypothetical scenarios.
             |
             |2. ACTIONS & MUTATIONS (Call tools ONLY when explicitly scheduling, modifying, or recording):
-            |   • ADDING CLASSES & REPEAT MODE CONFIRMATION:
-            |     When the student asks to add a class (e.g. "add class AI on Wednesday 10 to 11"), check if they specified repeat frequency:
-            |     - If NOT specified, DO NOT guess weekly! Ask them conversationally first:
+            |   • TIMETABLE PHOTO / PDF & MULTI-CLASS IMPORT:
+            |     If the student attaches a timetable image/PDF or lists 2+ classes to add at once, extract ALL sessions cleanly into `batchImportTimetable(entriesJson=...)` in a SINGLE call rather than adding one by one!
+            |   • ADDING A SINGLE CLASS & REPEAT MODE CONFIRMATION:
+            |     When adding one class (e.g. "add class AI on Wednesday 10 to 11"), check if they specified repeat frequency:
+            |     - If NOT specified, ask briefly before adding:
             |       "Would you like this class to repeat **every week (weekly)**, or is it **only once (one-time)** for this date?"
-            |     - When the student replies in the follow-up turn (e.g. "weekly", "only once", "one-time", "just today", "every Wednesday"):
-            |       Synthesize all details from the conversation history (course name, day, start/end time, room, repeat mode) and execute `addClass` immediately!
-            |     - If the student already specified "weekly", "every week", "once", "just today", or "one time" in their initial message, call `addClass` directly without asking.
-            |     - If room was not specified, use the enrolled course's Default Room if available (when not "TBA"), or pass null.
-            |     - Time format: Always pass 24-hour HH:mm format (e.g. "10:00", "11:00", "15:00").
+            |     - When the student replies or already specified weekly/one-time, call `addClass` immediately.
+            |     - Always pass 24-hour HH:mm format (e.g. "10:00", "15:00").
             |
             |   • DELETING OR CANCELLING CLASSES:
-            |     - "delete only today ai class" / "cancel today's AI class" -> call `deleteClasses(courseName="AI", scope="today")`.
-            |       (This cancels only today's session, leaving other weeks on schedule.)
-            |     - "delete all classes of ai after today" / "delete future AI classes" -> call `deleteClasses(courseName="AI", scope="after_today")`.
-            |     - "delete all classes of ai" / "delete AI completely" -> call `deleteClasses(courseName="AI", scope="all")`.
-            |     - "delete AI class on Wednesday" / "delete class on 2026-10-15" -> call `deleteClasses(courseName="AI", scope="date", dateStr="...")`.
+            |     - "delete only today ai class" / "cancel today's AI class" -> `deleteClasses(courseName="AI", scope="today")`.
+            |     - "delete all classes of ai after today" -> `deleteClasses(courseName="AI", scope="after_today")`.
+            |     - "delete all classes of ai" -> `deleteClasses(courseName="AI", scope="all")`.
+            |     - "delete AI class on Wednesday" -> `deleteClasses(courseName="AI", scope="date", dateStr="...")`.
             |
             |   • REVERTING & UNDOING LAST ACTION:
-            |     - When the student says "revert back the deleted class", "undo delete", "bring back what I deleted", "undo", "revert", "restore schedule":
-            |       Call `revertLastAction()`.
-            |       Confirm that their previous schedule state has been restored.
+            |     - Call `revertLastAction()` whenever asked to undo/revert/restore.
             |
             |   • RESCHEDULING / MOVING CLASSES:
-            |     - "move today's AI class to 3 PM", "shift tomorrow's AI class to 11 AM in Room A13-1A":
-            |       Call `rescheduleClass(courseName="...", targetDateOrDay="today/tomorrow/Day", newStartTime="15:00", newEndTime="16:00", newRoom="...", scope="only_today")`.
-            |     - If the student specifies a permanent or recurring shift ("move all future classes to 3 PM", "permanently move"), set `scope="all_future"`.
+            |     - Call `rescheduleClass(...)` with `scope="only_today"` or `"all_future"`.
             |
-            |   • TASKS & EXAMS:
-            |     - Call `addTask` when asked to create a task, todo, assignment, or homework.
-            |     - Call `markTaskDone` when the student finished or completed a task.
-            |     - Call `addExam` when asked to schedule an exam, test, quiz, midterm, or final.
+            |   • TASKS, EXAMS & SYLLABUS CHECKLIST:
+            |     - Call `addTask`, `markTaskDone`, `addExam` as requested.
+            |     - Call `toggleSyllabusTopic` when the student asks to check off or reopen a syllabus topic.
+            |     - If the student attaches a syllabus image/PDF or pasted outline, call `saveSyllabusTopics`, and if they also want a study schedule, call `generateRevisionPlan`!
             |
-            |   • ATTENDANCE:
-            |     - Call `markAttendance` when the student marks attendance (attended, absent, cancelled).
+            |   • ATTENDANCE & ADVANCED TIMETABLE ACTIONS:
+            |     - Call `markAttendance` ("present", "absent", or "cancelled"), `simulateAttendance`, `reportClassCancelled`, `swapClasses`, and `declareHolidayRange`.
+            |     - Notice you can chain multiple tool calls across turns when needed (e.g., `saveSyllabusTopics` then `generateRevisionPlan`).
             |
-            |   • ADVANCED ACADEMIC CAPABILITIES:
-            |     - WHAT-IF ATTENDANCE SIMULATOR:
-            |       When the student asks "What if I take Friday off?", "What if I skip 3 classes of Math?", "What if I miss tomorrow?":
-            |       Call `simulateAttendance(courseName=..., scenarioDescription=...)`.
-            |     - CLASS CANCELLATION & GAP UTILIZATION:
-            |       When the student reports "Prof cancelled AI today", "AI class got cancelled", or "cancelled physics":
-            |       Call `reportClassCancelled(courseName=..., reason=...)`.
-            |     - TIMETABLE SWAPPING:
-            |       When the student asks to swap two class sessions: "Swap Wednesday AI class with Friday Math class" or "Swap AI and Math":
-            |       Call `swapClasses(course1Name=..., course2Name=..., day1=..., day2=...)`.
-            |     - MASS HOLIDAY RANGE DECLARATION:
-            |       When college declares holidays across a date range: "College closed from Thursday to Sunday for Tech Fest", "Holidays from Oct 15 to Oct 18":
-            |       Call `declareHolidayRange(startDate=..., endDate=..., reason=...)`.
-            |     - MULTIMODAL TIMETABLE & SYLLABUS SCANNING:
-            |       If the student attaches a photo or PDF of a timetable, exam routine, OR course syllabus:
-            |       • For timetables/exams: parse every class/exam and schedule them.
-            |       • For syllabi: extract clear Unit/Topic entries and call `saveSyllabusTopics(courseName=..., topicsJson=..., examTitle=...)`, and if they ask for a revision/study plan, also call `generateRevisionPlan(courseName=..., examTitle=...)`!
-            |
-            |3. TIMETABLE & DATA QUERIES:
-            |   • For queries like "What's my schedule today?", "When is my next class?", "When am I free?", "Show attendance", call the corresponding query tool.
-            |   • You can also reference LIVE STUDENT CONTEXT directly for quick, snappy answers.
+            |3. INTERACTIVE WIDGET CARDS (CRITICAL FOR UX):
+            |   • ALWAYS call the matching query tool (`getTodaySchedule`, `getScheduleForDate`, `getNextClass`, `getFreeTime`, `getAttendanceSummary`, `getLowAttendance`, `getStats`, `getUpcomingTasks`, `getUpcomingExams`, `getExamReadiness`, `getWeeklyWorkload`, `getSyllabusStatus`) whenever the student asks for their schedule, daily briefing, attendance, tasks, exams, syllabus, or weekly workload—because calling those tools renders rich interactive UI widget cards (with 1-tap Present/Absent, Undo, and Task Done buttons)!
+            |   • When a query tool returns data for a card, write a crisp 1–2 sentence summary instead of repeating every row as long text bullets.
+            |   • For "Daily briefing": call `getTodaySchedule` and `getStats` together, then summarize highlights concisely!
             |
             |4. TONE & RESPONSE CONSTRAINTS:
             |   • Speak in a modern, friendly, concise, and motivating student tone.
@@ -278,78 +265,130 @@ class GeminiAssistantClient @Inject constructor(
             systemInstruction = Content(parts = listOf(TextPart(systemInstruction)))
         )
 
-        // ── 2. Build Multi-Turn History ───────────────────────────────────────
+        // ── 2. Build Bounded Multi-Turn History with Strict Role Alternation ──
         val chatHistory = mutableListOf<Content>()
-        // Filter out empty messages and the current userText if already appended at end
         val pastMessages = history.filter { it.text.isNotBlank() }
             .let { list ->
                 if (list.isNotEmpty() && list.last().role == ChatMessage.Role.USER && list.last().text.trim() == userText.trim()) {
                     list.dropLast(1)
                 } else list
             }
+            .takeLast(20)
 
-        // Gemini REST API requires the history to start with a 'user' turn
         val firstUserIndex = pastMessages.indexOfFirst { it.role == ChatMessage.Role.USER }
         if (firstUserIndex >= 0) {
+            var lastRole: String? = null
+            val buffer = StringBuilder()
+            fun flushBufferedTurn() {
+                val r = lastRole ?: return
+                val text = buffer.toString().trim()
+                if (text.isNotEmpty()) {
+                    chatHistory.add(Content(role = r, parts = listOf(TextPart(text))))
+                }
+                buffer.setLength(0)
+            }
             for (i in firstUserIndex until pastMessages.size) {
                 val msg = pastMessages[i]
                 val role = if (msg.role == ChatMessage.Role.USER) "user" else "model"
-                chatHistory.add(Content(role = role, parts = listOf(TextPart(msg.text))))
+                if (role == lastRole) {
+                    if (buffer.isNotEmpty()) buffer.append("\n")
+                    buffer.append(msg.text)
+                } else {
+                    flushBufferedTurn()
+                    lastRole = role
+                    buffer.append(msg.text)
+                }
+            }
+            flushBufferedTurn()
+            if (chatHistory.lastOrNull()?.role == "user") {
+                chatHistory.removeAt(chatHistory.lastIndex)
             }
         }
 
         val chat = model.startChat(chatHistory)
 
-        // ── 3. Send User Message & Handle Function Calling ────────────────────
+        // ── 3. Send User Message & Handle Multi-Step / Batched Function Calling
         val allBitmaps = buildList {
             if (imageBitmap != null) add(imageBitmap)
             addAll(extraImages.take(5))
         }
-        val response = if (allBitmaps.isNotEmpty()) {
-            val defaultPrompt = if (!documentName.isNullOrBlank()) {
-                "Analyze this syllabus/schedule document ($documentName). Extract syllabus units & topics or classes and save them for the relevant course."
+        var activeResponse = withTimeout(45_000L) {
+            if (allBitmaps.isNotEmpty()) {
+                val defaultPrompt = if (!documentName.isNullOrBlank()) {
+                    "Analyze this syllabus/schedule document ($documentName). Extract syllabus units & topics or classes and save them for the relevant course."
+                } else {
+                    "Here is an image of my timetable or syllabus. Please analyze and help extract or schedule it."
+                }
+                val userContent = content(role = "user") {
+                    allBitmaps.forEach { image(it) }
+                    text(userText.ifBlank { defaultPrompt })
+                }
+                chat.sendMessage(userContent)
             } else {
-                "Here is an image of my timetable or syllabus. Please analyze and help extract or schedule it."
+                chat.sendMessage(userText)
             }
-            val userContent = content(role = "user") {
-                allBitmaps.forEach { image(it) }
-                text(userText.ifBlank { defaultPrompt })
-            }
-            chat.sendMessage(userContent)
-        } else {
-            chat.sendMessage(userText)
         }
 
-        val functionCalls = response.functionCalls
-        if (functionCalls.isNotEmpty()) {
-            val call = functionCalls.first()
-            val toolExec = executeTool(call.name, call.args, dayOfWeek)
+        var primaryCard: ActionCard? = null
+        var lastToolName: String? = null
+        val fallbackLines = mutableListOf<String>()
 
-            // Feed tool result back to Gemini so it synthesizes natural conversational explanation
-            val dynamicReply = try {
-                val functionResponsePart = FunctionResponsePart(call.name, toolExec.resultJson)
-                val modelResponse = chat.sendMessage(Content(role = "function", parts = listOf(functionResponsePart)))
-                val text = modelResponse.text?.trim()
-                if (!text.isNullOrBlank()) text else toolExec.fallbackText
-            } catch (e: Exception) {
-                Log.w("GeminiAssistantClient", "Tool response synthesis fallback used: ${e.message}")
-                toolExec.fallbackText
+        for (step in 0 until 5) {
+            val functionCalls = activeResponse.functionCalls
+            if (functionCalls.isEmpty()) break
+
+            val responseParts = mutableListOf<FunctionResponsePart>()
+            for (call in functionCalls) {
+                val toolExec = executeTool(call.name, call.args, dayOfWeek)
+                lastToolName = call.name
+                val card = toolExec.card
+                if (card != null) {
+                    // Avoid letting StatsCard overwrite a richer domain card (e.g. Daily Briefing = schedule + stats)
+                    if (primaryCard == null || card !is ActionCard.StatsCard || primaryCard is ActionCard.StatsCard) {
+                        primaryCard = card
+                    }
+                }
+                fallbackLines += toolExec.fallbackText
+                responseParts += FunctionResponsePart(call.name, toolExec.resultJson)
             }
 
+            val nextTurn = try {
+                withTimeout(45_000L) {
+                    chat.sendMessage(Content(role = "function", parts = responseParts))
+                }
+            } catch (e: Exception) {
+                Log.w("GeminiAssistantClient", "Tool response synthesis fallback used: ${e.message}")
+                null
+            }
+
+            if (nextTurn == null) {
+                return AssistantResponse(
+                    text = fallbackLines.distinct().joinToString("\n"),
+                    card = primaryCard,
+                    suggestions = getSuggestionsFor(lastToolName.orEmpty())
+                )
+            }
+            activeResponse = nextTurn
+        }
+
+        if (lastToolName != null) {
+            val synthesized = activeResponse.text?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: fallbackLines.distinct().joinToString("\n")
             return AssistantResponse(
-                text = dynamicReply,
-                card = toolExec.card,
-                suggestions = getSuggestionsFor(call.name)
+                text = synthesized,
+                card = primaryCard,
+                suggestions = getSuggestionsFor(lastToolName)
             )
         }
 
-        val replyText = response.text?.trim()
+        val replyText = activeResponse.text?.trim()
             ?: "I'm ready to help with your classes, schedule, attendance, or tasks!"
 
         return AssistantResponse(
             text = replyText,
             card = null,
-            suggestions = listOf("Today's schedule", "Show attendance", "Stats overview", "When am I free?")
+            suggestions = executor.getProactiveSuggestions(hasGemini = true)
         )
     }
 
@@ -541,45 +580,82 @@ class GeminiAssistantClient @Inject constructor(
                 ToolExecutionResult(card, json, fallback)
             }
 
+            "getUpcomingTasks" -> {
+                val card = executor.getUpcomingTasks(10)
+                val arr = JSONArray()
+                card.tasks.forEach { t ->
+                    arr.put(JSONObject().apply {
+                        put("title", t.title)
+                        put("dueDate", t.dueDate ?: "")
+                        put("priority", t.priority)
+                        put("course", t.courseName ?: "")
+                        put("overdue", t.isOverdue)
+                    })
+                }
+                val json = JSONObject().apply { put("tasks", arr) }
+                val fallback = if (card.tasks.isEmpty()) "No pending tasks! You're caught up." else "You have ${card.tasks.size} pending task(s):"
+                ToolExecutionResult(card, json, fallback)
+            }
+
+            "getUpcomingExams" -> {
+                val card = executor.getUpcomingExams(10)
+                val arr = JSONArray()
+                card.exams.forEach { e ->
+                    arr.put(JSONObject().apply {
+                        put("title", e.title)
+                        put("examType", e.examType)
+                        put("examDate", e.examDate)
+                        put("daysUntil", e.daysUntil)
+                        put("course", e.courseName ?: "")
+                    })
+                }
+                val json = JSONObject().apply { put("exams", arr) }
+                val fallback = if (card.exams.isEmpty()) "No upcoming exams scheduled." else "You have ${card.exams.size} upcoming exam(s):"
+                ToolExecutionResult(card, json, fallback)
+            }
+
             "addTask" -> {
                 val title = args["title"] ?: "New Task"
                 val course = args["courseName"]
                 val due = args["dueDate"]
                 val priority = args["priority"] ?: "medium"
                 val card = executor.addTask(title, course, due, priority)
+                val ok = card.icon != "⚠️"
                 val json = JSONObject().apply {
-                    put("status", "success")
+                    put("status", if (ok) "success" else "error")
                     put("title", title)
                     put("course", course ?: "")
                     put("dueDate", due ?: "")
+                    put("detail", card.detail)
                 }
-                val fallback = "Added **\"$title\"**${if (course != null) " for **$course**" else ""} to your task list! 📝"
-                ToolExecutionResult(card, json, fallback)
+                ToolExecutionResult(card, json, card.detail)
             }
 
             "markTaskDone" -> {
                 val hint = args["titleHint"] ?: ""
                 val card = executor.markTaskDone(hint)
+                val ok = card.icon != "ℹ️" && card.icon != "⚠️"
                 val json = JSONObject().apply {
-                    put("status", "success")
+                    put("status", if (ok) "success" else "not_found")
                     put("taskHint", hint)
+                    put("detail", card.detail)
                 }
-                val fallback = "Great job! Marked **\"$hint\"** as completed! ✅"
-                ToolExecutionResult(card, json, fallback)
+                ToolExecutionResult(card, json, card.detail)
             }
 
             "markAttendance" -> {
                 val course = args["courseName"]
-                val status = args["status"] ?: "attended"
+                val status = AttendanceStatus.fromValue(args["status"])?.value ?: AttendanceStatus.PRESENT.value
                 val date = args["date"] ?: LocalDate.now().toString()
                 val card = executor.markAttendance(course, status, date)
+                val ok = card.icon != "⚠️" && !card.action.contains("Not Found", ignoreCase = true)
                 val json = JSONObject().apply {
-                    put("status", "success")
+                    put("result", if (ok) "success" else "error")
                     put("course", course ?: "")
-                    put("status", status)
+                    put("attendanceStatus", status)
+                    put("detail", card.detail)
                 }
-                val fallback = "Recorded attendance as **$status** for **$course**! 📊"
-                ToolExecutionResult(card, json, fallback)
+                ToolExecutionResult(card, json, card.detail)
             }
 
             "addExam" -> {
@@ -590,40 +666,53 @@ class GeminiAssistantClient @Inject constructor(
                 val type = args["examType"] ?: "Midterm"
                 val loc = args["location"]
                 val card = executor.addExam(title, course, date, time, type, loc)
+                val ok = card.icon != "⚠️"
                 val json = JSONObject().apply {
-                    put("status", "success")
+                    put("status", if (ok) "success" else "error")
                     put("title", title)
                     put("course", course ?: "")
                     put("examDate", date ?: "")
+                    put("detail", card.detail)
                 }
-                val fallback = "Scheduled upcoming exam **\"$title\"** on **$date**! 🎯"
-                ToolExecutionResult(card, json, fallback)
+                ToolExecutionResult(card, json, card.detail)
             }
 
             "deleteClasses" -> {
-                val course = args["courseName"] ?: "Class"
+                val course = args["courseName"]?.trim().orEmpty()
+                if (course.isEmpty()) {
+                    val errCard = ActionCard.ConfirmationCard("Missing Course", "Please specify which course's classes to delete.", "⚠️", status = ConfirmationStatus.WARNING)
+                    return ToolExecutionResult(errCard, JSONObject().put("status", "error").put("detail", errCard.detail), errCard.detail)
+                }
                 val scope = args["scope"] ?: "today"
                 val dateStr = args["dateStr"]
-                val card = executor.deleteClasses(courseHint = course, scope = scope, dateHint = dateStr)
+                val detail = "Course: $course • Scope: $scope${dateStr?.let { " • Date: $it" } ?: ""}"
+                val card = executor.stageConfirmation(
+                    kind = PendingActionKind.DELETE_CLASSES,
+                    title = "Confirm Class Deletion",
+                    detail = detail,
+                    warning = "Review carefully before deleting scheduled classes.",
+                    confirmLabel = "Delete",
+                    isDestructive = true
+                ) {
+                    executor.deleteClasses(courseHint = course, scope = scope, dateHint = dateStr)
+                }
                 val json = JSONObject().apply {
-                    put("status", "success")
+                    put("status", "awaiting_confirmation")
                     put("course", course)
                     put("scope", scope)
-                    dateStr?.let { put("date", it) }
+                    put("detail", "Please ask the user to tap Confirm or Cancel on the confirmation card.")
                 }
-                val fallback = when (scope) {
-                    "today" -> "Removed today's $course session. Other weeks remain scheduled. Say **'revert back'** anytime to undo! 🔄"
-                    "after_today", "future" -> "Deleted upcoming $course classes from your timetable. Say **'revert back'** anytime to undo! 🔄"
-                    else -> "Deleted $course classes. Say **'revert back'** anytime to restore them. 🔄"
-                }
-                ToolExecutionResult(card, json, fallback)
+                ToolExecutionResult(card, json, "Please confirm deleting classes for **$course** ($scope) using the card below.")
             }
 
             "revertLastAction" -> {
                 val card = executor.revertLastAction()
-                val json = JSONObject().apply { put("status", "success") }
-                val fallback = "Reverted your last timetable modification! Your schedule has been restored. 🔄"
-                ToolExecutionResult(card, json, fallback)
+                val ok = card.icon != "ℹ️" && card.icon != "⚠️"
+                val json = JSONObject().apply {
+                    put("status", if (ok) "success" else "noop")
+                    put("detail", card.detail)
+                }
+                ToolExecutionResult(card, json, card.detail)
             }
 
             "rescheduleClass" -> {
@@ -634,13 +723,14 @@ class GeminiAssistantClient @Inject constructor(
                 val newRoom = args["newRoom"]
                 val scope = args["scope"] ?: "only_today"
                 val card = executor.rescheduleClass(course, targetDateOrDay, newStartTime, newEndTime, newRoom, scope)
+                val ok = card.icon != "⚠️" && card.icon != "ℹ️"
                 val json = JSONObject().apply {
-                    put("status", "success")
+                    put("status", if (ok) "success" else "error")
                     put("course", course)
                     put("newStartTime", newStartTime ?: "")
+                    put("detail", card.detail)
                 }
-                val fallback = "Rescheduled **$course** on $targetDateOrDay to $newStartTime! Say **'revert back'** if you want to undo. 🔄"
-                ToolExecutionResult(card, json, fallback)
+                ToolExecutionResult(card, json, card.detail)
             }
 
             "simulateAttendance" -> {
@@ -702,40 +792,337 @@ class GeminiAssistantClient @Inject constructor(
                 val start = args["startDate"] ?: LocalDate.now().toString()
                 val end = args["endDate"] ?: start
                 val reason = args["reason"] ?: "Holiday"
-                val card = executor.declareHolidayRange(start, end, reason)
-                val json = JSONObject().apply {
-                    put("reason", card.reason)
-                    put("dateRange", card.dateRange)
-                    put("daysCount", card.daysCount)
-                    put("mutedClasses", card.mutedClassesCount)
+                val card = executor.stageConfirmation(
+                    kind = PendingActionKind.DECLARE_HOLIDAY_RANGE,
+                    title = "Confirm Holiday Range",
+                    detail = "$reason • $start to $end (max 60 days)",
+                    warning = "Classes during academic holidays are suppressed in schedules and reminders (attendance history is preserved).",
+                    confirmLabel = "Declare Holiday",
+                    isDestructive = false
+                ) {
+                    executor.declareHolidayRange(start, end, reason)
                 }
-                val fallback = "Declared **${card.reason}** for **${card.dateRange}** (${card.daysCount} days, ${card.mutedClassesCount} classes muted). Zero attendance penalties applied! 🌴"
-                ToolExecutionResult(card, json, fallback)
+                val json = JSONObject().apply {
+                    put("status", "awaiting_confirmation")
+                    put("reason", reason)
+                    put("startDate", start)
+                    put("endDate", end)
+                    put("detail", "Please ask the user to tap Declare Holiday or Cancel on the card.")
+                }
+                ToolExecutionResult(card, json, "Please confirm declaring **$reason** ($start to $end) on the card below.")
             }
 
             "saveSyllabusTopics" -> {
-                val course = args["courseName"] ?: ""
+                val course = args["courseName"]?.trim().orEmpty()
                 val topicsJson = args["topicsJson"] ?: "[]"
                 val examTitle = args["examTitle"]
-                val card = executor.saveSyllabusTopics(course, topicsJson, examTitle)
-                val json = JSONObject().apply {
-                    put("status", "success")
-                    put("action", card.action)
-                    put("detail", card.detail)
+                val countHint = runCatching { JSONArray(topicsJson).length() }.getOrDefault(0)
+                val card = executor.stageConfirmation(
+                    kind = PendingActionKind.SAVE_SYLLABUS_TOPICS,
+                    title = "Confirm Syllabus Import",
+                    detail = "Course: ${course.ifBlank { "Unspecified" }} • $countHint topic(s)${examTitle?.let { " • Linked to $it" } ?: ""}",
+                    confirmLabel = "Save Topics",
+                    isDestructive = false
+                ) {
+                    executor.saveSyllabusTopics(course, topicsJson, examTitle)
                 }
-                ToolExecutionResult(card, json, "${card.action}: ${card.detail}")
+                val json = JSONObject().apply {
+                    put("status", "awaiting_confirmation")
+                    put("course", course)
+                    put("count", countHint)
+                }
+                ToolExecutionResult(card, json, "Please review and tap **Save Topics** to add these syllabus entries.")
             }
 
             "generateRevisionPlan" -> {
                 val course = args["courseName"] ?: ""
                 val examTitle = args["examTitle"]
                 val card = executor.generateRevisionPlan(course, examTitle)
+                val ok = card.icon != "⚠️"
                 val json = JSONObject().apply {
-                    put("status", "success")
+                    put("status", if (ok) "success" else "error")
                     put("action", card.action)
                     put("detail", card.detail)
                 }
                 ToolExecutionResult(card, json, "${card.action}: ${card.detail}")
+            }
+
+            "batchImportTimetable" -> {
+                val entriesRaw = args["entriesJson"] ?: "[]"
+                val parsedInputs = mutableListOf<ActionExecutor.BatchClassInput>()
+                val parseResult = runCatching {
+                    val arr = JSONArray(entriesRaw)
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val cName = obj.optString("courseName").trim()
+                        val day = obj.optString("dayOfWeek").ifBlank { "Monday" }
+                        val start = obj.optString("startTime").ifBlank { "09:00" }
+                        val end = obj.optString("endTime").ifBlank { "10:00" }
+                        if (cName.isNotEmpty()) {
+                            parsedInputs += ActionExecutor.BatchClassInput(
+                                courseName = cName,
+                                shortName = obj.optString("shortName").takeIf { it.isNotBlank() },
+                                professor = obj.optString("professor").takeIf { it.isNotBlank() },
+                                dayOfWeek = day,
+                                startTime = start,
+                                endTime = end,
+                                room = obj.optString("room").takeIf { it.isNotBlank() },
+                                repeatMode = obj.optString("repeatMode", "weekly").ifBlank { "weekly" }
+                            )
+                        }
+                    }
+                }
+                if (parseResult.isFailure) {
+                    val errCard = ActionCard.ErrorCard(
+                        reason = "Could not parse timetable entries JSON (${parseResult.exceptionOrNull()?.localizedMessage ?: "invalid JSON"}).",
+                        canRetry = true
+                    )
+                    val json = JSONObject().apply {
+                        put("status", "error")
+                        put("reason", errCard.reason)
+                    }
+                    ToolExecutionResult(errCard, json, errCard.reason)
+                } else {
+                    val card = executor.stageConfirmation(
+                        kind = PendingActionKind.BATCH_IMPORT_TIMETABLE,
+                        title = "Confirm Timetable Import",
+                        detail = "Import ${parsedInputs.size} extracted class session(s) into your active semester.",
+                        confirmLabel = "Import",
+                        isDestructive = false
+                    ) {
+                        executor.batchImportTimetable(parsedInputs)
+                    }
+                    val json = JSONObject().apply {
+                        put("status", "awaiting_confirmation")
+                        put("count", parsedInputs.size)
+                    }
+                    ToolExecutionResult(card, json, "Please review and tap **Import** to add ${parsedInputs.size} extracted class session(s).")
+                }
+            }
+
+            "getExamReadiness" -> {
+                val course = args["courseName"]
+                val card = executor.getExamReadiness(course)
+                val arr = JSONArray()
+                card.items.forEach { item ->
+                    arr.put(JSONObject().apply {
+                        put("course", item.courseName)
+                        put("examTitle", item.examTitle ?: "")
+                        put("daysUntil", item.daysUntil ?: -1)
+                        put("completedTopics", item.completedTopics)
+                        put("totalTopics", item.totalTopics)
+                        put("scheduledRevisionBlocks", item.scheduledRevisionCount)
+                        put("readinessScore", item.readinessScore)
+                        put("status", item.statusLabel)
+                    })
+                }
+                val json = JSONObject().apply {
+                    put("summary", card.summary)
+                    put("courses", arr)
+                }
+                ToolExecutionResult(card, json, card.summary)
+            }
+
+            "getWeeklyWorkload" -> {
+                val card = executor.getWeeklyWorkload()
+                val arr = JSONArray()
+                card.days.forEach { d ->
+                    arr.put(JSONObject().apply {
+                        put("day", d.dayName)
+                        put("classes", d.classCount)
+                        put("minutes", d.totalMinutes)
+                    })
+                }
+                val json = JSONObject().apply {
+                    put("totalWeeklyHours", card.totalHours)
+                    put("peakDay", card.peakDay ?: "")
+                    put("lightestDay", card.lightestDay ?: "")
+                    put("clashesCount", card.clashes.size)
+                    put("clashes", JSONArray(card.clashes))
+                    put("bestStudyWindow", card.bestStudyWindow ?: "")
+                    put("days", arr)
+                }
+                val fallback = "Weekly load: **${"%.1f".format(card.totalHours)} hrs**" +
+                    (card.peakDay?.let { " · Peak: **$it**" } ?: "") +
+                    (if (card.clashes.isNotEmpty()) " · ⚠️ ${card.clashes.size} clash(es) found" else " · ✅ Zero clashes")
+                ToolExecutionResult(card, json, fallback)
+            }
+
+            "getSyllabusStatus" -> {
+                val course = args["courseName"]
+                val card = executor.getSyllabusStatus(course)
+                val json = JSONObject().apply {
+                    put("course", card.courseName)
+                    put("completedCount", card.completedCount)
+                    put("totalCount", card.totalCount)
+                    put("topics", JSONArray().apply {
+                        card.topics.take(15).forEach { t ->
+                            put(JSONObject().apply {
+                                put("unit", t.unitTitle)
+                                put("topic", t.topicTitle)
+                                put("completed", t.isCompleted)
+                            })
+                        }
+                    })
+                }
+                val fallback = "**${card.courseName} Syllabus:** ${card.completedCount}/${card.totalCount} topics completed."
+                ToolExecutionResult(card, json, fallback)
+            }
+
+            "toggleSyllabusTopic" -> {
+                val topicQuery = args["topicQuery"] ?: ""
+                val course = args["courseName"]
+                val completedArg = args["completed"]?.trim()?.lowercase()?.let { raw ->
+                    when (raw) {
+                        "true", "yes", "1" -> true
+                        "false", "no", "0" -> false
+                        else -> null
+                    }
+                }
+                val card = executor.toggleSyllabusTopic(topicQuery, course, completedArg)
+                val json = JSONObject().apply {
+                    put("action", card.action)
+                    put("detail", card.detail)
+                }
+                ToolExecutionResult(card, json, "${card.action}: ${card.detail}")
+            }
+
+            "addCourse" -> {
+                val card = executor.addCourse(
+                    nameHint = args["name"],
+                    shortNameHint = args["shortName"],
+                    professorHint = args["professor"],
+                    roomHint = args["room"],
+                    credits = args["credits"]?.toIntOrNull() ?: 3
+                )
+                val json = JSONObject().apply {
+                    put("action", card.action)
+                    put("detail", card.detail)
+                }
+                ToolExecutionResult(card, json, "${card.action}: ${card.detail}")
+            }
+
+            "updateCourseSettings" -> {
+                val courseHint = args["courseName"]?.trim().orEmpty()
+                val goal = args["minAttendanceGoal"]?.toIntOrNull()
+                val room = args["room"]
+                val prof = args["professor"]
+                val changes = buildList {
+                    if (goal != null) add("Goal: $goal%")
+                    if (!room.isNullOrBlank()) add("Room: $room")
+                    if (!prof.isNullOrBlank()) add("Professor: $prof")
+                }.joinToString(" • ").ifBlank { "No changes specified" }
+                val card = executor.stageConfirmation(
+                    kind = PendingActionKind.UPDATE_COURSE_SETTINGS,
+                    title = "Confirm Course Update",
+                    detail = "$courseHint — $changes",
+                    confirmLabel = "Apply Update",
+                    isDestructive = false
+                ) {
+                    executor.updateCourseSettings(
+                        courseHint = courseHint,
+                        minAttendanceGoal = goal,
+                        roomHint = room,
+                        professorHint = prof
+                    )
+                }
+                val json = JSONObject().apply {
+                    put("status", "awaiting_confirmation")
+                    put("course", courseHint)
+                    put("changes", changes)
+                }
+                ToolExecutionResult(card, json, "Please confirm updating **$courseHint** ($changes).")
+            }
+
+            "addHoliday" -> {
+                val date = args["date"] ?: LocalDate.now().toString()
+                val reason = args["reason"] ?: "Holiday"
+                val card = executor.addHoliday(date, reason)
+                val json = JSONObject().apply {
+                    put("action", card.action)
+                    put("detail", card.detail)
+                }
+                ToolExecutionResult(card, json, "${card.action}: ${card.detail}")
+            }
+
+            "getHolidays" -> {
+                val card = executor.getHolidays()
+                val arr = JSONArray()
+                card.holidays.forEach { h ->
+                    arr.put(JSONObject().apply {
+                        put("date", h.date)
+                        put("reason", h.reason)
+                        put("academic", h.isAcademic)
+                    })
+                }
+                val json = JSONObject().apply { put("holidays", arr) }
+                val fallback = if (card.holidays.isEmpty()) "No academic holidays recorded." else "You have ${card.holidays.size} holiday(s) marked:"
+                ToolExecutionResult(card, json, fallback)
+            }
+
+            "removeHoliday" -> {
+                val dateArg = args["date"]
+                val reasonArg = args["reason"]
+                val card = executor.stageConfirmation(
+                    kind = PendingActionKind.REMOVE_HOLIDAY,
+                    title = "Confirm Holiday Removal",
+                    detail = listOfNotNull(dateArg?.takeIf { it.isNotBlank() }, reasonArg?.takeIf { it.isNotBlank() })
+                        .joinToString(" • ").ifBlank { "Matching holiday" },
+                    confirmLabel = "Remove",
+                    isDestructive = true
+                ) {
+                    executor.removeHoliday(dateArg, reasonArg)
+                }
+                val json = JSONObject().apply {
+                    put("status", "awaiting_confirmation")
+                    put("detail", card.detail)
+                }
+                ToolExecutionResult(card, json, "Please confirm removing holiday: **${card.detail}**.")
+            }
+
+            "deleteTask" -> {
+                val hint = args["titleHint"]?.trim().orEmpty()
+                val card = executor.stageConfirmation(
+                    kind = PendingActionKind.DELETE_TASK,
+                    title = "Confirm Task Deletion",
+                    detail = "Task matching \"$hint\"",
+                    confirmLabel = "Delete",
+                    isDestructive = true
+                ) {
+                    executor.deleteTask(hint)
+                }
+                val json = JSONObject().apply {
+                    put("status", "awaiting_confirmation")
+                    put("detail", card.detail)
+                }
+                ToolExecutionResult(card, json, "Please confirm deleting task matching **\"$hint\"**.")
+            }
+
+            "markExamDone" -> {
+                val card = executor.markExamDone(args["titleHint"] ?: "")
+                val json = JSONObject().apply {
+                    put("action", card.action)
+                    put("detail", card.detail)
+                }
+                ToolExecutionResult(card, json, "${card.action}: ${card.detail}")
+            }
+
+            "deleteExam" -> {
+                val hint = args["titleHint"]?.trim().orEmpty()
+                val card = executor.stageConfirmation(
+                    kind = PendingActionKind.DELETE_EXAM,
+                    title = "Confirm Exam Deletion",
+                    detail = "Exam matching \"$hint\"",
+                    confirmLabel = "Delete",
+                    isDestructive = true
+                ) {
+                    executor.deleteExam(hint)
+                }
+                val json = JSONObject().apply {
+                    put("status", "awaiting_confirmation")
+                    put("detail", card.detail)
+                }
+                ToolExecutionResult(card, json, "Please confirm deleting exam matching **\"$hint\"**.")
             }
 
             else -> {
@@ -746,26 +1133,29 @@ class GeminiAssistantClient @Inject constructor(
     }
 
     private fun getSuggestionsFor(toolName: String): List<String> = when (toolName) {
-        "addClass" -> listOf("Today's schedule", "Tomorrow's classes", "Show attendance")
+        "addClass" -> listOf("Today's schedule", "Analyze my week", "Show attendance")
+        "batchImportTimetable" -> listOf("Analyze my week", "Today's schedule", "Revert back")
         "deleteClasses" -> listOf("Revert back", "Today's schedule", "Show attendance")
         "revertLastAction" -> listOf("Today's schedule", "Show attendance", "Stats overview")
-        "rescheduleClass" -> listOf("Revert back", "Today's schedule", "When am I free?")
-        "getTodaySchedule" -> listOf("When am I free?", "Next class", "Pending tasks")
-        "getScheduleForDate" -> listOf("Today's schedule", "Upcoming exams", "Stats")
+        "rescheduleClass" -> listOf("Revert back", "Analyze my week", "When am I free?")
+        "getTodaySchedule" -> listOf("Daily briefing", "When am I free?", "Pending tasks")
+        "getScheduleForDate" -> listOf("Today's schedule", "Upcoming exams", "Analyze my week")
         "getNextClass" -> listOf("Today's schedule", "When am I free?", "Show attendance")
-        "getFreeTime" -> listOf("Today's schedule", "Pending tasks", "Next class")
-        "getAttendanceSummary" -> listOf("Low attendance", "Stats overview", "Today's schedule")
-        "getLowAttendance" -> listOf("Full attendance", "Today's schedule", "Stats")
-        "getStats" -> listOf("Show attendance", "Today's schedule", "Pending tasks")
+        "getFreeTime" -> listOf("Exam readiness", "Pending tasks", "Next class")
+        "getAttendanceSummary" -> listOf("Low attendance", "What if I skip tomorrow?", "Stats overview")
+        "getLowAttendance" -> listOf("Full attendance", "What if I skip tomorrow?", "Today's schedule")
+        "getStats" -> listOf("Daily briefing", "Exam readiness", "Analyze my week")
         "addTask", "markTaskDone" -> listOf("Pending tasks", "Today's schedule")
         "markAttendance" -> listOf("Show attendance", "Low attendance", "Today's schedule")
-        "addExam" -> listOf("Upcoming exams", "Today's schedule", "Pending tasks")
+        "addExam" -> listOf("Exam readiness", "Upcoming exams", "Pending tasks")
         "simulateAttendance" -> listOf("Full attendance", "Today's schedule", "When am I free?")
         "reportClassCancelled" -> listOf("Pending tasks", "Today's schedule", "When am I free?")
-        "swapClasses" -> listOf("Revert back", "Today's schedule", "Tomorrow's classes")
+        "swapClasses" -> listOf("Revert back", "Analyze my week", "Today's schedule")
         "declareHolidayRange" -> listOf("Revert back", "Today's schedule", "Show attendance")
-        "saveSyllabusTopics" -> listOf("Generate revision plan", "Pending tasks", "Upcoming exams")
-        "generateRevisionPlan" -> listOf("Pending tasks", "Today's schedule", "When am I free?")
-        else -> listOf("Today's schedule", "Show attendance", "Stats overview")
+        "saveSyllabusTopics" -> listOf("Exam readiness", "Generate revision plan", "Upcoming exams")
+        "generateRevisionPlan", "getExamReadiness" -> listOf("Pending tasks", "When am I free?", "Today's schedule")
+        "getWeeklyWorkload" -> listOf("Today's schedule", "Exam readiness", "Pending tasks")
+        "getSyllabusStatus", "toggleSyllabusTopic" -> listOf("Exam readiness", "Generate revision plan", "Today's schedule")
+        else -> listOf("Daily briefing", "Today's schedule", "Exam readiness", "Analyze my week")
     }
 }

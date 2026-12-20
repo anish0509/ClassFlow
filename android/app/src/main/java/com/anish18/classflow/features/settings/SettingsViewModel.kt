@@ -23,41 +23,10 @@ import javax.inject.Inject
 import com.anish18.classflow.core.ai.GeminiAssistantClient
 import com.anish18.classflow.core.data.repository.ExamRepository
 import com.anish18.classflow.core.designsystem.components.GlobalUndoManager
-
-data class BackupMetadata(
-    val schemaVersion: String = "1.0",
-    val appVersion: String = "1.0.0",
-    val exportedAt: Long
-)
-
-data class MinifiedBackupData(
-    val sem: List<Semester>,
-    val crs: List<Course>,
-    val cls: List<ClassSession>,
-    val att: List<Attendance>,
-    val tsk: List<Task>,
-    val hol: List<Holiday>? = emptyList(),
-    val exm: List<Exam>? = emptyList(),
-    val syl: List<SyllabusTopic>? = emptyList()
-)
-
-data class LanSyncUiState(
-    val isHosting: Boolean = false,
-    val isReceiving: Boolean = false,
-    val host: String = "",
-    val port: Int = 0,
-    val syncCode: String = "",
-    val pairingUri: String = "",
-    val statusMessage: String? = null,
-    val errorMessage: String? = null,
-    val pendingEnvelope: com.anish18.classflow.core.sync.LanSyncEnvelope? = null
-)
-
-data class UnifiedBackupPayload(
-    val metadata: BackupMetadata,
-    val checksum: String,
-    val data: MinifiedBackupData
-)
+import com.anish18.classflow.core.sync.AutoBackupManager
+import com.anish18.classflow.core.sync.BackupMetadata
+import com.anish18.classflow.core.sync.MinifiedBackupData
+import com.anish18.classflow.core.sync.UnifiedBackupPayload
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -106,11 +75,6 @@ class SettingsViewModel @Inject constructor(
     val autoBackupFolderUri: StateFlow<String?> = appSettings.autoBackupFolderUri
     val lastAutoBackupAt: StateFlow<Long> = appSettings.lastAutoBackupAt
 
-    private val _lanSyncState = kotlinx.coroutines.flow.MutableStateFlow(LanSyncUiState())
-    val lanSyncState: StateFlow<LanSyncUiState> = _lanSyncState
-    private var activeLanServer: com.anish18.classflow.core.sync.LanSyncServerSession? = null
-    private var activeLanJob: kotlinx.coroutines.Job? = null
-
     val morningDigestEnabled: StateFlow<Boolean> = appSettings.morningDigestEnabled
     val morningDigestTime: StateFlow<String> = appSettings.morningDigestTime
 
@@ -131,20 +95,28 @@ class SettingsViewModel @Inject constructor(
     fun setMorningDigestEnabled(enabled: Boolean) {
         appSettings.setMorningDigestEnabled(enabled)
         appSettings.setDailyDigestEnabled(enabled)
-        com.anish18.classflow.core.alarm.AlarmScheduler.scheduleDailyDigest(
-            appContext,
-            enabled,
-            appSettings.morningDigestTime.value
-        )
+        viewModelScope.launch(ioDispatcher) {
+            val sem = repository.getActiveSemester()
+            com.anish18.classflow.core.alarm.AlarmScheduler.scheduleDailyDigest(
+                appContext,
+                enabled,
+                appSettings.morningDigestTime.value,
+                sem
+            )
+        }
     }
 
     fun setMorningDigestTime(time: String) {
         appSettings.setMorningDigestTime(time)
-        com.anish18.classflow.core.alarm.AlarmScheduler.scheduleDailyDigest(
-            appContext,
-            appSettings.dailyDigestEnabled.value,
-            time
-        )
+        viewModelScope.launch(ioDispatcher) {
+            val sem = repository.getActiveSemester()
+            com.anish18.classflow.core.alarm.AlarmScheduler.scheduleDailyDigest(
+                appContext,
+                appSettings.dailyDigestEnabled.value,
+                time,
+                sem
+            )
+        }
     }
 
     fun setWallpaperType(type: String) {
@@ -174,29 +146,14 @@ class SettingsViewModel @Inject constructor(
         appSettings.setStudyModeEnabled(enabled)
         viewModelScope.launch(ioDispatcher) {
             try {
+                val sem = repository.getActiveSemester()
                 val classes = repository.activeClassesFlow.first()
+                val holidays = repository.getAllHolidays()
+                val attendances = repository.getAllAttendance()
                 com.anish18.classflow.core.alarm.AlarmScheduler.scheduleStudyModeAlarms(
-                    appContext, classes, enabled
+                    appContext, classes, enabled, sem, holidays, attendances
                 )
-                if (!enabled) {
-                    val notificationManager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-                    val hasDndPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                        notificationManager.isNotificationPolicyAccessGranted
-                    } else {
-                        true
-                    }
-                    if (hasDndPermission) {
-                        val prefs = appContext.getSharedPreferences("classflow_prefs", Context.MODE_PRIVATE)
-                        val saved = prefs.getInt("saved_ringer_mode", -1)
-                        if (saved != -1) {
-                            val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                            audioManager.setRingerMode(saved)
-                            prefs.edit().putInt("saved_ringer_mode", -1).apply()
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                // ignore
+            } catch (_: Exception) {
             }
         }
     }
@@ -205,13 +162,15 @@ class SettingsViewModel @Inject constructor(
         appSettings.setStudyModeType(type)
         viewModelScope.launch(ioDispatcher) {
             try {
+                val sem = repository.getActiveSemester()
                 val classes = repository.activeClassesFlow.first()
+                val holidays = repository.getAllHolidays()
+                val attendances = repository.getAllAttendance()
                 val enabled = appSettings.studyModeEnabled.value
                 com.anish18.classflow.core.alarm.AlarmScheduler.scheduleStudyModeAlarms(
-                    appContext, classes, enabled
+                    appContext, classes, enabled, sem, holidays, attendances
                 )
-            } catch (e: Exception) {
-                // ignore
+            } catch (_: Exception) {
             }
         }
     }
@@ -220,53 +179,87 @@ class SettingsViewModel @Inject constructor(
 
     fun setDndBufferMinutes(minutes: Int) {
         appSettings.setDndBufferMinutes(minutes)
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val sem = repository.getActiveSemester()
+                val classes = repository.activeClassesFlow.first()
+                val holidays = repository.getAllHolidays()
+                val attendances = repository.getAllAttendance()
+                com.anish18.classflow.core.alarm.AlarmScheduler.scheduleStudyModeAlarms(
+                    appContext, classes, appSettings.studyModeEnabled.value, sem, holidays, attendances
+                )
+            } catch (_: Exception) {
+            }
+        }
     }
-
-
 
     val dailyDigestEnabled: StateFlow<Boolean> = appSettings.dailyDigestEnabled
 
     fun setDailyDigestEnabled(enabled: Boolean) {
         appSettings.setDailyDigestEnabled(enabled)
         appSettings.setMorningDigestEnabled(enabled)
-        com.anish18.classflow.core.alarm.AlarmScheduler.scheduleDailyDigest(
-            appContext,
-            enabled,
-            appSettings.morningDigestTime.value
-        )
+        viewModelScope.launch(ioDispatcher) {
+            val sem = repository.getActiveSemester()
+            com.anish18.classflow.core.alarm.AlarmScheduler.scheduleDailyDigest(
+                appContext,
+                enabled,
+                appSettings.morningDigestTime.value,
+                sem
+            )
+        }
     }
 
-
-
     /**
-     * Force-reschedule all class and task alarms immediately.
-     * Returns a summary string e.g. "Scheduled 8 class alarms, 3 task alarms."
+     * Force-reschedule all class, task, exam, study-mode, digest, and live countdown alarms immediately.
      */
     fun forceRescheduleAlarms(onResult: (String) -> Unit) {
         viewModelScope.launch(ioDispatcher) {
             try {
+                val activeSemester = repository.getActiveSemester()
                 val classes = repository.activeClassesFlow.first()
                 val courses = repository.activeCoursesFlow.first()
                 val tasks = repository.allTasksFlow.first()
+                val exams = examRepository.getAllExamsFlow().first()
+                val holidays = repository.getAllHolidays()
+                val attendances = repository.getAllAttendance()
                 val enabled = appSettings.notificationsEnabled.value
                 val classBuffer = appSettings.classReminderBuffer.value
                 val taskEnabled = appSettings.taskReminderEnabled.value
                 val taskBuffer = appSettings.taskReminderBuffer.value
+                val examEnabled = appSettings.examReminderEnabled.value
                 val studyMode = appSettings.studyModeEnabled.value
+                val liveEnabled = appSettings.liveClassNotificationEnabled.value
 
                 com.anish18.classflow.core.alarm.AlarmScheduler.rescheduleAllReminders(
-                    appContext, classes, courses, enabled, classBuffer
+                    appContext, classes, courses, enabled, classBuffer, activeSemester, attendances, holidays
                 )
                 com.anish18.classflow.core.alarm.AlarmScheduler.rescheduleAllTaskReminders(
-                    appContext, tasks, courses, taskEnabled, taskBuffer
+                    appContext, tasks, courses, taskEnabled, taskBuffer, activeSemester
+                )
+                com.anish18.classflow.core.alarm.AlarmScheduler.rescheduleAllExamReminders(
+                    appContext, exams, courses, examEnabled, activeSemester
                 )
                 com.anish18.classflow.core.alarm.AlarmScheduler.scheduleStudyModeAlarms(
-                    appContext, classes, studyMode
+                    appContext, classes, studyMode, activeSemester, holidays, attendances
                 )
+                com.anish18.classflow.core.alarm.AlarmScheduler.scheduleDailyDigest(
+                    appContext, appSettings.dailyDigestEnabled.value, appSettings.morningDigestTime.value, activeSemester
+                )
+                com.anish18.classflow.core.alarm.AlarmScheduler.scheduleLiveClassTriggers(
+                    appContext, classes, liveEnabled, activeSemester, attendances, holidays
+                )
+                com.anish18.classflow.core.alarm.LiveClassNotificationUpdater.update(appContext)
 
-                val classCount = if (enabled) classes.size else 0
-                val taskCount = if (taskEnabled) tasks.count { it.status == "pending" && it.dueDate != null } else 0
-                val msg = "✅ Rescheduled $classCount class alarm(s), $taskCount task alarm(s)."
+                val semEnded = com.anish18.classflow.core.alarm.AlarmScheduler.isSemesterEndedOn(
+                    java.time.LocalDate.now(), activeSemester
+                )
+                val msg = if (semEnded) {
+                    "Semester ended — scheduled reminders cleared."
+                } else {
+                    val classCount = if (enabled) classes.size else 0
+                    val taskCount = if (taskEnabled) tasks.count { it.status == "pending" && it.dueDate != null } else 0
+                    "✅ Rescheduled $classCount class alarm(s), $taskCount task alarm(s)."
+                }
                 onResult(msg)
             } catch (e: Exception) {
                 onResult("❌ Error: ${e.message}")
@@ -301,9 +294,12 @@ class SettingsViewModel @Inject constructor(
     fun setLiveClassNotificationEnabled(enabled: Boolean) {
         appSettings.setLiveClassNotificationEnabled(enabled)
         viewModelScope.launch(ioDispatcher) {
+            val sem = repository.getActiveSemester()
             val classes = repository.activeClassesFlow.first()
+            val attendances = repository.getAllAttendance()
+            val holidays = repository.getAllHolidays()
             com.anish18.classflow.core.alarm.AlarmScheduler.scheduleLiveClassTriggers(
-                appContext, classes, enabled
+                appContext, classes, enabled, sem, attendances, holidays
             )
             com.anish18.classflow.core.alarm.LiveClassNotificationUpdater.update(appContext)
         }
@@ -351,9 +347,23 @@ class SettingsViewModel @Inject constructor(
 
     fun deleteSemester(semester: Semester) {
         viewModelScope.launch {
+            val prevCourses = repository.getCoursesBySemester(semester.id)
+            val prevCourseIds = prevCourses.map { it.id }.toHashSet()
+            val prevClasses = repository.getClassesBySemester(semester.id)
+            val prevAttendance = repository.allAttendanceFlow.first().filter { it.courseId in prevCourseIds }
+            val prevTasks = repository.allTasksFlow.first().filter { it.courseId != null && it.courseId in prevCourseIds }
+            val prevExams = examRepository.getExamsBySemester(semester.id)
+            val prevTopics = repository.getAllSyllabusTopics().filter { it.courseId in prevCourseIds }
+
             repository.deleteSemester(semester)
             undoManager.triggerUndo("Semester deleted") {
                 repository.insertSemester(semester)
+                prevCourses.forEach { repository.insertCourse(it) }
+                prevClasses.forEach { repository.insertClass(it) }
+                prevAttendance.forEach { repository.insertAttendance(it) }
+                prevTasks.forEach { repository.insertTask(it) }
+                prevExams.forEach { examRepository.addExam(it) }
+                prevTopics.forEach { repository.insertSyllabusTopic(it) }
             }
         }
     }
@@ -367,24 +377,27 @@ class SettingsViewModel @Inject constructor(
     fun clearAllData() {
         viewModelScope.launch {
             val prevSemesters = repository.allSemestersFlow.first()
-            val prevCourses = repository.activeCoursesFlow.first()
-            val prevClasses = repository.activeClassesFlow.first()
+            val prevCourses = repository.allCoursesFlow.first()
+            val prevClasses = repository.allClassesFlow.first()
             val prevAttendance = repository.allAttendanceFlow.first()
             val prevTasks = repository.allTasksFlow.first()
             val prevHolidays = repository.allHolidaysFlow.first()
-            // Snapshot exams so they are restored correctly on undo.
             val prevExams = examRepository.getAllExamsFlow().first()
+            val prevTopics = repository.getAllSyllabusTopics()
 
             repository.clearAllData()
 
             undoManager.triggerUndo("All data cleared") {
-                prevSemesters.forEach { repository.insertSemester(it) }
-                prevCourses.forEach { repository.insertCourse(it) }
-                prevClasses.forEach { repository.insertClass(it) }
-                prevAttendance.forEach { repository.insertAttendance(it) }
-                prevTasks.forEach { repository.insertTask(it) }
-                prevHolidays.forEach { repository.addHoliday(it.date, it.reason) }
-                prevExams.forEach { examRepository.addExam(it) }
+                repository.restoreBackup(
+                    semesters = prevSemesters,
+                    courses = prevCourses,
+                    classes = prevClasses,
+                    attendance = prevAttendance,
+                    tasks = prevTasks,
+                    holidays = prevHolidays,
+                    exams = prevExams,
+                    syllabusTopics = prevTopics
+                )
             }
         }
     }
@@ -397,6 +410,18 @@ class SettingsViewModel @Inject constructor(
             val holiday = repository.addHoliday(date, reason, isAcademic)
             undoManager.triggerUndo("Holiday added") {
                 repository.removeHoliday(holiday)
+            }
+        }
+    }
+
+    fun updateHoliday(holiday: Holiday) {
+        viewModelScope.launch {
+            val previous = repository.allHolidaysFlow.first().firstOrNull { it.id == holiday.id }
+            repository.updateHoliday(holiday)
+            if (previous != null) {
+                undoManager.triggerUndo("Holiday updated") {
+                    repository.updateHoliday(previous)
+                }
             }
         }
     }
@@ -564,158 +589,14 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun startLanSendSession() {
-        stopLanSendSession()
-        viewModelScope.launch {
-            val startResult = withContext(ioDispatcher) {
-                com.anish18.classflow.core.sync.LanSyncManager.startServer()
-            }
-            startResult.onFailure { err ->
-                _lanSyncState.value = LanSyncUiState(errorMessage = err.message ?: "Could not start LAN sync server")
-                return@launch
-            }
-            val server = startResult.getOrThrow()
-            activeLanServer = server
-            _lanSyncState.value = LanSyncUiState(
-                isHosting = true,
-                host = server.host,
-                port = server.port,
-                syncCode = server.syncCode,
-                pairingUri = server.pairingUri(),
-                statusMessage = "Waiting on ${server.host}:${server.port} • Code ${server.syncCode}"
-            )
-
-            activeLanJob = launch(ioDispatcher) {
-                val envelope = runCatching {
-                    val semesters = repository.allSemestersFlow.first()
-                    val courses = repository.allCoursesFlow.first()
-                    val classes = repository.allClassesFlow.first()
-                    val tasks = repository.allTasksFlow.first()
-                    val exams = examRepository.getAllExamsFlow().first()
-                    val topics = repository.getAllSyllabusTopics()
-                    val payload = compressQrPayload(buildUnifiedBackupJson())
-                    com.anish18.classflow.core.sync.LanSyncEnvelope(
-                        senderDevice = com.anish18.classflow.core.sync.LanSyncManager.deviceDisplayName(),
-                        semestersCount = semesters.size,
-                        coursesCount = courses.size,
-                        classesCount = classes.size,
-                        tasksCount = tasks.size,
-                        examsCount = exams.size,
-                        topicsCount = topics.size,
-                        backupPayload = payload
-                    )
-                }.onFailure { err ->
-                    server.close()
-                    activeLanServer = null
-                    _lanSyncState.value = _lanSyncState.value.copy(
-                        isHosting = false,
-                        errorMessage = err.message ?: "Failed preparing encrypted backup"
-                    )
-                }.getOrNull()
-
-                if (envelope != null) {
-                    val transferResult = server.awaitSingleTransfer(envelope)
-                    server.close()
-                    activeLanServer = null
-                    transferResult.onSuccess { msg ->
-                        _lanSyncState.value = _lanSyncState.value.copy(
-                            isHosting = false,
-                            statusMessage = msg,
-                            errorMessage = null
-                        )
-                    }.onFailure { err ->
-                        if (_lanSyncState.value.isHosting) {
-                            _lanSyncState.value = _lanSyncState.value.copy(
-                                isHosting = false,
-                                errorMessage = err.message ?: "Transfer timed out"
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    fun stopLanSendSession() {
-        activeLanJob?.cancel()
-        activeLanJob = null
-        activeLanServer?.close()
-        activeLanServer = null
-        _lanSyncState.value = _lanSyncState.value.copy(isHosting = false)
-    }
-
-    fun receiveLanSyncFromEndpoint(host: String, port: Int, syncCode: String) {
-        viewModelScope.launch {
-            _lanSyncState.value = _lanSyncState.value.copy(
-                isReceiving = true,
-                errorMessage = null,
-                statusMessage = "Connecting securely to $host:$port..."
-            )
-            val result = com.anish18.classflow.core.sync.LanSyncManager.receiveEncryptedBackup(host, port, syncCode)
-            result.onSuccess { envelope ->
-                _lanSyncState.value = _lanSyncState.value.copy(
-                    isReceiving = false,
-                    pendingEnvelope = envelope,
-                    statusMessage = "Decrypted backup from ${envelope.senderDevice}"
-                )
-            }.onFailure { err ->
-                _lanSyncState.value = _lanSyncState.value.copy(
-                    isReceiving = false,
-                    errorMessage = err.message ?: "Decryption or connection failed"
-                )
-            }
-        }
-    }
-
-    fun confirmApplyLanSync(onComplete: (Boolean) -> Unit) {
-        val envelope = _lanSyncState.value.pendingEnvelope ?: return
-        _lanSyncState.value = _lanSyncState.value.copy(pendingEnvelope = null)
-        restoreBackup(envelope.backupPayload) { ok ->
-            _lanSyncState.value = _lanSyncState.value.copy(
-                statusMessage = if (ok) "Synced data from ${envelope.senderDevice}" else null,
-                errorMessage = if (ok) null else "Failed importing synced backup"
-            )
-            onComplete(ok)
-        }
-    }
-
-    fun dismissLanSyncPreview() {
-        _lanSyncState.value = _lanSyncState.value.copy(pendingEnvelope = null, errorMessage = null, statusMessage = null)
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        stopLanSendSession()
-    }
-
     companion object {
         const val QR_PREFIX = "CF1:"
 
-        fun compressQrPayload(rawJson: String): String {
-            return try {
-                val byteOut = java.io.ByteArrayOutputStream()
-                java.util.zip.GZIPOutputStream(byteOut).use { gzip ->
-                    gzip.write(rawJson.toByteArray(Charsets.UTF_8))
-                }
-                QR_PREFIX + android.util.Base64.encodeToString(byteOut.toByteArray(), android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE)
-            } catch (e: Exception) {
-                rawJson
-            }
-        }
+        fun compressQrPayload(rawJson: String): String =
+            AutoBackupManager.compressQrPayload(rawJson)
 
-        fun decompressQrPayload(payload: String): String {
-            val trimmed = payload.trim()
-            if (trimmed.startsWith(QR_PREFIX)) {
-                return try {
-                    val base64Data = trimmed.removePrefix(QR_PREFIX)
-                    val compressedBytes = android.util.Base64.decode(base64Data, android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE)
-                    java.util.zip.GZIPInputStream(java.io.ByteArrayInputStream(compressedBytes)).bufferedReader(Charsets.UTF_8).use { it.readText() }
-                } catch (e: Exception) {
-                    trimmed
-                }
-            }
-            return trimmed
-        }
+        fun decompressQrPayload(payload: String): String =
+            AutoBackupManager.decompressQrPayload(payload)
     }
 
     fun generateQRSharingPayload(onPayloadReady: (String) -> Unit) {
@@ -790,14 +671,19 @@ class SettingsViewModel @Inject constructor(
                         val dataElement = jsonObject.get("data")
                         val normalizedDataJson = getNormalizedJsonString(dataElement)
                         val calculated = calculateSha256(normalizedDataJson)
+                        val legacyCalculated = calculateSha256(
+                            com.anish18.classflow.core.sync.AutoBackupManager.legacyUnescapedNormalizedJsonString(dataElement)
+                        )
 
-                        if (checksum != calculated) {
+                        if (!checksum.equals(calculated, ignoreCase = true) &&
+                            !checksum.equals(legacyCalculated, ignoreCase = true)
+                        ) {
                             android.util.Log.e("SettingsViewModel", "Checksum mismatch: expected $checksum but calculated $calculated.")
                             return@withContext false
                         }
 
                         val backupData = gson.fromJson(dataElement, MinifiedBackupData::class.java)
-                        if (backupData != null) {
+                        if (backupData != null && !(backupData.sem.isEmpty() && backupData.crs.isEmpty())) {
                             repository.restoreBackup(
                                 backupData.sem,
                                 backupData.crs,
@@ -1010,7 +896,7 @@ class SettingsViewModel @Inject constructor(
                             attList.add(
                                 Attendance(
                                     id = o.get("id")?.asString ?: UUID.randomUUID().toString(),
-                                    classId = o.get("classId")?.asString ?: "",
+                                    classId = o.get("classId")?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() && it != "manual" },
                                     courseId = o.get("courseId")?.asString ?: "",
                                     date = o.get("date")?.asString ?: "",
                                     status = o.get("status")?.asString ?: "present",
@@ -1123,6 +1009,14 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    private fun escapeIcsText(raw: String): String =
+        raw.replace("\\", "\\\\")
+            .replace("\r\n", "\\n")
+            .replace("\n", "\\n")
+            .replace("\r", "")
+            .replace(";", "\\;")
+            .replace(",", "\\,")
+
     fun exportIcsCalendar(
         selectedCourseIds: Set<String>? = null,
         onExportReady: (String) -> Unit
@@ -1130,15 +1024,24 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val icsText = withContext(defaultDispatcher) {
-                    val classes = repository.allClassesFlow.first()
-                    val courses = repository.allCoursesFlow.first()
+                    val activeSem = repository.activeSemesterFlow.first()
+                    val classes = if (activeSem != null) {
+                        repository.activeClassesFlow.first()
+                    } else {
+                        repository.allClassesFlow.first()
+                    }
+                    val courses = if (activeSem != null) {
+                        repository.activeCoursesFlow.first()
+                    } else {
+                        repository.allCoursesFlow.first()
+                    }
                     val semesters = repository.allSemestersFlow.first()
                     val holidays = repository.allHolidaysFlow.first()
-                    val activeSem = repository.activeSemesterFlow.first()
 
                     val dtfDate = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd")
-                    val nowUtc = java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)
-                        .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'"))
+                    val dtfUtc = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")
+                    val localZone = java.time.ZoneId.systemDefault()
+                    val nowUtc = java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC).format(dtfUtc)
 
                     val sb = java.lang.StringBuilder()
                     sb.append("BEGIN:VCALENDAR\r\n")
@@ -1158,25 +1061,22 @@ class SettingsViewModel @Inject constructor(
                         val course = courses.find { it.id == session.courseId }
                         val semester = semesters.find { it.id == (session.semesterId ?: course?.semesterId) } ?: activeSem
 
-                        val semStart = try {
+                        val semStart = runCatching {
                             if (!semester?.startDate.isNullOrEmpty()) java.time.LocalDate.parse(semester?.startDate) else java.time.LocalDate.now()
-                        } catch (e: Exception) {
-                            java.time.LocalDate.now()
-                        }
-                        val semEnd = try {
+                        }.getOrElse { java.time.LocalDate.now() }
+                        val semEnd = runCatching {
                             if (!semester?.endDate.isNullOrEmpty()) java.time.LocalDate.parse(semester?.endDate) else semStart.plusMonths(4)
-                        } catch (e: Exception) {
-                            semStart.plusMonths(4)
-                        }
+                        }.getOrElse { semStart.plusMonths(4) }
 
-                        val targetDay = when (session.dayOfWeek.lowercase().trim()) {
-                            "monday" -> java.time.DayOfWeek.MONDAY
-                            "tuesday" -> java.time.DayOfWeek.TUESDAY
-                            "wednesday" -> java.time.DayOfWeek.WEDNESDAY
-                            "thursday" -> java.time.DayOfWeek.THURSDAY
-                            "friday" -> java.time.DayOfWeek.FRIDAY
-                            "saturday" -> java.time.DayOfWeek.SATURDAY
-                            "sunday" -> java.time.DayOfWeek.SUNDAY
+                        val dowTrim = session.dayOfWeek.trim().lowercase()
+                        val targetDay = when {
+                            dowTrim.startsWith("mon") -> java.time.DayOfWeek.MONDAY
+                            dowTrim.startsWith("tue") -> java.time.DayOfWeek.TUESDAY
+                            dowTrim.startsWith("wed") -> java.time.DayOfWeek.WEDNESDAY
+                            dowTrim.startsWith("thu") -> java.time.DayOfWeek.THURSDAY
+                            dowTrim.startsWith("fri") -> java.time.DayOfWeek.FRIDAY
+                            dowTrim.startsWith("sat") -> java.time.DayOfWeek.SATURDAY
+                            dowTrim.startsWith("sun") -> java.time.DayOfWeek.SUNDAY
                             else -> java.time.DayOfWeek.MONDAY
                         }
 
@@ -1190,84 +1090,102 @@ class SettingsViewModel @Inject constructor(
                             java.time.DayOfWeek.SUNDAY -> "SU"
                         }
 
-                        // Calculate the FIRST occurrence of this day of the week on or after semStart
-                        var firstOccur = semStart
-                        while (firstOccur.dayOfWeek != targetDay) {
-                            firstOccur = firstOccur.plusDays(1)
+                        val mode = session.repeatMode.lowercase().trim()
+                        val isOneTime = mode == "once" || session.isExtra
+                        val firstOccur = if (isOneTime) {
+                            session.extraDate?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() } ?: semStart
+                        } else {
+                            val anchor = session.extraDate?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+                            var occ = if (anchor != null && !anchor.isBefore(semStart)) anchor else semStart
+                            if (mode != "monthly" && mode != "yearly") {
+                                while (occ.dayOfWeek != targetDay) {
+                                    occ = occ.plusDays(1)
+                                }
+                            }
+                            occ
                         }
 
                         fun formatTime(tStr: String): String {
-                            val parts = tStr.split(":")
-                            val h = parts.getOrNull(0)?.toIntOrNull() ?: 9
+                            val clean = tStr.trim().uppercase()
+                            val isPm = clean.endsWith("PM")
+                            val isAm = clean.endsWith("AM")
+                            val parts = clean.replace("AM", "").replace("PM", "").trim().split(":")
+                            var h = parts.getOrNull(0)?.toIntOrNull() ?: 9
                             val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
-                            return String.format(java.util.Locale.US, "%02d%02d00", h, m)
+                            if (isPm && h < 12) h += 12
+                            if (isAm && h == 12) h = 0
+                            return String.format(java.util.Locale.US, "%02d%02d00", h.coerceIn(0, 23), m.coerceIn(0, 59))
                         }
 
                         val startFormatted = formatTime(session.startTime)
                         val endFormatted = formatTime(session.endTime)
                         val startDateStr = firstOccur.format(dtfDate)
-                        val untilDateStr = semEnd.format(dtfDate)
+                        val untilUtc = semEnd.atTime(23, 59, 59).atZone(localZone)
+                            .withZoneSameInstant(java.time.ZoneOffset.UTC).format(dtfUtc)
 
-                        val summary = if (!course?.shortName.isNullOrEmpty()) {
+                        val rawSummary = if (!course?.shortName.isNullOrEmpty()) {
                             "${course?.name} (${course?.shortName})"
                         } else {
                             course?.name ?: "Class"
                         }
-                        val location = session.room ?: course?.room ?: ""
+                        val rawLocation = session.room ?: course?.room ?: ""
 
                         sb.append("BEGIN:VEVENT\r\n")
                         sb.append("UID:classflow_${session.id}_${startDateStr}@classflow\r\n")
                         sb.append("DTSTAMP:$nowUtc\r\n")
-                        sb.append("SUMMARY:$summary\r\n")
-                        if (location.isNotBlank()) {
-                            sb.append("LOCATION:$location\r\n")
+                        sb.append("SUMMARY:${escapeIcsText(rawSummary)}\r\n")
+                        if (rawLocation.isNotBlank()) {
+                            sb.append("LOCATION:${escapeIcsText(rawLocation)}\r\n")
                         }
 
-                        // Map Course Hex Color for Google & Apple Calendar
                         val courseColor = course?.color ?: "#0083B3"
                         sb.append("COLOR:$courseColor\r\n")
                         sb.append("X-APPLE-CALENDAR-COLOR:$courseColor\r\n")
 
-                        // Build rich event description
                         val descLines = mutableListOf<String>()
                         descLines.add("Course: ${course?.name ?: "Class"}")
                         if (!course?.professor.isNullOrEmpty()) descLines.add("Professor: ${course?.professor}")
                         if (!course?.professorEmail.isNullOrEmpty()) descLines.add("Email: ${course?.professorEmail}")
                         if (!course?.professorPhone.isNullOrEmpty()) descLines.add("Phone: ${course?.professorPhone}")
-                        if (location.isNotBlank()) descLines.add("Room: $location")
+                        if (rawLocation.isNotBlank()) descLines.add("Room: $rawLocation")
                         if (course?.credits != null) descLines.add("Credits: ${course.credits}")
                         if (course?.minAttendanceRequirement != null) descLines.add("Min Attendance Requirement: ${course.minAttendanceRequirement}%")
                         if (!course?.syllabusUrl.isNullOrEmpty()) descLines.add("Syllabus: ${course?.syllabusUrl}")
                         if (!course?.notes.isNullOrEmpty()) descLines.add("Notes: ${course?.notes}")
 
-                        val descStr = descLines.joinToString("\\n")
-                        sb.append("DESCRIPTION:$descStr\r\n")
+                        val descStr = descLines.joinToString("\n")
+                        sb.append("DESCRIPTION:${escapeIcsText(descStr)}\r\n")
 
                         sb.append("DTSTART:${startDateStr}T$startFormatted\r\n")
                         sb.append("DTEND:${startDateStr}T$endFormatted\r\n")
-                        sb.append("RRULE:FREQ=WEEKLY;BYDAY=$dayAbbr;UNTIL=${untilDateStr}T235959Z\r\n")
+                        when (mode) {
+                            "once" -> if (session.isExtra) { /* No RRULE for single occurrence */ }
+                            "bi-weekly", "biweekly" -> sb.append("RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=$dayAbbr;UNTIL=$untilUtc\r\n")
+                            "monthly" -> sb.append("RRULE:FREQ=MONTHLY;UNTIL=$untilUtc\r\n")
+                            "yearly" -> sb.append("RRULE:FREQ=YEARLY;UNTIL=$untilUtc\r\n")
+                            else -> if (!session.isExtra) sb.append("RRULE:FREQ=WEEKLY;BYDAY=$dayAbbr;UNTIL=$untilUtc\r\n")
+                        }
 
-                        // Add EXDATE exclusions for University Holidays
-                        val sessionHolidays = holidays.filter { h ->
-                            try {
-                                val hDate = java.time.LocalDate.parse(h.date)
-                                !hDate.isBefore(semStart) && !hDate.isAfter(semEnd) && hDate.dayOfWeek == targetDay
-                            } catch (e: Exception) {
-                                false
+                        if (!isOneTime) {
+                            val sessionHolidays = holidays.filter { h ->
+                                if (!h.isAcademic) return@filter false
+                                runCatching {
+                                    val hDate = java.time.LocalDate.parse(h.date)
+                                    !hDate.isBefore(semStart) && !hDate.isAfter(semEnd) && hDate.dayOfWeek == targetDay
+                                }.getOrDefault(false)
+                            }
+                            sessionHolidays.forEach { h ->
+                                runCatching {
+                                    val hDateStr = java.time.LocalDate.parse(h.date).format(dtfDate)
+                                    sb.append("EXDATE:${hDateStr}T$startFormatted\r\n")
+                                }
                             }
                         }
-                        sessionHolidays.forEach { h ->
-                            try {
-                                val hDateStr = java.time.LocalDate.parse(h.date).format(dtfDate)
-                                sb.append("EXDATE:${hDateStr}T$startFormatted\r\n")
-                            } catch (_: Exception) {}
-                        }
 
-                        // 15-minute advance notification alarm for Google Calendar / Apple Calendar
                         sb.append("BEGIN:VALARM\r\n")
                         sb.append("TRIGGER:-PT15M\r\n")
                         sb.append("ACTION:DISPLAY\r\n")
-                        sb.append("DESCRIPTION:Class Reminder: $summary\r\n")
+                        sb.append("DESCRIPTION:${escapeIcsText("Class Reminder: $rawSummary")}\r\n")
                         sb.append("END:VALARM\r\n")
 
                         sb.append("END:VEVENT\r\n")
@@ -1279,6 +1197,7 @@ class SettingsViewModel @Inject constructor(
                 onExportReady(icsText)
             } catch (e: java.lang.Exception) {
                 e.printStackTrace()
+                onExportReady("")
             }
         }
     }

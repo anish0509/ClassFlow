@@ -3,6 +3,7 @@ import SwiftUI
 public struct AddHolidayDialog: View {
     public var editingHoliday: HolidayItem?
     @ObservedObject public var store = TimetableStore.shared
+    @ObservedObject private var theme = ThemeManager.shared
     @Environment(\.dismiss) private var dismiss
     
     @State private var reason: String
@@ -15,18 +16,46 @@ public struct AddHolidayDialog: View {
         _holidayDate = State(initialValue: editingHoliday.flatMap { ClassSession.parseDate($0.date) } ?? Date())
         _isAcademic = State(initialValue: editingHoliday?.isAcademic ?? true)
     }
+
+    private var trimmedReason: String {
+        reason.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var dateString: String {
+        ClassSession.dateString(for: holidayDate)
+    }
+
+    private var duplicateError: String? {
+        if let existing = store.holidays.first(where: { $0.date == dateString && $0.id != editingHoliday?.id }) {
+            return "A holiday (\"\(existing.reason)\") is already added on \(dateString)."
+        }
+        return nil
+    }
     
     public var body: some View {
         NavigationStack {
             Form {
-                Section("Holiday Details") {
+                Section {
                     TextField("Occasion (e.g. Diwali Break, Tech Fest)", text: $reason)
                     DatePicker("Date", selection: $holidayDate, displayedComponents: .date)
                     Toggle("Academic Break (No Classes)", isOn: $isAcademic)
+                    if let duplicateError {
+                        Label(duplicateError, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundColor(.red)
+                    } else if trimmedReason.isEmpty {
+                        Text("Enter a holiday name or occasion to save.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                } header: {
+                    Text("Holiday Details")
+                } footer: {
+                    Text("Academic breaks suspend scheduled classes and reminders on that date without deleting existing attendance logs or shifted-class records.")
                 }
             }
             .navigationTitle(editingHoliday == nil ? "Add Holiday" : "Edit Holiday")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
@@ -38,23 +67,23 @@ public struct AddHolidayDialog: View {
                         dismiss()
                     }
                     .labelStyle(.iconOnly)
-                    .disabled(reason.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(trimmedReason.isEmpty || duplicateError != nil)
                 }
             }
+            .keyboardDismissToolbar()
         }
+        .preferredColorScheme(theme.isDarkMode ? .dark : .light)
     }
     
     private func saveHoliday() {
-        let dateStr = ClassSession.dateString(for: holidayDate)
-        let trimmedReason = reason.trimmingCharacters(in: .whitespaces)
         if var existing = editingHoliday {
-            existing.date = dateStr
+            existing.date = dateString
             existing.reason = trimmedReason
             existing.isAcademic = isAcademic
             store.updateHoliday(existing)
         } else {
             let holiday = HolidayItem(
-                date: dateStr,
+                date: dateString,
                 reason: trimmedReason,
                 isAcademic: isAcademic
             )

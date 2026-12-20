@@ -8,45 +8,63 @@ public struct ExamDao: Sendable {
     }
     
     public func getAll() throws -> [ExamItem] {
-        try engine.query("SELECT * FROM exams ORDER BY examDate ASC, examTime ASC;") { row in
+        let rows = try engine.query("SELECT * FROM exams ORDER BY examDate ASC;") { row in
             Self.map(row)
         }
+        return Self.sortedByDateAndTime(rows)
     }
     
     public func getForSemester(_ semesterId: String) throws -> [ExamItem] {
-        try engine.query(
-            "SELECT * FROM exams WHERE semesterId = ? OR semesterId IS NULL ORDER BY examDate ASC, examTime ASC;",
-            bindings: [.text(semesterId)]
+        let rows = try engine.query(
+            """
+            SELECT e.* FROM exams e
+            LEFT JOIN courses c ON e.courseId = c.id
+            WHERE e.semesterId = ?
+               OR (e.semesterId IS NULL AND (e.courseId IS NULL OR c.semesterId = ?))
+            ORDER BY e.examDate ASC;
+            """,
+            bindings: [.text(semesterId), .text(semesterId)]
         ) { row in
             Self.map(row)
         }
+        return Self.sortedByDateAndTime(rows)
     }
     
     public func getPendingForSemester(_ semesterId: String) throws -> [ExamItem] {
-        try engine.query(
-            "SELECT * FROM exams WHERE (semesterId = ? OR semesterId IS NULL) AND isCompleted = 0 ORDER BY examDate ASC, examTime ASC;",
-            bindings: [.text(semesterId)]
+        let rows = try engine.query(
+            """
+            SELECT e.* FROM exams e
+            LEFT JOIN courses c ON e.courseId = c.id
+            WHERE (e.semesterId = ?
+               OR (e.semesterId IS NULL AND (e.courseId IS NULL OR c.semesterId = ?)))
+              AND e.isCompleted = 0
+            ORDER BY e.examDate ASC;
+            """,
+            bindings: [.text(semesterId), .text(semesterId)]
         ) { row in
             Self.map(row)
         }
+        return Self.sortedByDateAndTime(rows)
     }
     
     public func getUpcoming(fromDate: String) throws -> [ExamItem] {
-        try engine.query(
-            "SELECT * FROM exams WHERE examDate >= ? ORDER BY examDate ASC, examTime ASC;",
+        let rows = try engine.query(
+            "SELECT * FROM exams WHERE examDate >= ? ORDER BY examDate ASC;",
             bindings: [.text(fromDate)]
         ) { row in
             Self.map(row)
         }
+        return Self.sortedByDateAndTime(rows)
     }
     
     public func getForCourse(_ courseId: String) throws -> [ExamItem] {
-        try engine.query(
-            "SELECT * FROM exams WHERE courseId = ? ORDER BY examDate ASC, examTime ASC;",
+        let rows = try engine.query(
+            "SELECT * FROM exams WHERE courseId = ? ORDER BY examDate ASC;",
             bindings: [.text(courseId)]
         ) { row in
             Self.map(row)
         }
+        return Self.sortedByDateAndTime(rows)
     }
     
     public func getById(_ id: String) throws -> ExamItem? {
@@ -112,19 +130,28 @@ public struct ExamDao: Sendable {
     }
     
     public func search(query: String) throws -> [ExamItem] {
-        let pattern = "%\(query)%"
-        return try engine.query(
+        let pattern = SQLiteEngine.escapedLikePattern(query)
+        let rows = try engine.query(
             """
             SELECT * FROM exams
-            WHERE title LIKE ? COLLATE NOCASE
-               OR examType LIKE ? COLLATE NOCASE
-               OR location LIKE ? COLLATE NOCASE
-               OR notes LIKE ? COLLATE NOCASE
-            ORDER BY examDate ASC, examTime ASC;
+            WHERE title LIKE ? COLLATE NOCASE ESCAPE '\\'
+               OR examType LIKE ? COLLATE NOCASE ESCAPE '\\'
+               OR location LIKE ? COLLATE NOCASE ESCAPE '\\'
+               OR notes LIKE ? COLLATE NOCASE ESCAPE '\\'
+            ORDER BY examDate ASC;
             """,
             bindings: [.text(pattern), .text(pattern), .text(pattern), .text(pattern)]
         ) { row in
             Self.map(row)
+        }
+        return Self.sortedByDateAndTime(rows)
+    }
+
+    private static func sortedByDateAndTime(_ items: [ExamItem]) -> [ExamItem] {
+        items.sorted { lhs, rhs in
+            if lhs.examDate != rhs.examDate { return lhs.examDate < rhs.examDate }
+            if lhs.startMinutes != rhs.startMinutes { return lhs.startMinutes < rhs.startMinutes }
+            return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
         }
     }
     

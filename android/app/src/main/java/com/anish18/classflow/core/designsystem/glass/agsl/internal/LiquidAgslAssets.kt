@@ -1,18 +1,23 @@
 package com.anish18.classflow.core.designsystem.glass.agsl.internal
 
 import android.content.res.AssetManager
+import android.util.Log
 import org.intellij.lang.annotations.Language
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 /** Loads and caches AGSL shader sources from [ASSET_DIR] in the APK assets. */
 internal object GlassAgslAssets {
 
+    private const val TAG = "GlassAgslAssets"
     private const val ASSET_DIR = "agsl"
 
-    private lateinit var assetManager: AssetManager
-    private val cache = mutableMapOf<String, String>()
+    @Volatile
+    private var assetManager: AssetManager? = null
+    private val cache = ConcurrentHashMap<String, String>()
 
     fun bind(assetManager: AssetManager) {
-        if (!::assetManager.isInitialized) {
+        if (this.assetManager == null) {
             this.assetManager = assetManager
         }
     }
@@ -23,21 +28,36 @@ internal object GlassAgslAssets {
             includes.forEach { append(it).append('|') }
             append(name)
         }
-        return cache.getOrPut(cacheKey) {
-            buildString {
-                includes.forEach { include ->
-                    append(readRaw(include))
-                    append("\n\n")
-                }
-                append(readRaw(name))
-            }
+        cache[cacheKey]?.let { return it }
+
+        val manager = assetManager
+        if (manager == null) {
+            Log.w(TAG, "AGSL assets not initialized yet; skipping shader $name")
+            return ""
         }
+
+        val combined = buildString {
+            for (include in includes) {
+                val src = readRaw(manager, include) ?: return ""
+                append(src)
+                append("\n\n")
+            }
+            val main = readRaw(manager, name) ?: return ""
+            append(main)
+        }
+        cache.putIfAbsent(cacheKey, combined)
+        return combined
     }
 
-    private fun readRaw(name: String): String {
-        check(::assetManager.isInitialized) {
-            "Liquid AGSL assets are not initialized. Ensure App Startup runs before drawing glass."
+    private fun readRaw(manager: AssetManager, name: String): String? {
+        return try {
+            manager.open("$ASSET_DIR/$name").bufferedReader().use { it.readText() }
+        } catch (e: IOException) {
+            Log.w(TAG, "Failed to read AGSL asset $name", e)
+            null
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Unexpected error reading AGSL asset $name", e)
+            null
         }
-        return assetManager.open("$ASSET_DIR/$name").bufferedReader().use { it.readText() }
     }
 }

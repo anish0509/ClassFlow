@@ -37,7 +37,7 @@ public struct ClassSessionDao: Sendable {
             SELECT cl.* FROM classes cl
             LEFT JOIN courses c ON cl.courseId = c.id
             WHERE cl.semesterId = ?
-               OR (cl.semesterId IS NULL AND (c.semesterId = ? OR c.semesterId IS NULL))
+               OR (cl.semesterId IS NULL AND c.semesterId = ?)
             ORDER BY cl.startTime ASC;
             """,
             bindings: [.text(semesterId), .text(semesterId)]
@@ -63,7 +63,7 @@ public struct ClassSessionDao: Sendable {
                 SELECT cl.* FROM classes cl
                 LEFT JOIN courses c ON cl.courseId = c.id
                 WHERE LOWER(cl.dayOfWeek) = ?
-                  AND (cl.semesterId = ? OR (cl.semesterId IS NULL AND (c.semesterId = ? OR c.semesterId IS NULL)))
+                  AND (cl.semesterId = ? OR (cl.semesterId IS NULL AND c.semesterId = ?))
                 ORDER BY cl.startTime ASC;
                 """,
                 bindings: [.text(normalized), .text(semesterId), .text(semesterId)]
@@ -134,17 +134,17 @@ public struct ClassSessionDao: Sendable {
     }
     
     public func search(query: String, semesterId: String? = nil) throws -> [ClassSession] {
-        let pattern = "%\(query)%"
+        let pattern = SQLiteEngine.escapedLikePattern(query)
         if let semesterId {
             return try engine.query(
                 """
                 SELECT cl.* FROM classes cl
                 INNER JOIN courses c ON cl.courseId = c.id
-                WHERE (cl.semesterId = ? OR (cl.semesterId IS NULL AND (c.semesterId = ? OR c.semesterId IS NULL)))
-                  AND (c.name LIKE ? COLLATE NOCASE
-                       OR c.shortName LIKE ? COLLATE NOCASE
-                       OR cl.room LIKE ? COLLATE NOCASE
-                       OR cl.dayOfWeek LIKE ? COLLATE NOCASE)
+                WHERE (cl.semesterId = ? OR (cl.semesterId IS NULL AND c.semesterId = ?))
+                  AND (c.name LIKE ? COLLATE NOCASE ESCAPE '\\'
+                       OR c.shortName LIKE ? COLLATE NOCASE ESCAPE '\\'
+                       OR cl.room LIKE ? COLLATE NOCASE ESCAPE '\\'
+                       OR cl.dayOfWeek LIKE ? COLLATE NOCASE ESCAPE '\\')
                 ORDER BY cl.startTime ASC;
                 """,
                 bindings: [.text(semesterId), .text(semesterId), .text(pattern), .text(pattern), .text(pattern), .text(pattern)]
@@ -156,10 +156,10 @@ public struct ClassSessionDao: Sendable {
             """
             SELECT cl.* FROM classes cl
             INNER JOIN courses c ON cl.courseId = c.id
-            WHERE c.name LIKE ? COLLATE NOCASE
-               OR c.shortName LIKE ? COLLATE NOCASE
-               OR cl.room LIKE ? COLLATE NOCASE
-               OR cl.dayOfWeek LIKE ? COLLATE NOCASE
+            WHERE c.name LIKE ? COLLATE NOCASE ESCAPE '\\'
+               OR c.shortName LIKE ? COLLATE NOCASE ESCAPE '\\'
+               OR cl.room LIKE ? COLLATE NOCASE ESCAPE '\\'
+               OR cl.dayOfWeek LIKE ? COLLATE NOCASE ESCAPE '\\'
             ORDER BY cl.startTime ASC;
             """,
             bindings: [.text(pattern), .text(pattern), .text(pattern), .text(pattern)]

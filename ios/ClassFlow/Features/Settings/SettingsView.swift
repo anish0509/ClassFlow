@@ -11,6 +11,11 @@ public struct SettingsView: View {
     @ObservedObject public var notificationManager = NotificationManager.shared
     @Environment(\.colorScheme) private var colorScheme
 
+    private enum ActiveFileImporter: Equatable {
+        case backupFile
+        case backupFolder
+    }
+
     @State private var navigationPath: [SettingsSubpage] = []
 
     @State private var showingAddSemester = false
@@ -26,8 +31,17 @@ public struct SettingsView: View {
     @State private var showQR = false
     @State private var scanQR = false
     @State private var showingAutoBackupAlert = false
-    @State private var showingBackupFileImporter = false
-    @State private var showingBackupFolderPicker = false
+    @State private var activeFileImporter: ActiveFileImporter? = nil
+    @State private var importerTypes: [UTType] = [.json, .plainText, .data]
+
+    private static let backupUTType = UTType(filenameExtension: "cf1") ?? .data
+    private static let maxImportBytes = 50 * 1024 * 1024
+    private static let autoBackupDateFormatter: DateFormatter = {
+        let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: "en_US_POSIX")
+        fmt.dateFormat = "d MMM, HH:mm"
+        return fmt
+    }()
 
     public init() {}
 
@@ -101,24 +115,26 @@ public struct SettingsView: View {
                 HelpSheetView()
             }
             .sheet(isPresented: $showQR) { TimetableQRShareView(store: store) }
-            .sheet(isPresented: $scanQR) { TimetableQRImportView(store: store) }
-            .fileImporter(
-                isPresented: $showingBackupFileImporter,
-                allowedContentTypes: [.json, .plainText, .data],
-                allowsMultipleSelection: false
-            ) { result in
-                handleImportedBackupFile(result)
+            .sheet(isPresented: $scanQR) {
+                TimetableQRImportView(store: store)
             }
             .fileImporter(
-                isPresented: $showingBackupFolderPicker,
-                allowedContentTypes: [.folder],
+                isPresented: Binding(
+                    get: { activeFileImporter != nil },
+                    set: { if !$0 { activeFileImporter = nil } }
+                ),
+                allowedContentTypes: importerTypes,
                 allowsMultipleSelection: false
             ) { result in
-                if case .success(let urls) = result, let folderURL = urls.first {
-                    store.setAutoBackupFolder(url: folderURL)
-                    resultAlertTitle = "Auto-Backup (.cf1)"
-                    importAlertMessage = "Auto-backup folder linked: \(folderURL.lastPathComponent)"
-                    showingImportResultAlert = true
+                let mode = activeFileImporter
+                activeFileImporter = nil
+                switch mode {
+                case .backupFile:
+                    handleImportedBackupFile(result)
+                case .backupFolder:
+                    handlePickedBackupFolder(result)
+                case .none:
+                    break
                 }
             }
             .sheet(item: $shareSheetItem) { item in
@@ -126,12 +142,13 @@ public struct SettingsView: View {
             }
             .alert("Auto-Backup (.cf1)", isPresented: $showingAutoBackupAlert) {
                 Button(store.autoBackupFolderName != nil ? "Change Mirror Folder" : "Choose Mirror Folder") {
-                    showingBackupFolderPicker = true
+                    importerTypes = [.folder]
+                    activeFileImporter = .backupFolder
                 }
                 Button("Back Up Snapshot Now") {
                     let ok = store.runAutoBackupNow()
                     resultAlertTitle = "Auto-Backup (.cf1)"
-                    importAlertMessage = ok ? "Saved .cf1 backup snapshot." : "Auto-backup failed."
+                    importAlertMessage = ok ? "Saved .cf1 backup snapshot." : (store.lastErrorMessage ?? "Auto-backup failed.")
                     showingImportResultAlert = true
                 }
                 Button("Cancel", role: .cancel) {}
@@ -250,7 +267,7 @@ public struct SettingsView: View {
                     icon: "sparkles",
                     iconColor: Color(red: 0.62, green: 0.35, blue: 0.95),
                     title: "Flow AI & Gemini",
-                    statusValue: (store.geminiApiKey?.isEmpty == false) ? "Connected" : "Setup",
+                    statusValue: (store.geminiApiKey?.isEmpty == false) ? "Key Saved" : "Setup",
                     statusColor: (store.geminiApiKey?.isEmpty == false) ? .green : .purple,
                     accessibilityId: "settingsRowFlowAI"
                 ) {
@@ -345,7 +362,10 @@ public struct SettingsView: View {
                     Button("Share .cf1 Archive", systemImage: "archivebox") { exportCF1Share() }
                 } else {
                     Button("Scan QR Code", systemImage: "qrcode.viewfinder") { scanQR = true }
-                    Button("Import File (.json / .cf1)", systemImage: "folder") { showingBackupFileImporter = true }
+                    Button("Import File (.json / .cf1)", systemImage: "folder") {
+                        importerTypes = [Self.backupUTType, .json, .plainText, .data]
+                        activeFileImporter = .backupFile
+                    }
                 }
             } label: {
                 SettingsMenuPillLabel(
@@ -483,7 +503,7 @@ public struct SettingsView: View {
                     icon: "info.circle.fill",
                     iconColor: .indigo,
                     title: "About ClassFlow",
-                    statusValue: "v1.0.0",
+                    statusValue: CFTheme.appVersionLabel,
                     accessibilityId: "settingsRowAbout"
                 ) {
                     ThemeManager.shared.triggerHaptic()
@@ -614,6 +634,17 @@ public struct SettingsView: View {
                 keywords: ["import", "restore", "cf1", "json", "scan qr code"],
                 isDestructive: false
             ),
+            SearchableSettingEntry(
+                id: "auto_backup",
+                icon: "externaldrive.badge.timemachine",
+                iconColor: .green,
+                title: "Auto-Backup (.cf1)",
+                section: "Data & Backup",
+                keywords: ["auto", "backup", "snapshot", "mirror", "folder", "cf1", "automatic"],
+                isDestructive: false
+            ) {
+                showingAutoBackupAlert = true
+            },
             SearchableSettingEntry(
                 id: "ics",
                 icon: "calendar.badge.plus",
@@ -755,20 +786,24 @@ public struct SettingsView: View {
     }
 
     private func exportCF1Share() {
-        let cf1 = TimetableQR.compressCF1(store.exportJSON())
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("classflow_backup.cf1")
-        if let _ = try? cf1.write(to: url, atomically: true, encoding: .utf8) {
-            shareSheetItem = ShareItem(items: [url])
-        } else {
-            shareSheetItem = ShareItem(items: [cf1])
+        do {
+            let cf1 = try TimetableQR.compressCF1(store.exportJSON())
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("classflow_backup.cf1")
+            if (try? cf1.write(to: url, atomically: true, encoding: .utf8)) != nil {
+                shareSheetItem = ShareItem(items: [url])
+            } else {
+                shareSheetItem = ShareItem(items: [cf1])
+            }
+        } catch {
+            resultAlertTitle = "Export .cf1 Archive"
+            importAlertMessage = error.localizedDescription
+            showingImportResultAlert = true
         }
     }
 
     private var lastAutoBackupSummary: String {
         guard store.lastAutoBackupAt > 0 else { return "Not backed up yet" }
-        let fmt = DateFormatter()
-        fmt.dateFormat = "d MMM, HH:mm"
-        return fmt.string(from: Date(timeIntervalSince1970: store.lastAutoBackupAt))
+        return Self.autoBackupDateFormatter.string(from: Date(timeIntervalSince1970: store.lastAutoBackupAt))
     }
 
     private var autoBackupSubtitle: String {
@@ -791,20 +826,85 @@ public struct SettingsView: View {
         return "\(state) • \(folder)\nLast snapshot: \(lastAutoBackupSummary)"
     }
 
-    private func handleImportedBackupFile(_ result: Result<[URL], Error>) {
-        guard case .success(let urls) = result, let url = urls.first else { return }
-        let accessed = url.startAccessingSecurityScopedResource()
-        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-        guard let rawText = try? String(contentsOf: url, encoding: .utf8) else {
-            resultAlertTitle = "Import Backup"
-            importAlertMessage = "Could not read backup file."
+    private func handlePickedBackupFolder(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard let folderURL = urls.first else { return }
+            let linked = store.setAutoBackupFolder(url: folderURL)
+            resultAlertTitle = "Auto-Backup (.cf1)"
+            importAlertMessage = linked
+                ? "Auto-backup folder linked: \(folderURL.lastPathComponent)"
+                : (store.lastErrorMessage ?? "Could not link auto-backup folder. Check folder permissions and try again.")
             showingImportResultAlert = true
-            return
+        case .failure(let error):
+            let nsErr = error as NSError
+            if nsErr.domain == NSCocoaErrorDomain && nsErr.code == NSUserCancelledError { return }
+            resultAlertTitle = "Auto-Backup (.cf1)"
+            importAlertMessage = "Could not select folder: \(error.localizedDescription)"
+            showingImportResultAlert = true
         }
-        let ok = store.importJSON(rawText, sharedSemesterOnly: false)
-        resultAlertTitle = "Import Backup"
-        importAlertMessage = ok ? "Backup restored successfully." : (store.lastErrorMessage ?? "Unrecognized backup format.")
-        showingImportResultAlert = true
+    }
+
+    private func handleImportedBackupFile(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            let maxBytes = Self.maxImportBytes
+            Task {
+                let readResult = await Task.detached(priority: .userInitiated) { () -> Result<String, Error> in
+                    let accessed = url.startAccessingSecurityScopedResource()
+                    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                    do {
+                        let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+                        if let size = attrs?[.size] as? Int, size > maxBytes {
+                            return .failure(NSError(
+                                domain: "ClassFlow.Import",
+                                code: 1,
+                                userInfo: [NSLocalizedDescriptionKey: "Backup file is too large (over 50 MB)."]
+                            ))
+                        }
+                        let data = try Data(contentsOf: url)
+                        if data.count > maxBytes {
+                            return .failure(NSError(
+                                domain: "ClassFlow.Import",
+                                code: 1,
+                                userInfo: [NSLocalizedDescriptionKey: "Backup file is too large (over 50 MB)."]
+                            ))
+                        }
+                        guard let text = String(data: data, encoding: .utf8) else {
+                            return .failure(NSError(
+                                domain: "ClassFlow.Import",
+                                code: 2,
+                                userInfo: [NSLocalizedDescriptionKey: "Backup file is not valid UTF-8 text."]
+                            ))
+                        }
+                        return .success(text)
+                    } catch {
+                        return .failure(error)
+                    }
+                }.value
+
+                await MainActor.run {
+                    resultAlertTitle = "Import Backup"
+                    switch readResult {
+                    case .success(let rawText):
+                        let ok = store.importJSON(rawText, sharedSemesterOnly: false)
+                        importAlertMessage = ok
+                            ? "Backup restored successfully."
+                            : (store.lastErrorMessage ?? "Unrecognized backup format.")
+                    case .failure(let error):
+                        importAlertMessage = "Could not read backup file: \(error.localizedDescription)"
+                    }
+                    showingImportResultAlert = true
+                }
+            }
+        case .failure(let error):
+            let nsErr = error as NSError
+            if nsErr.domain == NSCocoaErrorDomain && nsErr.code == NSUserCancelledError { return }
+            resultAlertTitle = "Import Backup"
+            importAlertMessage = "Could not open backup file: \(error.localizedDescription)"
+            showingImportResultAlert = true
+        }
     }
 
     private func exportICSShare() {
@@ -825,6 +925,7 @@ private struct ShareItem: Identifiable {
     let items: [Any]
 }
 
+#if canImport(UIKit)
 private struct ShareSheetPresenter: UIViewControllerRepresentable {
     let item: ShareItem
 
@@ -842,6 +943,49 @@ private struct ShareSheetPresenter: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
+#else
+private struct ShareSheetPresenter: View {
+    let item: ShareItem
+    @Environment(\.dismiss) private var dismiss
+    @State private var didCleanUp = false
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("Export Ready")
+                .font(.headline)
+            if let url = item.items.first as? URL {
+                ShareLink(item: url) {
+                    Label("Share \(url.lastPathComponent)", systemImage: "square.and.arrow.up")
+                }
+            } else if let text = item.items.first as? String {
+                ShareLink(item: text) {
+                    Label("Share Export Text", systemImage: "square.and.arrow.up")
+                }
+            }
+            Button("Done") {
+                cleanupTempFiles()
+                dismiss()
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .padding(24)
+        .frame(minWidth: 280)
+        .onDisappear {
+            cleanupTempFiles()
+        }
+    }
+
+    private func cleanupTempFiles() {
+        guard !didCleanUp else { return }
+        didCleanUp = true
+        for element in item.items {
+            if let url = element as? URL, url.path.hasPrefix(FileManager.default.temporaryDirectory.path) {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+    }
+}
+#endif
 
 private struct SemestersManageSheet: View {
     @ObservedObject var store = TimetableStore.shared
@@ -908,6 +1052,7 @@ private struct SemestersManageSheet: View {
                     } label: {
                         Image(systemName: "plus")
                     }
+                    .accessibilityLabel("Add semester")
                 }
             }
             .sheet(isPresented: $showingAddSemester) {
@@ -1002,6 +1147,7 @@ private struct HolidaysListSheet: View {
                     } label: {
                         Image(systemName: "plus")
                     }
+                    .accessibilityLabel("Add holiday")
                 }
             }
             .sheet(isPresented: $showingAddHoliday) {
@@ -1027,7 +1173,7 @@ private struct HelpGuideItem: Identifiable {
 }
 
 private struct HelpGuideSection: Identifiable {
-    let id = UUID()
+    let id: String
     let icon: String
     let tint: Color
     let title: String
@@ -1039,10 +1185,11 @@ private struct HelpSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @State private var searchQuery: String = ""
-    @State private var expandedSectionIndex: Int? = 0
+    @State private var expandedSectionID: String? = "getting_started"
 
     private let sections: [HelpGuideSection] = [
         HelpGuideSection(
+            id: "getting_started",
             icon: "sparkles",
             tint: .cyan,
             title: "Getting Started & Quick Add",
@@ -1054,7 +1201,7 @@ private struct HelpSheetView: View {
                 ),
                 HelpGuideItem(
                     question: "How does multi-semester switching work?",
-                    answer: "Open Settings -> Current Semester and tap the right-side semester pill (such as Semester 5) to switch active semesters, create a new semester, or open Manage Semesters. Only your active semester is shown on Today, Week, My Courses, and Home Screen widgets."
+                    answer: "Open Settings -> Current Semester and tap the right-side semester pill (such as Semester 5) to switch active semesters, create a new semester, or open Manage Semesters. Only your active semester is shown on Home, Schedule, Courses, and Home Screen widgets."
                 ),
                 HelpGuideItem(
                     question: "Is my data stored privately on my device?",
@@ -1063,18 +1210,19 @@ private struct HelpSheetView: View {
             ]
         ),
         HelpGuideSection(
+            id: "home_cards",
             icon: "calendar.day.timeline.left",
             tint: .green,
-            title: "Today Screen & Split-Time Cards",
+            title: "Home Screen & Split-Time Cards",
             subtitle: "Day swiping, attendance marking & class shifting",
             items: [
                 HelpGuideItem(
-                    question: "How do I move between days on the Today screen?",
+                    question: "How do I move between days on the Home screen?",
                     answer: "Tap any day pill in the top 7-day strip or swipe left/right on the schedule to browse previous and upcoming dates. Tap the top-right Today button whenever viewing another date to return to today."
                 ),
                 HelpGuideItem(
                     question: "How do Split-Time cards and the [Mark] pill work?",
-                    answer: "Each card places start time, end time, and duration (or LIVE / DUE / EXAM) to the left of the glowing stripe, with course details and status badge on the right. Tap the [Mark] pill on any class to mark Present, Absent, Shift, Cancel, or Clear Mark. Cancelled classes never count against your attendance percentage."
+                    answer: "Each card places start time, end time, and duration (or LIVE / DUE / EXAM) to the left of the glowing stripe, with course details and status badge on the right. Tap the [Mark] pill on any class to mark Present, Absent, Shift, Cancel, or Reset Attendance. Cancelled classes never count against your attendance percentage."
                 ),
                 HelpGuideItem(
                     question: "What does Shift Class do?",
@@ -1083,22 +1231,24 @@ private struct HelpSheetView: View {
             ]
         ),
         HelpGuideSection(
+            id: "tasks_exams",
             icon: "checklist",
             tint: .orange,
-            title: "Tasks & Exams on Today and Week",
+            title: "Tasks & Exams on Home and Schedule",
             subtitle: "Inline deadlines, overdue alerts & delete confirmations",
             items: [
                 HelpGuideItem(
                     question: "Where do Tasks and Exams appear?",
-                    answer: "Timed tasks and exams appear directly inside the Today timeline and 24-hour Week / Month grids sorted chronologically. Overdue pending tasks and anytime tasks also appear in dedicated sections on Today."
+                    answer: "Timed tasks and exams appear directly inside the Home timeline and 24-hour Schedule / Month grids sorted chronologically. Overdue pending tasks and anytime tasks also appear in dedicated sections on Home."
                 ),
                 HelpGuideItem(
                     question: "How do I complete, edit, or safely delete a Task or Exam?",
-                    answer: "Tap the circular checkbox beside a task title to toggle completion immediately, or use its [Mark] / [Done] menu pill on Today (or tap the block in Week / Month) to mark Done, Edit, jump to the linked Course, or Delete (always confirmed with a prompt)."
+                    answer: "Tap the circular checkbox beside a task title to toggle completion immediately, or use its [Mark] / [Done] menu pill on Home (or tap the block in Schedule / Month) to mark Done, Edit, jump to the linked Course, or Delete (always confirmed with a prompt)."
                 )
             ]
         ),
         HelpGuideSection(
+            id: "schedule_views",
             icon: "calendar",
             tint: .purple,
             title: "Week, 3-Day, 1-Day & Month Views",
@@ -1106,7 +1256,7 @@ private struct HelpSheetView: View {
             items: [
                 HelpGuideItem(
                     question: "How do I switch between 1 Day, 3 Days, Week, and Month?",
-                    answer: "Tap the View Mode pill at the top right of the Week tab to switch between 1 Day, 3 Days, Week, and Month grids. Swipe left or right to jump across weeks, days, or months, or tap any day header/cell to focus on 1-Day view."
+                    answer: "Tap the View Mode pill at the top right of the Schedule tab to switch between 1 Day, 3 Days, Week, and Month grids. Swipe left or right to jump across weeks, days, or months, or tap any day header/cell to focus on 1-Day view."
                 ),
                 HelpGuideItem(
                     question: "How do I interact with blocks on the 24-hour grid?",
@@ -1115,10 +1265,11 @@ private struct HelpSheetView: View {
             ]
         ),
         HelpGuideSection(
+            id: "courses_bunk",
             icon: "chart.pie.fill",
             tint: .mint,
-            title: "My Courses, Goal Slider & Safe Bunk",
-            subtitle: "Animated rings, per-course slider, schedule & files",
+            title: "My Courses, Target Goal & Safe Bunk",
+            subtitle: "Animated rings, per-course goal menu, schedule & files",
             items: [
                 HelpGuideItem(
                     question: "How do Safe +N, On Target, and Attend N badges work?",
@@ -1126,7 +1277,7 @@ private struct HelpSheetView: View {
                 ),
                 HelpGuideItem(
                     question: "How do I adjust a course's attendance goal?",
-                    answer: "Open any course card from My Courses and drag the Target Goal slider (50%–95%)—or tap the 75%, 80%, or 85% quick preset pills—inside the Attendance Status card to see the Bunk Calculator and percentage ring update live."
+                    answer: "Open any course card from My Courses and use the Target Goal menu (60%–100%) inside the Attendance Status card to see the Bunk Calculator and percentage ring update live."
                 ),
                 HelpGuideItem(
                     question: "What else can I manage inside Course Details?",
@@ -1135,6 +1286,7 @@ private struct HelpSheetView: View {
             ]
         ),
         HelpGuideSection(
+            id: "flow_ai",
             icon: "brain.head.profile",
             tint: Color(red: 0.62, green: 0.35, blue: 0.95),
             title: "Flow AI & Gemini Keychain Setup",
@@ -1142,7 +1294,7 @@ private struct HelpSheetView: View {
             items: [
                 HelpGuideItem(
                     question: "What can Flow AI do offline vs. with a Gemini key?",
-                    answer: "Offline with no setup, Flow AI answers questions about today's or tomorrow's classes, next lecture, free breaks, attendance/bunk math, tasks, and exams—and can create tasks, mark attendance, or add holidays. Adding your own Gemini API key (via the Key button in Flow AI or Settings -> Flow AI & Gemini) enables multi-turn planning with Gemini 2.5 Flash, Pro, or Flash-Lite."
+                    answer: "Offline with no setup, Flow AI answers questions about today's or tomorrow's classes, next lecture, free breaks, attendance/bunk math, tasks, and exams—and can create tasks, mark attendance, or add holidays. Adding your own Gemini API key (via the Key button in Flow AI or Settings -> Flow AI & Gemini) enables multi-turn planning with Gemini 2.5 Flash, Pro, or Flash-Lite. Destructive or batch actions always show a confirmation card before making changes."
                 ),
                 HelpGuideItem(
                     question: "How is my Gemini API key stored?",
@@ -1151,6 +1303,7 @@ private struct HelpSheetView: View {
             ]
         ),
         HelpGuideSection(
+            id: "notifications_holidays",
             icon: "bell.badge.fill",
             tint: .red,
             title: "Notifications & Academic Holidays",
@@ -1158,11 +1311,12 @@ private struct HelpSheetView: View {
             items: [
                 HelpGuideItem(
                     question: "How do class reminders handle holidays and cancelled slots?",
-                    answer: "Configure Class Reminders (0m–30m lead time), Task Deadlines (with custom lead time), and Exam Reminders in Settings -> Notifications. Add vacation dates in Settings -> Academic Holidays so classes on holiday dates, cancelled classes, and shifted-away slots never trigger alerts."
+                    answer: "Configure Class Reminders (5m, 10m, 15m, 30m, or 60m lead time), Task Deadlines (with custom lead time), and Exam Reminders in Settings -> Notifications. Academic Holidays suspend scheduled classes and reminders on that date without wiping any existing attendance logs or shifted-class records."
                 )
             ]
         ),
         HelpGuideSection(
+            id: "widgets_backups",
             icon: "square.grid.2x2.fill",
             tint: .blue,
             title: "Liquid Glass Widgets, Backups & Safety",
@@ -1174,7 +1328,7 @@ private struct HelpSheetView: View {
                 ),
                 HelpGuideItem(
                     question: "How do backups, calendar exports, and delete protections work?",
-                    answer: "In Settings, use Share Timetable (.cf1 / JSON), Import Timetable, Auto-Backup (.cf1), Export Calendar (.ics), or Clear All Data. Every destructive action across Today, Week, Month, Course Details, Settings, and Flow AI asks for confirmation before deleting."
+                    answer: "In Settings, use Share Timetable (.cf1 / JSON), Import Timetable, Auto-Backup (.cf1), Export Calendar (.ics), or Clear All Data. Every destructive action across Today, Week, Month, Course Details, Settings, and Flow AI asks for confirmation before executing."
                 )
             ]
         )
@@ -1192,6 +1346,7 @@ private struct HelpSheetView: View {
             }
             guard !matching.isEmpty else { return nil }
             return HelpGuideSection(
+                id: section.id,
                 icon: section.icon,
                 tint: section.tint,
                 title: section.title,
@@ -1221,6 +1376,7 @@ private struct HelpSheetView: View {
                                     .foregroundColor(.secondary)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("Clear help search")
                         }
                     }
                     .padding(.horizontal, 16)
@@ -1228,9 +1384,9 @@ private struct HelpSheetView: View {
                     .liquidGlass(cornerRadius: 999, specularAlpha: 0.22, shadowRadius: 10)
 
                     // 2. Accordion Guide Sections
-                    ForEach(Array(filteredSections.enumerated()), id: \.element.id) { idx, section in
+                    ForEach(filteredSections) { section in
                         let isSearching = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        let isExpanded = isSearching || expandedSectionIndex == idx
+                        let isExpanded = isSearching || expandedSectionID == section.id
 
                         HelpAccordionSectionCard(
                             section: section,
@@ -1239,7 +1395,7 @@ private struct HelpSheetView: View {
                         ) {
                             ThemeManager.shared.triggerHaptic()
                             withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
-                                expandedSectionIndex = (expandedSectionIndex == idx) ? nil : idx
+                                expandedSectionID = (expandedSectionID == section.id) ? nil : section.id
                             }
                         }
                     }

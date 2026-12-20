@@ -14,8 +14,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,19 +41,16 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,10 +70,16 @@ import com.anish18.classflow.core.data.model.CourseAttachment
 import com.anish18.classflow.core.data.model.Exam
 import com.anish18.classflow.core.data.model.SyllabusTopic
 import com.anish18.classflow.core.designsystem.components.IosAttendanceRing
-import com.anish18.classflow.core.designsystem.components.LiquidCard
+import com.anish18.classflow.core.designsystem.components.LiquidDialog
+import com.anish18.classflow.core.designsystem.components.LiquidFormDivider
+import com.anish18.classflow.core.designsystem.components.LiquidFormSection
+import com.anish18.classflow.core.designsystem.components.LiquidFormTextRow
+import com.anish18.classflow.core.designsystem.components.LiquidSheetTopBar
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
+import com.anish18.classflow.core.designsystem.components.LocalLiquidDialogDismiss
 import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.components.calculateBunkForecast
+import com.anish18.classflow.core.designsystem.components.liquidIosSheetBackground
 import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenu
 import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuItem
@@ -438,6 +444,7 @@ fun CourseAttachmentsCard(
 
                 Row(
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .graphicsLayer {
                             scaleX = attachScale
                             scaleY = attachScale
@@ -448,7 +455,7 @@ fun CourseAttachmentsCard(
                             indication = null,
                             onClick = onUploadClick
                         )
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
@@ -467,6 +474,7 @@ fun CourseAttachmentsCard(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     attachments.forEach { attachment ->
+                        key(attachment.id) {
                         val isPdf = attachment.fileType.equals("pdf", ignoreCase = true)
                         val isImage = attachment.fileType.equals("image", ignoreCase = true)
                         Row(
@@ -514,7 +522,7 @@ fun CourseAttachmentsCard(
                             if (onShareAttachmentClick != null) {
                                 Box(
                                     modifier = Modifier
-                                        .size(28.dp)
+                                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                         .clip(CircleShape)
                                         .clickable { onShareAttachmentClick(attachment) },
                                     contentAlignment = Alignment.Center
@@ -523,13 +531,13 @@ fun CourseAttachmentsCard(
                                         imageVector = Icons.Default.Share,
                                         contentDescription = "Share Attachment",
                                         tint = WaterBlue,
-                                        modifier = Modifier.size(15.dp)
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(28.dp)
+                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(CircleShape)
                                     .clickable { onDeleteAttachmentClick(attachment) },
                                 contentAlignment = Alignment.Center
@@ -538,9 +546,10 @@ fun CourseAttachmentsCard(
                                     imageVector = Icons.Outlined.Delete,
                                     contentDescription = "Delete Attachment",
                                     tint = iosRed.copy(alpha = 0.80f),
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
+                        }
                         }
                     }
                 }
@@ -611,7 +620,7 @@ fun CourseSyllabusChecklistCard(
     val totalCount = topics.size
     val progressFraction = if (totalCount > 0) completedCount.toFloat() / totalCount.toFloat() else 0f
     val pct = (progressFraction * 100f).roundToInt()
-    val examById = exams.associateBy { it.id.toString() }
+    val examById = remember(exams) { exams.associateBy { it.id.toString() } }
 
     CourseGroupedCard(modifier = modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -651,9 +660,10 @@ fun CourseSyllabusChecklistCard(
 
                 Row(
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .clip(CircleShape)
                         .clickable(onClick = onAddTopicClick)
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -696,6 +706,7 @@ fun CourseSyllabusChecklistCard(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     topics.forEach { topic ->
+                        key(topic.id) {
                         var showExamPicker by remember(topic.id) { mutableStateOf(false) }
                         val linkedExam = topic.linkedExamId?.let { examById[it] }
                         Row(
@@ -709,7 +720,7 @@ fun CourseSyllabusChecklistCard(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(22.dp)
+                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(CircleShape)
                                     .clickable { onToggleTopic(topic) },
                                 contentAlignment = Alignment.Center
@@ -809,7 +820,7 @@ fun CourseSyllabusChecklistCard(
 
                             Box(
                                 modifier = Modifier
-                                    .size(28.dp)
+                                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(CircleShape)
                                     .clickable { onDeleteTopic(topic) },
                                 contentAlignment = Alignment.Center
@@ -818,9 +829,10 @@ fun CourseSyllabusChecklistCard(
                                     imageVector = Icons.Outlined.Delete,
                                     contentDescription = "Delete Topic",
                                     tint = iosRed.copy(alpha = 0.80f),
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
+                        }
                         }
                     }
                 }
@@ -868,89 +880,153 @@ fun AddSyllabusTopicDialog(
     onDismiss: () -> Unit,
     onSave: (unitTitle: String, topicTitle: String, linkedExamId: String?, estimatedMinutes: Int) -> Unit
 ) {
-    if (!visible) return
     var unitTitle by remember { mutableStateOf("Unit 1") }
     var topicTitle by remember { mutableStateOf("") }
     var selectedExamId by remember { mutableStateOf<String?>(exams.firstOrNull()?.id?.toString()) }
     var estimatedMinutes by remember { mutableIntStateOf(45) }
+    var examMenuExpanded by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    LaunchedEffect(visible) {
+        if (visible) {
+            unitTitle = "Unit 1"
+            topicTitle = ""
+            selectedExamId = exams.firstOrNull()?.id?.toString()
+            estimatedMinutes = 45
+            examMenuExpanded = false
+        }
+    }
+
+    val canSave = topicTitle.trim().isNotEmpty()
+
+    LiquidDialog(
+        visible = visible,
+        title = null,
         onDismissRequest = onDismiss,
-        title = { Text("Add Syllabus Topic", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = unitTitle,
-                    onValueChange = { unitTitle = it },
-                    label = { Text("Unit / Module") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = topicTitle,
-                    onValueChange = { topicTitle = it },
-                    label = { Text("Topic Title") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(30, 45, 60).forEach { mins ->
-                        val active = estimatedMinutes == mins
-                        Surface(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable { estimatedMinutes = mins },
-                            shape = CircleShape,
-                            color = if (active) WaterBlue else WaterBlue.copy(alpha = 0.14f)
-                        ) {
-                            Text(
-                                text = "${mins}m",
-                                color = if (active) Color.White else WaterBlue,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
+        dialogHeight = 460.dp,
+        cornerRadius = 32.dp,
+        avoidNavBar = true,
+        showDragHandle = true,
+        containerColor = liquidIosSheetBackground(),
+        solidContainer = true
+    ) {
+        val dismissDialog = LocalLiquidDialogDismiss.current
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+        ) {
+            LiquidSheetTopBar(
+                title = "Add Syllabus Topic",
+                onCancel = dismissDialog,
+                onConfirm = {
+                    if (canSave) {
+                        onSave(unitTitle.trim().ifBlank { "Unit 1" }, topicTitle.trim(), selectedExamId, estimatedMinutes)
+                        dismissDialog()
+                    }
+                },
+                canConfirm = canSave
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                LiquidFormSection(header = "Topic Details") {
+                    LiquidFormTextRow(
+                        value = unitTitle,
+                        onValueChange = { unitTitle = it },
+                        placeholder = "Unit / Module (e.g. Unit 1)"
+                    )
+                    LiquidFormDivider()
+                    LiquidFormTextRow(
+                        value = topicTitle,
+                        onValueChange = { topicTitle = it },
+                        placeholder = "Topic Title"
+                    )
+                }
+
+                LiquidFormSection(header = "Estimated Revision Time") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        listOf(30, 45, 60, 90).forEach { mins ->
+                            val active = estimatedMinutes == mins
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 42.dp)
+                                    .clip(CircleShape)
+                                    .clickable { estimatedMinutes = mins },
+                                shape = CircleShape,
+                                color = if (active) WaterBlue else WaterBlue.copy(alpha = 0.14f)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "${mins}m",
+                                        color = if (active) Color.White else WaterBlue,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = InterFontFamily
+                                    )
+                                }
+                            }
                         }
                     }
                 }
+
                 if (exams.isNotEmpty()) {
-                    var expanded by remember { mutableStateOf(false) }
                     val selectedName = exams.firstOrNull { it.id.toString() == selectedExamId }?.title ?: "None"
-                    Box {
-                        TextButton(onClick = { expanded = true }) {
-                            Text("Exam Link: $selectedName")
-                        }
-                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                            DropdownMenuItem(
-                                text = { Text("None") },
-                                onClick = { selectedExamId = null; expanded = false }
-                            )
-                            exams.forEach { exam ->
-                                DropdownMenuItem(
-                                    text = { Text("${exam.title} (${exam.examDate})") },
-                                    onClick = { selectedExamId = exam.id.toString(); expanded = false }
+                    LiquidFormSection(header = "Linked Exam") {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clickable { examMenuExpanded = true }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Exam Link",
+                                    color = TextPrimary,
+                                    fontSize = 15.sp,
+                                    fontFamily = InterFontFamily
                                 )
+                                Text(
+                                    text = selectedName,
+                                    color = WaterBlue,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = InterFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = examMenuExpanded,
+                                onDismissRequest = { examMenuExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("None") },
+                                    onClick = { selectedExamId = null; examMenuExpanded = false }
+                                )
+                                exams.forEach { exam ->
+                                    DropdownMenuItem(
+                                        text = { Text("${exam.title} (${exam.examDate})") },
+                                        onClick = { selectedExamId = exam.id.toString(); examMenuExpanded = false }
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    if (topicTitle.isNotBlank()) {
-                        onSave(unitTitle, topicTitle, selectedExamId, estimatedMinutes)
-                        onDismiss()
-                    }
-                },
-                enabled = topicTitle.isNotBlank()
-            ) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
-    )
+    }
 }

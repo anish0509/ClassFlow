@@ -6,13 +6,14 @@ uniform float falloff;
 half4 main(float2 coord) {
     float2 halfSize = size * 0.5;
     float2 centeredCoord = coord - halfSize;
-    float radius = glassCornerRadiusAt(coord, cornerRadii);
+    float radius = glassCornerRadiusAt(centeredCoord, cornerRadii);
     
     float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
     float2 grad = glassGradSdRoundRect(centeredCoord, halfSize, gradRadius);
     float2 normal = float2(cos(angle), sin(angle));
     float d = dot(grad, normal);
-    float intensity = pow(abs(d), falloff);
+    float absD = abs(d);
+    float intensity = absD <= 1e-5 ? (falloff <= 0.0 ? 1.0 : 0.0) : pow(absD, falloff);
     float t = step(0.0, d);
     return half4(t, t, t, 1.0) * intensity;
 }

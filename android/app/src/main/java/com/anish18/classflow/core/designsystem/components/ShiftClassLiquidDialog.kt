@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -21,10 +22,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anish18.classflow.core.data.model.ClassSession
@@ -61,31 +66,45 @@ fun ShiftClassLiquidDialog(
     isAlreadyShifted: Boolean = false,
     onRestoreOriginal: (() -> Unit)? = null
 ) {
-    if (!visible || classSession == null) return
+    var cachedSession by remember { mutableStateOf(classSession) }
+    SideEffect {
+        if (classSession != null) {
+            cachedSession = classSession
+        }
+    }
+    val activeSession = cachedSession ?: return
 
-    var shiftDate by remember(classSession.id, initialDate) { mutableStateOf(initialDate) }
-    var shiftRoom by remember(classSession.id, initialDate) { mutableStateOf(classSession.room ?: "") }
-    val startMinInitial = parseMinutesFromTimeString(classSession.startTime) ?: (9 * 60)
-    val endMinInitial = parseMinutesFromTimeString(classSession.endTime) ?: (9 * 60 + 50)
-    var shiftStartHour by remember(classSession.id, initialDate) { mutableIntStateOf(startMinInitial / 60) }
-    var shiftStartMinute by remember(classSession.id, initialDate) { mutableIntStateOf(startMinInitial % 60) }
-    var shiftEndHour by remember(classSession.id, initialDate) { mutableIntStateOf(endMinInitial / 60) }
-    var shiftEndMinute by remember(classSession.id, initialDate) { mutableIntStateOf(endMinInitial % 60) }
+    var shiftDate by remember(activeSession.id, initialDate) { mutableStateOf(initialDate) }
+    var shiftRoom by rememberSaveable(activeSession.id, initialDate.toString()) { mutableStateOf(activeSession.room ?: "") }
+    val startMinInitial = parseShiftMinutes(activeSession.startTime) ?: (9 * 60)
+    val endMinInitial = parseShiftMinutes(activeSession.endTime) ?: (9 * 60 + 50)
+    var shiftStartHour by remember(activeSession.id, initialDate) { mutableIntStateOf(startMinInitial / 60) }
+    var shiftStartMinute by remember(activeSession.id, initialDate) { mutableIntStateOf(startMinInitial % 60) }
+    var shiftEndHour by remember(activeSession.id, initialDate) { mutableIntStateOf(endMinInitial / 60) }
+    var shiftEndMinute by remember(activeSession.id, initialDate) { mutableIntStateOf(endMinInitial % 60) }
 
     var showDatePicker by remember { mutableStateOf(false) }
     var showStartTimePicker by remember { mutableStateOf(false) }
     var showEndTimePicker by remember { mutableStateOf(false) }
 
+    LaunchedEffect(visible, activeSession.id, initialDate) {
+        if (visible) {
+            showDatePicker = false
+            showStartTimePicker = false
+            showEndTimePicker = false
+        }
+    }
+
     val startMin = shiftStartHour * 60 + shiftStartMinute
     val endMin = shiftEndHour * 60 + shiftEndMinute
     val hasValidTimeRange = endMin > startMin
 
-    val clashingSession = remember(existingClasses, classSession.id, shiftDate, startMin, endMin, hasValidTimeRange) {
+    val clashingSession = remember(existingClasses, activeSession.id, shiftDate, startMin, endMin, hasValidTimeRange) {
         if (!hasValidTimeRange) null
         else existingClasses.firstOrNull { other ->
-            if (other.id == classSession.id || !other.isActiveOnDate(shiftDate)) return@firstOrNull false
-            val oStart = parseMinutesFromTimeString(other.startTime) ?: return@firstOrNull false
-            val oEnd = parseMinutesFromTimeString(other.endTime) ?: return@firstOrNull false
+            if (other.id == activeSession.id || !other.isActiveOnDate(shiftDate)) return@firstOrNull false
+            val oStart = parseShiftMinutes(other.startTime) ?: return@firstOrNull false
+            val oEnd = parseShiftMinutes(other.endTime) ?: return@firstOrNull false
             oStart < endMin && oEnd > startMin
         }
     }
@@ -101,10 +120,10 @@ fun ShiftClassLiquidDialog(
     val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.US) }
 
     LiquidDialog(
-        visible = true,
+        visible = visible && classSession != null,
         onDismissRequest = onDismissRequest,
         title = null,
-        dialogHeight = 9999.dp,
+        dialogHeight = Dp.Infinity,
         topGap = 10.dp,
         cornerRadius = 32.dp,
         avoidNavBar = true,
@@ -177,9 +196,9 @@ fun ShiftClassLiquidDialog(
                             val code = course?.shortName?.takeIf { it.isNotBlank() } ?: ""
                             Text(
                                 text = if (code.isNotEmpty()) {
-                                    "$code • ${classSession.startTime} – ${classSession.endTime}"
+                                    "$code • ${activeSession.startTime} – ${activeSession.endTime}"
                                 } else {
-                                    "${classSession.startTime} – ${classSession.endTime}"
+                                    "${activeSession.startTime} – ${activeSession.endTime}"
                                 },
                                 color = TextSecondary,
                                 fontSize = 12.5.sp,
@@ -274,21 +293,28 @@ fun ShiftClassLiquidDialog(
                             recentRooms.forEach { recent ->
                                 Box(
                                     modifier = Modifier
+                                        .heightIn(min = 48.dp)
                                         .clip(CircleShape)
-                                        .background(NeonPurple.copy(alpha = 0.16f))
                                         .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             shiftRoom = recent
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        },
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = recent,
-                                        color = NeonPurple,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = InterFontFamily
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(NeonPurple.copy(alpha = 0.16f))
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = recent,
+                                            color = NeonPurple,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFamily = InterFontFamily
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -331,9 +357,10 @@ fun ShiftClassLiquidDialog(
     }
 }
 
-private fun parseMinutesFromTimeString(raw: String): Int? {
+private fun parseShiftMinutes(raw: String): Int? {
     val parts = raw.trim().split(":")
     val hour = parts.getOrNull(0)?.toIntOrNull() ?: return null
     val min = parts.getOrNull(1)?.filter { it.isDigit() }?.toIntOrNull() ?: 0
+    if (hour !in 0..23 || min !in 0..59) return null
     return hour * 60 + min
 }

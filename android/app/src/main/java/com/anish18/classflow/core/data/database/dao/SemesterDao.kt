@@ -35,10 +35,8 @@ interface SemesterDao {
 
     @Transaction
     suspend fun setActiveSemester(semesterId: String) {
+        val semester = getSemesterById(semesterId) ?: return
         deactivateAllSemesters()
-        val semester = getSemesterById(semesterId)
-        if (semester != null) {
-            updateSemester(semester.copy(isActive = true))
-        }
+        updateSemester(semester.copy(isActive = true))
     }
 }

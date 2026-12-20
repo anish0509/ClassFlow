@@ -56,20 +56,27 @@ import com.anish18.classflow.core.widgets.ClassesWidget
 import com.anish18.classflow.core.widgets.ClassesWidgetReceiver
 import com.anish18.classflow.core.widgets.TasksWidget
 import com.anish18.classflow.core.widgets.TasksWidgetReceiver
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private val WidgetDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.US)
+
 suspend fun triggerAllWidgetsRefresh(context: Context) {
     withContext(Dispatchers.IO) {
         try {
             ClassesWidget().updateAll(context)
-        } catch (_: Throwable) {}
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {}
         try {
             TasksWidget().updateAll(context)
-        } catch (_: Throwable) {}
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {}
         try {
             val mgr = AppWidgetManager.getInstance(context)
             val clsIds = mgr.getAppWidgetIds(ComponentName(context, ClassesWidgetReceiver::class.java))
@@ -90,7 +97,9 @@ suspend fun triggerAllWidgetsRefresh(context: Context) {
                     }
                 )
             }
-        } catch (_: Throwable) {}
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {}
     }
 }
 
@@ -178,7 +187,7 @@ fun ClassesWidgetPreviewCard(
                         fontFamily = InterFontFamily
                     )
                     Text(
-                        text = today.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.US)),
+                        text = today.format(WidgetDateFormatter),
                         color = TextMuted,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,

@@ -3,11 +3,11 @@ import SwiftUI
 public struct ClassesView: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject public var store = TimetableStore.shared
-    public var onOpenAdd: (() -> Void)? = nil
     
-    public init(onOpenAdd: (() -> Void)? = nil) {
-        self.onOpenAdd = onOpenAdd
-    }
+    public init() {}
+
+    @available(*, deprecated, message: "onOpenAdd is unused; use init() instead.")
+    public init(onOpenAdd: (() -> Void)? = nil) {}
     
     private func ringColor(for percentage: Double, target: Int) -> Color {
         if percentage >= Double(target) {
@@ -65,6 +65,8 @@ public struct ClassesView: View {
                                 }
                                 .buttonStyle(CourseCardPressStyle())
                                 .suppressFocusRing()
+                                .accessibilityLabel("\(course.name), \(Int(round(percentage))) percent attendance, \(statusBadgeLabel(for: forecast, breakdown: breakdown, goal: goal))")
+                                .accessibilityHint("Opens course details")
                             }
                         }
                         .padding(.horizontal, 16)
@@ -79,6 +81,22 @@ public struct ClassesView: View {
             .toolbarTitleDisplayMode(.inlineLarge)
             #endif
             .background(CFTheme.screenBackground(colorScheme).ignoresSafeArea())
+        }
+    }
+
+    private func statusBadgeLabel(
+        for forecast: (canBunk: Bool, count: Int, message: String),
+        breakdown: (attended: Int, missed: Int, cancelled: Int, totalHeld: Int),
+        goal: Int
+    ) -> String {
+        if breakdown.totalHeld == 0 {
+            return "target \(goal) percent"
+        } else if !forecast.canBunk {
+            return "attend next \(forecast.count)"
+        } else if forecast.count == 0 {
+            return "on target"
+        } else {
+            return "safe plus \(forecast.count)"
         }
     }
 }
@@ -132,21 +150,21 @@ private struct CourseAttendanceGlassCard: View {
                         if !course.shortName.isEmpty {
                             Text(course.shortName)
                                 .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .foregroundColor(course.color)
+                                .foregroundColor(CFTheme.readableAccent(forHex: course.colorHex, in: colorScheme))
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
                                 .background(
                                     Capsule(style: .continuous)
-                                        .fill(course.color.opacity(0.15))
+                                        .fill(course.color.opacity(0.18))
                                         .overlay(
                                             Capsule(style: .continuous)
-                                                .strokeBorder(course.color.opacity(0.28), lineWidth: 0.6)
+                                                .strokeBorder(course.color.opacity(0.32), lineWidth: 0.6)
                                         )
                                 )
                         }
 
                         Label(statusBadge.text, systemImage: statusBadge.icon)
-                            .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
                             .foregroundColor(statusBadge.color)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)

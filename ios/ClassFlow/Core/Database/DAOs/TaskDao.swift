@@ -31,7 +31,7 @@ public struct TaskDao: Sendable {
             SELECT t.* FROM tasks t
             LEFT JOIN courses c ON t.courseId = c.id
             WHERE (t.semesterId = ?)
-               OR (t.semesterId IS NULL AND (t.courseId IS NULL OR c.semesterId = ? OR c.semesterId IS NULL))
+               OR (t.semesterId IS NULL AND (t.courseId IS NULL OR c.semesterId = ?))
             ORDER BY
                 CASE WHEN t.status = 'pending' THEN 0 ELSE 1 END ASC,
                 CASE WHEN t.dueDate IS NULL THEN 1 ELSE 0 END ASC,
@@ -46,7 +46,14 @@ public struct TaskDao: Sendable {
 
     public func getForCourse(_ courseId: String) throws -> [TaskItem] {
         try engine.query(
-            "SELECT * FROM tasks WHERE courseId = ? ORDER BY dueDate ASC, createdAt DESC;",
+            """
+            SELECT * FROM tasks
+            WHERE courseId = ?
+            ORDER BY
+                CASE WHEN dueDate IS NULL THEN 1 ELSE 0 END ASC,
+                dueDate ASC,
+                createdAt DESC;
+            """,
             bindings: [.text(courseId)]
         ) { row in
             Self.map(row)
@@ -126,15 +133,15 @@ public struct TaskDao: Sendable {
     }
     
     public func search(query: String, semesterId: String? = nil) throws -> [TaskItem] {
-        let pattern = "%\(query)%"
+        let pattern = SQLiteEngine.escapedLikePattern(query)
         if let semesterId {
             return try engine.query(
                 """
                 SELECT t.* FROM tasks t
                 LEFT JOIN courses c ON t.courseId = c.id
-                WHERE ((t.semesterId = ?) OR (t.semesterId IS NULL AND (t.courseId IS NULL OR c.semesterId = ? OR c.semesterId IS NULL)))
-                  AND (t.title LIKE ? COLLATE NOCASE OR t.description LIKE ? COLLATE NOCASE)
-                ORDER BY t.dueDate ASC, t.createdAt DESC;
+                WHERE ((t.semesterId = ?) OR (t.semesterId IS NULL AND (t.courseId IS NULL OR c.semesterId = ?)))
+                  AND (t.title LIKE ? COLLATE NOCASE ESCAPE '\\' OR t.description LIKE ? COLLATE NOCASE ESCAPE '\\')
+                ORDER BY CASE WHEN t.dueDate IS NULL THEN 1 ELSE 0 END ASC, t.dueDate ASC, t.createdAt DESC;
                 """,
                 bindings: [.text(semesterId), .text(semesterId), .text(pattern), .text(pattern)]
             ) { row in
@@ -144,9 +151,9 @@ public struct TaskDao: Sendable {
         return try engine.query(
             """
             SELECT * FROM tasks
-            WHERE title LIKE ? COLLATE NOCASE
-               OR description LIKE ? COLLATE NOCASE
-            ORDER BY dueDate ASC, createdAt DESC;
+            WHERE title LIKE ? COLLATE NOCASE ESCAPE '\\'
+               OR description LIKE ? COLLATE NOCASE ESCAPE '\\'
+            ORDER BY CASE WHEN dueDate IS NULL THEN 1 ELSE 0 END ASC, dueDate ASC, createdAt DESC;
             """,
             bindings: [.text(pattern), .text(pattern)]
         ) { row in

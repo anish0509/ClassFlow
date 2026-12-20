@@ -1,6 +1,7 @@
 package com.anish18.classflow.core.designsystem.glass.engine
 
 import android.os.Build
+import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shader
@@ -17,19 +18,34 @@ import org.intellij.lang.annotations.Language
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 public class RuntimeShader(@Language("AGSL") shaderString: String) {
 
-    internal val platformShader: android.graphics.RuntimeShader =
-        android.graphics.RuntimeShader(shaderString)
+    internal val platformShader: android.graphics.RuntimeShader? =
+        if (shaderString.isBlank()) {
+            null
+        } else {
+            try {
+                android.graphics.RuntimeShader(shaderString)
+            } catch (e: IllegalArgumentException) {
+                Log.w("EngineRuntimeShader", "AGSL shader compilation failed", e)
+                null
+            } catch (e: RuntimeException) {
+                Log.w("EngineRuntimeShader", "RuntimeShader creation failed", e)
+                null
+            }
+        }
+
+    internal val isUsable: Boolean
+        get() = platformShader != null
 
     public fun setFloatUniform(name: String, value: Float) {
-        platformShader.setFloatUniform(name, value)
+        platformShader?.setFloatUniform(name, value)
     }
 
     public fun setFloatUniform(name: String, value1: Float, value2: Float) {
-        platformShader.setFloatUniform(name, value1, value2)
+        platformShader?.setFloatUniform(name, value1, value2)
     }
 
     public fun setFloatUniform(name: String, value1: Float, value2: Float, value3: Float) {
-        platformShader.setFloatUniform(name, value1, value2, value3)
+        platformShader?.setFloatUniform(name, value1, value2, value3)
     }
 
     public fun setFloatUniform(
@@ -39,33 +55,35 @@ public class RuntimeShader(@Language("AGSL") shaderString: String) {
         value3: Float,
         value4: Float
     ) {
-        platformShader.setFloatUniform(name, value1, value2, value3, value4)
+        platformShader?.setFloatUniform(name, value1, value2, value3, value4)
     }
 
     /** Sets a `floatN` or a `floatN[]` uniform; [values] must have exactly the declared length. */
     public fun setFloatUniform(name: String, values: FloatArray) {
-        platformShader.setFloatUniform(name, values)
+        platformShader?.setFloatUniform(name, values)
     }
 
     public fun setIntUniform(name: String, value: Int) {
-        platformShader.setIntUniform(name, value)
+        platformShader?.setIntUniform(name, value)
     }
 
     public fun setIntUniform(name: String, values: IntArray) {
-        platformShader.setIntUniform(name, values)
+        platformShader?.setIntUniform(name, values)
     }
 
     /** Sets a `layout(color) uniform half4`. The colour is converted to sRGB ARGB. */
     public fun setColorUniform(name: String, color: Color) {
-        platformShader.setColorUniform(name, color.toArgb())
+        platformShader?.setColorUniform(name, color.toArgb())
     }
 
     /** Binds another shader to a `uniform shader` input. */
     public fun setInputShader(name: String, shader: Shader) {
-        platformShader.setInputShader(name, shader)
+        platformShader?.setInputShader(name, shader)
     }
 }
 
 /** Exposes this runtime shader as a Compose [Shader] so it can back a `ShaderBrush`. */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-public fun RuntimeShader.asComposeShader(): Shader = platformShader
+public fun RuntimeShader.asComposeShader(): Shader = checkNotNull(platformShader) {
+    "RuntimeShader failed to compile; check isUsable before calling asComposeShader()."
+}

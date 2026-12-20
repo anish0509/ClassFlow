@@ -9,6 +9,7 @@ import com.anish18.classflow.core.data.model.Holiday
 import com.anish18.classflow.core.data.model.SyllabusTopic
 import com.anish18.classflow.core.data.model.Task
 import com.anish18.classflow.core.data.model.isActiveOnDate
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
@@ -16,6 +17,14 @@ import java.util.UUID
 import kotlin.math.ceil
 
 object RevisionPlanScheduler {
+
+    const val DEFAULT_MAX_TASKS = 12
+    private const val DEFAULT_EXAM_DURATION_MIN = 90
+
+    data class RevisionPlanResult(
+        val tasks: List<Task>,
+        val truncatedCount: Int
+    )
 
     private data class TimeBlock(val startMin: Int, val endMin: Int)
 
@@ -30,13 +39,44 @@ object RevisionPlanScheduler {
         existingTasks: List<Task>,
         holidays: List<Holiday>,
         targetExamId: String? = null
-    ): List<Task> {
+    ): List<Task> = planRevisionTasksWithMeta(
+        today = today,
+        nowTime = nowTime,
+        course = course,
+        topics = topics,
+        courseExams = courseExams,
+        allClasses = allClasses,
+        allAttendance = allAttendance,
+        existingTasks = existingTasks,
+        holidays = holidays,
+        targetExamId = targetExamId,
+        maxTasks = DEFAULT_MAX_TASKS
+    ).tasks
+
+    fun planRevisionTasksWithMeta(
+        today: LocalDate,
+        nowTime: LocalTime,
+        course: Course,
+        topics: List<SyllabusTopic>,
+        courseExams: List<Exam>,
+        allClasses: List<ClassSession>,
+        allAttendance: List<Attendance>,
+        existingTasks: List<Task>,
+        holidays: List<Holiday>,
+        targetExamId: String? = null,
+        maxTasks: Int = DEFAULT_MAX_TASKS
+    ): RevisionPlanResult {
         val incomplete = topics.filter { !it.isCompleted }.sortedWith(
             compareBy<SyllabusTopic> { it.sortOrder }.thenBy { it.unitTitle }.thenBy { it.topicTitle }
         )
         val targeted = if (targetExamId != null) {
-            val linkedOnly = incomplete.filter { it.linkedExamId == targetExamId }
-            linkedOnly.ifEmpty { incomplete }
+            // Only fall back to all incomplete topics if zero topics are linked to the target exam.
+            val hasLinkedTopics = topics.any { it.linkedExamId == targetExamId }
+            if (hasLinkedTopics) {
+                incomplete.filter { it.linkedExamId == targetExamId }
+            } else {
+                incomplete
+            }
         } else {
             incomplete
         }
@@ -50,12 +90,15 @@ object RevisionPlanScheduler {
             .map { it.title.trim().lowercase() }
             .toSet()
 
-        val candidates = targeted.filter { topic ->
+        val allCandidates = targeted.filter { topic ->
             val titleKey = "revise $courseLabel: ${topic.topicTitle}".trim().lowercase()
             titleKey !in existingRevisionTitles
-        }.take(12)
+        }
+        val safeMax = maxTasks.coerceAtLeast(1)
+        val truncatedCount = (allCandidates.size - safeMax).coerceAtLeast(0)
+        val candidates = allCandidates.take(safeMax)
 
-        if (candidates.isEmpty()) return emptyList()
+        if (candidates.isEmpty()) return RevisionPlanResult(emptyList(), truncatedCount = 0)
 
         val selectedExam = (if (targetExamId != null) {
             courseExams.firstOrNull { it.id.toString() == targetExamId }
@@ -75,7 +118,7 @@ object RevisionPlanScheduler {
             7
         }
 
-        val academicHolidayDates = holidays.filter { it.isAcademic }.map { it.date }.toHashSet()
+        val academicHolidayDates = holidays.filter { it.isAcademic }.map { it.date.trim() }.toHashSet()
         val sessionById = allClasses.associateBy { it.id }
 
         data class DaySlots(val date: LocalDate, val slots: MutableList<TimeBlock>)
@@ -87,7 +130,9 @@ object RevisionPlanScheduler {
             if (academicHolidayDates.contains(dateStr)) continue
 
             val busy = mutableListOf<TimeBlock>()
-            val todayAtt = allAttendance.filter { it.date == dateStr }.associateBy { it.classId }
+            val todayAtt = allAttendance
+                .filter { it.date.trim() == dateStr && it.classId != null }
+                .associateBy { it.classId!! }
 
             for (session in allClasses) {
                 if (!session.isActiveOnDate(date)) continue
@@ -98,22 +143,29 @@ object RevisionPlanScheduler {
                 ) {
                     continue
                 }
-                val s = parseMinutes(session.startTime) ?: continue
-                val e = parseMinutes(session.endTime) ?: continue
+                val s = TimeParser.parseMinutesOrNull(session.startTime) ?: continue
+                val e = TimeParser.parseMinutesOrNull(session.endTime) ?: continue
                 if (e > s) busy += TimeBlock(s, e)
             }
 
             for (att in allAttendance) {
-                if (!AttendanceStatus.isShifted(att.status) || att.shiftedToDate != dateStr) continue
-                val session = sessionById[att.classId] ?: continue
-                val s = parseMinutes(att.shiftedStartTime ?: session.startTime) ?: continue
-                val e = parseMinutes(att.shiftedEndTime ?: session.endTime) ?: continue
+                if (!AttendanceStatus.isShifted(att.status) || att.shiftedToDate?.trim() != dateStr) continue
+                val session = att.classId?.let { sessionById[it] } ?: continue
+                val s = TimeParser.parseMinutesOrNull(att.shiftedStartTime ?: session.startTime) ?: continue
+                val e = TimeParser.parseMinutesOrNull(att.shiftedEndTime ?: session.endTime) ?: continue
                 if (e > s) busy += TimeBlock(s, e)
             }
 
+            // Block scheduled exams as busy slots so revision tasks never overlap exams.
+            for (exam in courseExams) {
+                if (exam.isCompleted || exam.examDate.trim() != dateStr) continue
+                val s = TimeParser.parseMinutesOrNull(exam.examTime) ?: continue
+                busy += TimeBlock(s, (s + DEFAULT_EXAM_DURATION_MIN).coerceAtMost(23 * 60 + 50))
+            }
+
             for (task in existingTasks) {
-                if (task.status.equals("completed", ignoreCase = true) || task.dueDate != dateStr) continue
-                val s = task.dueTime?.let { parseMinutes(it) } ?: continue
+                if (task.status.equals("completed", ignoreCase = true) || task.dueDate?.trim() != dateStr) continue
+                val s = task.dueTime?.let { TimeParser.parseMinutesOrNull(it) } ?: continue
                 busy += TimeBlock(s, (s + 45).coerceAtMost(23 * 60 + 50))
             }
 
@@ -131,15 +183,61 @@ object RevisionPlanScheduler {
             }
         }
 
-        if (daySlots.isEmpty()) return emptyList()
+        if (daySlots.isEmpty()) return RevisionPlanResult(emptyList(), truncatedCount = truncatedCount)
 
         val result = mutableListOf<Task>()
         val perDayCap = maxOf(2, ceil(candidates.size.toDouble() / daySlots.size.toDouble()).toInt())
-        val scheduledPerDay = IntArray(daySlots.size) { 0 }
-        val nearExam = selectedExam != null && ChronoUnit.DAYS.between(today, examDate ?: today) <= 5L
+        // Count BOTH timed and untimed pending tasks toward the daily load cap.
+        val scheduledPerDay = IntArray(daySlots.size) { idx ->
+            val dateStr = daySlots[idx].date.toString()
+            existingTasks.count {
+                !it.status.equals("completed", ignoreCase = true) && it.dueDate?.trim() == dateStr
+            }
+        }
+        val daysUntilExam = examDate?.let { ChronoUnit.DAYS.between(today, it) }
+        val nearExam = selectedExam != null && daysUntilExam != null && daysUntilExam in 0L..5L
         val priority = if (nearExam) "high" else "medium"
         val examNote = selectedExam?.let { " • Prep for ${it.title} (${it.examDate})" } ?: ""
-        val nowTs = System.currentTimeMillis().toString()
+        val nowTs = Instant.now().toString()
+
+        fun placeTopicInDay(idx: Int, topic: SyllabusTopic, blockMinutes: Int): Boolean {
+            val freeList = daySlots[idx].slots
+            // First try gaps that fit the full requested duration; fall back to >=30m gaps
+            // only with an accurately adjusted duration label.
+            val fullIdx = freeList.indexOfFirst { (it.endMin - it.startMin) >= blockMinutes }
+            val slotIdx = if (fullIdx >= 0) fullIdx else freeList.indexOfFirst { (it.endMin - it.startMin) >= 30 }
+            if (slotIdx < 0) return false
+
+            val chosen = freeList[slotIdx]
+            val availableMinutes = chosen.endMin - chosen.startMin
+            val allocatedMinutes = minOf(blockMinutes, availableMinutes)
+            val usedEnd = (chosen.startMin + allocatedMinutes + 10).coerceAtMost(chosen.endMin)
+            if (chosen.endMin - usedEnd >= 30) {
+                freeList[slotIdx] = TimeBlock(usedEnd, chosen.endMin)
+            } else {
+                freeList.removeAt(slotIdx)
+            }
+
+            val durationLabel = if (allocatedMinutes < topic.estimatedMinutes) {
+                "$allocatedMinutes min (partial of ${topic.estimatedMinutes} min)"
+            } else {
+                "$allocatedMinutes min"
+            }
+
+            result += Task(
+                id = UUID.randomUUID().toString(),
+                courseId = course.id,
+                title = "Revise $courseLabel: ${topic.topicTitle}",
+                description = "${topic.unitTitle} ($durationLabel)$examNote",
+                dueDate = daySlots[idx].date.toString(),
+                dueTime = TimeParser.formatMinutes(chosen.startMin),
+                priority = priority,
+                status = "pending",
+                createdAt = nowTs
+            )
+            scheduledPerDay[idx]++
+            return true
+        }
 
         var dayCursor = 0
         for (topic in candidates) {
@@ -149,66 +247,24 @@ object RevisionPlanScheduler {
             for (attempt in 0 until daySlots.size) {
                 val idx = (dayCursor + attempt) % daySlots.size
                 if (scheduledPerDay[idx] >= perDayCap) continue
-                val freeList = daySlots[idx].slots
-                val slotIdx = freeList.indexOfFirst { (it.endMin - it.startMin) >= blockMinutes }
-                    .let { if (it >= 0) it else freeList.indexOfFirst { block -> (block.endMin - block.startMin) >= 30 } }
-                if (slotIdx < 0) continue
-
-                val chosen = freeList[slotIdx]
-                val usedEnd = (chosen.startMin + blockMinutes + 10).coerceAtMost(chosen.endMin)
-                if (chosen.endMin - usedEnd >= 30) {
-                    freeList[slotIdx] = TimeBlock(usedEnd, chosen.endMin)
-                } else {
-                    freeList.removeAt(slotIdx)
+                if (placeTopicInDay(idx, topic, blockMinutes)) {
+                    dayCursor = (idx + 1) % daySlots.size
+                    placed = true
+                    break
                 }
-
-                result += Task(
-                    id = UUID.randomUUID().toString(),
-                    courseId = course.id,
-                    title = "Revise $courseLabel: ${topic.topicTitle}",
-                    description = "${topic.unitTitle} (${topic.estimatedMinutes} min)$examNote",
-                    dueDate = daySlots[idx].date.toString(),
-                    dueTime = formatMinutes(chosen.startMin),
-                    priority = priority,
-                    status = "pending",
-                    createdAt = nowTs
-                )
-                scheduledPerDay[idx]++
-                dayCursor = (idx + 1) % daySlots.size
-                placed = true
-                break
             }
 
-            // Second pass ignoring perDayCap if earlier pass spread exhausted
+            // Second pass across least-loaded days if daily cap prevented placement
             if (!placed) {
-                for (idx in daySlots.indices) {
-                    val freeList = daySlots[idx].slots
-                    val slotIdx = freeList.indexOfFirst { (it.endMin - it.startMin) >= 30 }
-                    if (slotIdx < 0) continue
-                    val chosen = freeList[slotIdx]
-                    val usedEnd = (chosen.startMin + 40).coerceAtMost(chosen.endMin)
-                    if (chosen.endMin - usedEnd >= 30) {
-                        freeList[slotIdx] = TimeBlock(usedEnd, chosen.endMin)
-                    } else {
-                        freeList.removeAt(slotIdx)
+                for (idx in daySlots.indices.sortedBy { scheduledPerDay[it] }) {
+                    if (placeTopicInDay(idx, topic, blockMinutes)) {
+                        break
                     }
-                    result += Task(
-                        id = UUID.randomUUID().toString(),
-                        courseId = course.id,
-                        title = "Revise $courseLabel: ${topic.topicTitle}",
-                        description = "${topic.unitTitle} (${topic.estimatedMinutes} min)$examNote",
-                        dueDate = daySlots[idx].date.toString(),
-                        dueTime = formatMinutes(chosen.startMin),
-                        priority = priority,
-                        status = "pending",
-                        createdAt = nowTs
-                    )
-                    break
                 }
             }
         }
 
-        return result
+        return RevisionPlanResult(tasks = result, truncatedCount = truncatedCount)
     }
 
     private fun extractFreeSlots(
@@ -247,24 +303,5 @@ object RevisionPlanScheduler {
             free += TimeBlock(cursor, windowEnd)
         }
         return free
-    }
-
-    private fun parseMinutes(raw: String): Int? {
-        val trimmed = raw.trim().uppercase()
-        val isPm = trimmed.endsWith("PM")
-        val isAm = trimmed.endsWith("AM")
-        val clean = trimmed.replace("AM", "").replace("PM", "").trim()
-        val parts = clean.split(":")
-        if (parts.size < 2) return null
-        var h = parts[0].toIntOrNull() ?: return null
-        val m = parts[1].toIntOrNull() ?: return null
-        if (isPm && h < 12) h += 12
-        if (isAm && h == 12) h = 0
-        return if (h in 0..23 && m in 0..59) h * 60 + m else null
-    }
-
-    private fun formatMinutes(totalMin: Int): String {
-        val clamped = totalMin.coerceIn(0, 23 * 60 + 59)
-        return String.format(java.util.Locale.US, "%02d:%02d", clamped / 60, clamped % 60)
     }
 }

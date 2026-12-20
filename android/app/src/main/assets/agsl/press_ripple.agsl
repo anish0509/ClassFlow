@@ -5,6 +5,8 @@ uniform float2 position;
 
 half4 main(float2 coord) {
     float dist = distance(coord, position);
-    float intensity = smoothstep(radius, radius * 0.5, dist);
+    float innerEdge = radius * 0.5;
+    float outerEdge = max(radius, innerEdge + 0.001);
+    float intensity = 1.0 - smoothstep(innerEdge, outerEdge, dist);
     return color * intensity;
 }

@@ -53,10 +53,10 @@ half4 main(float2 coord) {
 
     float d = glassArcLift(1.0 - (-sd / bevel)) * signedAmount;
     float gradRadius = min(radius * 1.5, halfMinor);
-    float2 grad = normalize(
-        glassGradSdRoundRect(centeredCoord, halfSize, gradRadius) +
-        depthEffect * (centeredCoord / max(length(centeredCoord), 0.0001))
-    );
+    float2 rawGrad = glassGradSdRoundRect(centeredCoord, halfSize, gradRadius) +
+        depthEffect * (centeredCoord / max(length(centeredCoord), 0.0001));
+    float gradLen = length(rawGrad);
+    float2 grad = gradLen > 1e-4 ? (rawGrad / gradLen) : float2(0.0);
 
     float2 refractedCoord = mirrorSampleCoord(coord + scaleOffset + d * grad);
     return content.eval(refractedCoord);

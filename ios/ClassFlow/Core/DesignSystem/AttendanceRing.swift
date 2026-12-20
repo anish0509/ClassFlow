@@ -111,7 +111,7 @@ public struct AttendanceRing: View {
     }
 }
 
-private struct RingPercentageLabel: View, Animatable {
+private struct RingPercentageLabel: View, @preconcurrency Animatable {
     var value: Double
     let size: CGFloat
 

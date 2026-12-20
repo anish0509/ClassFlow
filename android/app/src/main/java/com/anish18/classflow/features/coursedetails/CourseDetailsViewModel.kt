@@ -1,26 +1,49 @@
 package com.anish18.classflow.features.coursedetails
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.anish18.classflow.core.alarm.AlarmScheduler
 import com.anish18.classflow.core.data.model.Attendance
 import com.anish18.classflow.core.data.model.ClassSession
 import com.anish18.classflow.core.data.model.Course
+import com.anish18.classflow.core.data.model.CourseAttachment
 import com.anish18.classflow.core.data.model.Exam
 import com.anish18.classflow.core.data.model.Semester
+import com.anish18.classflow.core.data.model.SyllabusTopic
+import com.anish18.classflow.core.data.model.Task
 import com.anish18.classflow.core.data.repository.ExamRepository
 import com.anish18.classflow.core.data.repository.TimetableRepository
-import android.content.Context
-import android.widget.Toast
+import com.anish18.classflow.core.designsystem.components.GlobalUndoManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
-import com.anish18.classflow.core.alarm.AlarmScheduler
-import com.anish18.classflow.core.designsystem.components.GlobalUndoManager
+
+private const val MAX_ATTACHMENT_BYTES = 25L * 1024L * 1024L
+
+private fun sanitizeAttachmentName(raw: String?): String {
+    val base = raw.orEmpty()
+        .substringAfterLast('/')
+        .substringAfterLast('\\')
+        .replace("..", "")
+        .replace(Regex("""[^A-Za-z0-9._\- ]"""), "_")
+        .trim()
+        .trim('.')
+    return if (base.isEmpty()) "attachment" else base.take(120)
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -38,11 +61,22 @@ class CourseDetailsViewModel @Inject constructor(
     private val courseIdFlow = MutableStateFlow(savedStateHandle.get<String>("courseId") ?: "")
     val courseId: String get() = courseIdFlow.value
 
-    private val _course = MutableStateFlow<Course?>(null)
-    val course: StateFlow<Course?> = _course.asStateFlow()
+    private val _isCourseLoaded = MutableStateFlow(false)
+    val isCourseLoaded: StateFlow<Boolean> = _isCourseLoaded.asStateFlow()
 
-    private val _courseSemester = MutableStateFlow<Semester?>(null)
-    val courseSemester: StateFlow<Semester?> = _courseSemester.asStateFlow()
+    val course: StateFlow<Course?> = combine(
+        repository.allCoursesFlow.onEach { _isCourseLoaded.value = true },
+        courseIdFlow
+    ) { allCourses, id ->
+        if (id.isBlank()) null else allCourses.firstOrNull { it.id == id }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val courseSemester: StateFlow<Semester?> = combine(
+        course,
+        repository.allSemestersFlow
+    ) { c, semesters ->
+        c?.semesterId?.let { sid -> semesters.firstOrNull { it.id == sid } }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val classes: StateFlow<List<ClassSession>> = combine(
         repository.activeClassesFlow,
@@ -80,38 +114,22 @@ class CourseDetailsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val courseExams: StateFlow<List<Exam>> = combine(
+        courseSemester,
         activeSemester,
         courseIdFlow
-    ) { sem, id -> sem to id }.flatMapLatest { (sem, id) ->
+    ) { cs, active, id -> (cs ?: active) to id }.flatMapLatest { (sem, id) ->
         if (sem == null || id.isBlank()) flowOf(emptyList())
         else examRepository.getExamsForSemester(sem.id).map { list -> list.filter { it.courseId == id } }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val syllabusTopics: StateFlow<List<com.anish18.classflow.core.data.model.SyllabusTopic>> =
+    val syllabusTopics: StateFlow<List<SyllabusTopic>> =
         courseIdFlow.flatMapLatest { id ->
             if (id.isBlank()) flowOf(emptyList())
             else repository.getSyllabusTopicsForCourseFlow(id)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    init {
-        viewModelScope.launch {
-            courseIdFlow.collectLatest { id ->
-                if (id.isBlank()) {
-                    _course.value = null
-                    _courseSemester.value = null
-                } else {
-                    val c = repository.getCourseById(id)
-                    _course.value = c
-                    _courseSemester.value = c?.let { repository.getSemesterById(it.semesterId) }
-                }
-            }
-        }
-    }
-
     fun setCourseId(id: String) {
         if (id.isNotBlank() && courseIdFlow.value != id) {
-            _course.value = null
-            _courseSemester.value = null
             courseIdFlow.value = id
         }
     }
@@ -127,7 +145,11 @@ class CourseDetailsViewModel @Inject constructor(
         floor: String? = null
     ) {
         viewModelScope.launch {
-            val semId = courseSemester.value?.id ?: activeSemester.value?.id ?: repository.getActiveSemester()?.id
+            val currentCourse = course.value ?: repository.getCourseById(courseId)
+            val semId = currentCourse?.semesterId ?: repository.getActiveSemester()?.id ?: run {
+                _toastMessage.emit("Please create or select an active semester first.")
+                return@launch
+            }
             val isExtra = (repeatMode == "once")
             repository.insertClass(
                 ClassSession(
@@ -158,9 +180,21 @@ class CourseDetailsViewModel @Inject constructor(
         }
     }
 
-    fun addExam(title: String, type: String, examDate: String, examTime: String, location: String?, notes: String?) {
+    fun addExam(
+        title: String,
+        type: String,
+        examDate: String,
+        examTime: String,
+        location: String?,
+        notes: String?,
+        reminderMinutesBefore: Int = 60
+    ) {
         viewModelScope.launch {
-            val semId = courseSemester.value?.id ?: activeSemester.value?.id ?: return@launch
+            val currentCourse = course.value ?: repository.getCourseById(courseId)
+            val semId = currentCourse?.semesterId ?: repository.getActiveSemester()?.id ?: run {
+                _toastMessage.emit("Please create or select an active semester first.")
+                return@launch
+            }
             val exam = Exam(
                 title = title.trim(),
                 examType = type,
@@ -169,7 +203,8 @@ class CourseDetailsViewModel @Inject constructor(
                 examTime = examTime,
                 location = location?.trim()?.ifEmpty { null },
                 notes = notes?.trim()?.ifEmpty { null },
-                semesterId = semId
+                semesterId = semId,
+                reminderMinutesBefore = reminderMinutesBefore.coerceAtLeast(5)
             )
             examRepository.addExam(exam)
         }
@@ -269,48 +304,63 @@ class CourseDetailsViewModel @Inject constructor(
         }
     }
 
-    fun saveCourseNotes(notes: String) {
-        viewModelScope.launch {
-            val current = _course.value
-            if (current != null) {
-                val updated = current.copy(notes = notes)
-                repository.updateCourse(updated)
-                _course.value = updated
-            }
-        }
-    }
-
-    fun saveAttachmentUris(uris: String) {
-        viewModelScope.launch {
-            val current = _course.value
-            if (current != null) {
-                val updated = current.copy(attachmentUris = uris)
-                repository.updateCourse(updated)
-                _course.value = updated
-            }
-        }
-    }
-
     fun saveMinAttendanceRequirement(requirement: Int) {
         viewModelScope.launch {
-            val current = _course.value
-            if (current != null) {
-                val updated = current.copy(minAttendanceRequirement = requirement)
-                repository.updateCourse(updated)
-                _course.value = updated
-            }
+            val current = repository.getCourseById(courseId) ?: return@launch
+            repository.updateCourse(current.copy(minAttendanceRequirement = requirement.coerceIn(50, 100)))
         }
     }
 
     fun deleteCourse() {
         viewModelScope.launch {
-            val current = _course.value
-            if (current != null) {
-                examRepository.deleteExamsByCourse(current.id)
-                repository.deleteCourse(current)
-                undoManager.triggerUndo("Course deleted") {
-                    repository.insertCourse(current)
+            val current = repository.getCourseById(courseId) ?: return@launch
+            val prevClasses = repository.allClassesFlow.first().filter { it.courseId == current.id }
+            val prevClassIds = prevClasses.map { it.id }.toHashSet()
+            val prevAttendance = repository.allAttendanceFlow.first().filter {
+                it.courseId == current.id || (it.classId != null && it.classId in prevClassIds)
+            }
+            val prevTasks = repository.getTasksForCourse(current.id)
+            val prevExams = current.semesterId?.let { examRepository.getExamsBySemester(it) }.orEmpty()
+                .filter { it.courseId == current.id }
+            val prevTopics = repository.getSyllabusTopicsForCourse(current.id)
+            val prevAttachments = repository.getAttachmentsForCourseFlow(current.id).first()
+
+            val undoBackupDir = withContext(Dispatchers.IO) {
+                val srcDir = File(context.filesDir, "attachments/${current.id}")
+                val dstDir = File(context.cacheDir, "undo_attachments/${current.id}")
+                runCatching {
+                    if (dstDir.exists()) dstDir.deleteRecursively()
+                    if (srcDir.exists()) {
+                        dstDir.mkdirs()
+                        srcDir.copyRecursively(dstDir, overwrite = true)
+                    }
                 }
+                dstDir
+            }
+
+            prevClasses.forEach { AlarmScheduler.cancelClassSessionAlarm(context, it.id) }
+            prevTasks.forEach { AlarmScheduler.cancelTaskAlarm(context, it.id) }
+            prevExams.forEach { AlarmScheduler.cancelExamAlarm(context, it.id) }
+
+            examRepository.deleteExamsByCourse(current.id)
+            repository.deleteCourse(current)
+            undoManager.triggerUndo("Course deleted") {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        if (undoBackupDir.exists()) {
+                            val targetDir = File(context.filesDir, "attachments/${current.id}").apply { mkdirs() }
+                            undoBackupDir.copyRecursively(targetDir, overwrite = true)
+                            undoBackupDir.deleteRecursively()
+                        }
+                    }
+                }
+                repository.insertCourse(current)
+                prevClasses.forEach { repository.insertClass(it) }
+                prevAttendance.forEach { repository.insertAttendance(it) }
+                prevTasks.forEach { repository.insertTask(it) }
+                prevExams.forEach { examRepository.addExam(it) }
+                prevTopics.forEach { repository.insertSyllabusTopic(it) }
+                prevAttachments.forEach { repository.insertAttachment(it) }
             }
         }
     }
@@ -328,243 +378,123 @@ class CourseDetailsViewModel @Inject constructor(
         notes: String? = null
     ) {
         viewModelScope.launch {
-            val current = _course.value
-            if (current != null) {
-                val updated = current.copy(
-                    name = name.trim(),
-                    shortName = shortName.trim(),
-                    professor = professor.trim(),
-                    credits = credits,
-                    room = room.trim(),
-                    color = colorHex,
-                    professorEmail = professorEmail?.trim()?.ifEmpty { null },
-                    professorPhone = professorPhone?.trim()?.ifEmpty { null },
-                    syllabusUrl = syllabusUrl?.trim()?.ifEmpty { null },
-                    notes = notes?.trim()?.ifEmpty { null }
-                )
-                repository.updateCourse(updated)
-                _course.value = updated
-            }
-        }
-    }
-
-    fun updateCourseNotes(notes: String) {
-        viewModelScope.launch {
-            val current = _course.value ?: return@launch
-            val updated = current.copy(notes = notes)
-            repository.updateCourse(updated)
-            _course.value = updated
-        }
-    }
-
-    fun updateProfessorContacts(email: String, phone: String) {
-        viewModelScope.launch {
-            val current = _course.value ?: return@launch
+            val current = repository.getCourseById(courseId) ?: return@launch
+            val legacySyllabus = current.syllabusUrl?.takeIf { it.trim().startsWith("[{") }
+            val legacyNotes = current.notes?.takeIf { it.trim().startsWith("[{") }
             val updated = current.copy(
-                professorEmail = email.trim().ifEmpty { null },
-                professorPhone = phone.trim().ifEmpty { null }
+                name = name.trim(),
+                shortName = shortName.trim(),
+                professor = professor.trim(),
+                credits = credits.coerceIn(1, 30),
+                room = room.trim(),
+                color = colorHex,
+                professorEmail = professorEmail?.trim()?.ifEmpty { null },
+                professorPhone = professorPhone?.trim()?.ifEmpty { null },
+                syllabusUrl = syllabusUrl?.trim()?.ifEmpty { legacySyllabus } ?: legacySyllabus,
+                notes = notes?.trim()?.ifEmpty { legacyNotes } ?: legacyNotes
             )
             repository.updateCourse(updated)
-            _course.value = updated
-        }
-    }
-
-    fun updateProfessorDetails(name: String, email: String, phone: String) {
-        viewModelScope.launch {
-            val current = _course.value ?: return@launch
-            val updated = current.copy(
-                professor = name.trim().ifEmpty { current.professor },
-                professorEmail = email.trim().ifEmpty { null },
-                professorPhone = phone.trim().ifEmpty { null }
-            )
-            repository.updateCourse(updated)
-            _course.value = updated
         }
     }
 
     fun addAttachment(
-        fileName: String,
-        fileUri: android.net.Uri,
+        fileUri: Uri,
         context: Context,
         attachedDate: String? = null,
         classTime: String? = null
     ) {
+        val currentCourseId = courseId
+        if (currentCourseId.isBlank()) return
         viewModelScope.launch {
+            var destinationFile: File? = null
             try {
-                val attachmentsDir = java.io.File(context.filesDir, "attachments/$courseId").apply { mkdirs() }
-                val destinationFile = java.io.File(attachmentsDir, "${System.currentTimeMillis()}_$fileName")
-                context.contentResolver.openInputStream(fileUri)?.use { inputStream ->
-                    destinationFile.outputStream().use { outputStream ->
-                        inputStream.copyTo(outputStream)
+                val attachment = withContext(Dispatchers.IO) {
+                    val resolver = context.contentResolver
+                    var rawName: String? = null
+                    resolver.query(fileUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                        val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (nameIndex != -1 && cursor.moveToFirst()) {
+                            rawName = cursor.getString(nameIndex)
+                        }
                     }
+                    val safeName = sanitizeAttachmentName(rawName)
+                    val attachmentsRoot = File(context.filesDir, "attachments").apply { mkdirs() }
+                    val attachmentsDir = File(attachmentsRoot, currentCourseId).apply { mkdirs() }
+                    if (!attachmentsDir.canonicalFile.toPath().startsWith(attachmentsRoot.canonicalFile.toPath())) {
+                        throw SecurityException("Invalid attachment course directory")
+                    }
+                    val dest = File(attachmentsDir, "${System.currentTimeMillis()}_$safeName")
+                    if (!dest.canonicalFile.toPath().startsWith(attachmentsDir.canonicalFile.toPath())) {
+                        throw SecurityException("Invalid attachment file path")
+                    }
+                    destinationFile = dest
+
+                    val inputStream = resolver.openInputStream(fileUri)
+                        ?: throw IllegalStateException("Could not open selected file")
+                    inputStream.use { input ->
+                        dest.outputStream().use { output ->
+                            val buffer = ByteArray(8192)
+                            var total = 0L
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                total += read
+                                if (total > MAX_ATTACHMENT_BYTES) {
+                                    throw IllegalArgumentException("File exceeds 25 MB limit")
+                                }
+                                output.write(buffer, 0, read)
+                            }
+                        }
+                    }
+
+                    val mimeType = resolver.getType(fileUri)?.lowercase(Locale.US)
+                    val fileType = when {
+                        mimeType == "application/pdf" || safeName.lowercase(Locale.US).endsWith(".pdf") -> "pdf"
+                        mimeType?.startsWith("image/") == true -> "image"
+                        else -> "other"
+                    }
+
+                    CourseAttachment(
+                        id = UUID.randomUUID().toString(),
+                        courseId = currentCourseId,
+                        fileName = safeName,
+                        localPath = dest.absolutePath,
+                        fileType = fileType,
+                        attachedDate = attachedDate,
+                        attachedTime = classTime
+                    )
                 }
-
-                val fileType = if (fileName.lowercase().endsWith(".pdf")) "pdf" else "image"
-
-                val attachment = com.anish18.classflow.core.data.model.CourseAttachment(
-                    id = UUID.randomUUID().toString(),
-                    courseId = courseId,
-                    fileName = fileName,
-                    localPath = destinationFile.absolutePath,
-                    fileType = fileType,
-                    attachedDate = attachedDate,
-                    attachedTime = classTime
-                )
                 repository.insertAttachment(attachment)
+            } catch (e: CancellationException) {
+                destinationFile?.let { runCatching { it.delete() } }
+                throw e
+            } catch (e: IllegalArgumentException) {
+                destinationFile?.let { runCatching { it.delete() } }
+                _toastMessage.emit("Attachment exceeds the 25 MB limit.")
             } catch (e: Exception) {
-                e.printStackTrace()
+                destinationFile?.let { runCatching { it.delete() } }
+                Log.e("CourseDetailsVM", "Failed to save attachment", e)
+                _toastMessage.emit("Could not attach selected file.")
             }
         }
     }
 
-    fun deleteAttachment(attachment: com.anish18.classflow.core.data.model.CourseAttachment) {
+    fun deleteAttachment(attachment: CourseAttachment) {
         viewModelScope.launch {
             try {
-                val file = java.io.File(attachment.localPath)
-                if (file.exists()) {
-                    file.delete()
+                withContext(Dispatchers.IO) {
+                    val root = File(context.filesDir, "attachments").canonicalFile.toPath()
+                    val file = File(attachment.localPath).canonicalFile
+                    if (file.toPath().startsWith(root) && file.exists()) {
+                        file.delete()
+                    }
                 }
                 repository.deleteAttachment(attachment)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-    }
-
-    fun markAttendance(classId: String, date: String, status: String?, notes: String? = null) {
-        viewModelScope.launch {
-            try {
-                val existing = repository.getAttendanceForClassAndDate(classId, date)
-                
-                if (status == null) {
-                    if (existing != null) {
-                        repository.deleteAttendance(existing)
-                    }
-                } else {
-                    if (existing != null) {
-                        repository.updateAttendance(existing.copy(status = status, notes = notes ?: existing.notes))
-                    } else {
-                        repository.insertAttendance(
-                            Attendance(
-                                id = UUID.randomUUID().toString(),
-                                classId = classId,
-                                courseId = courseId,
-                                date = date,
-                                status = status,
-                                notes = notes,
-                                markedAt = java.time.Instant.now().toString()
-                            )
-                        )
-                    }
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-    }
-
-    fun markAttendance(date: String, status: String?, notes: String? = null) {
-        val localDate = try { java.time.LocalDate.parse(date) } catch (e: Exception) { null }
-        val weekdayStr = localDate?.dayOfWeek?.name?.lowercase() ?: ""
-        val session = classes.value.find { it.dayOfWeek.lowercase() == weekdayStr }
-        val classId = session?.id ?: "unknown"
-        markAttendance(classId, date, status, notes)
-    }
-
-    fun saveAttendanceNote(classId: String, date: String, note: String) {
-        viewModelScope.launch {
-            try {
-                val existing = repository.getAttendanceForClassAndDate(classId, date)
-                
-                if (existing != null) {
-                    repository.updateAttendance(existing.copy(notes = note.ifEmpty { null }))
-                } else {
-                    repository.insertAttendance(
-                        Attendance(
-                            id = UUID.randomUUID().toString(),
-                            classId = classId,
-                            courseId = courseId,
-                            date = date,
-                            status = com.anish18.classflow.core.data.model.AttendanceStatus.ABSENT.value,
-                            notes = note.ifEmpty { null },
-                            markedAt = java.time.Instant.now().toString()
-                        )
-                    )
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-    }
-
-    fun saveAttendanceNote(date: String, note: String) {
-        val localDate = try { java.time.LocalDate.parse(date) } catch (e: Exception) { null }
-        val weekdayStr = localDate?.dayOfWeek?.name?.lowercase() ?: ""
-        val session = classes.value.find { it.dayOfWeek.lowercase() == weekdayStr }
-        val classId = session?.id ?: "unknown"
-        saveAttendanceNote(classId, date, note)
-    }
-
-    fun shiftClassSession(
-        classSession: ClassSession,
-        originalDate: java.time.LocalDate,
-        newDate: java.time.LocalDate,
-        startTime: String,
-        endTime: String,
-        room: String
-    ) {
-        viewModelScope.launch {
-            try {
-                val allAttendance = repository.getAttendanceForCourse(classSession.courseId)
-                val parentRecord = allAttendance.find { 
-                    it.classId == classSession.id && it.shiftedToDate == originalDate.toString() && it.status == "shifted" 
-                }
-                
-                if (parentRecord != null) {
-                    if (newDate.toString() == parentRecord.date) {
-                        repository.deleteAttendance(parentRecord)
-                    } else {
-                        val updatedParent = parentRecord.copy(
-                            shiftedToDate = newDate.toString(),
-                            shiftedStartTime = startTime,
-                            shiftedEndTime = endTime,
-                            shiftedRoom = room,
-                            markedAt = System.currentTimeMillis().toString()
-                        )
-                        repository.insertAttendance(updatedParent)
-                    }
-                    
-                    val originalDateRecord = allAttendance.find {
-                        it.classId == classSession.id && it.date == originalDate.toString() && it.status != "shifted"
-                    }
-                    if (originalDateRecord != null) {
-                        repository.deleteAttendance(originalDateRecord)
-                    }
-                } else {
-                    val existing = repository.getAttendanceForClassAndDate(classSession.id, originalDate.toString())
-                    val attendanceRecord = existing?.copy(
-                        status = "shifted",
-                        shiftedToDate = newDate.toString(),
-                        shiftedStartTime = startTime,
-                        shiftedEndTime = endTime,
-                        shiftedRoom = room,
-                        markedAt = System.currentTimeMillis().toString()
-                    ) ?: Attendance(
-                        id = java.util.UUID.randomUUID().toString(),
-                        classId = classSession.id,
-                        courseId = classSession.courseId,
-                        date = originalDate.toString(),
-                        status = "shifted",
-                        shiftedToDate = newDate.toString(),
-                        shiftedStartTime = startTime,
-                        shiftedEndTime = endTime,
-                        shiftedRoom = room,
-                        markedAt = System.currentTimeMillis().toString()
-                    )
-                    repository.insertAttendance(attendanceRecord)
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
+                Log.e("CourseDetailsVM", "Failed to delete attachment", e)
+                _toastMessage.emit("Could not delete attachment.")
             }
         }
     }
@@ -572,17 +502,6 @@ class CourseDetailsViewModel @Inject constructor(
     fun updateClassSession(classSession: ClassSession) {
         viewModelScope.launch {
             repository.updateClass(classSession)
-        }
-    }
-
-    fun saveSyllabus(syllabusJson: String) {
-        viewModelScope.launch {
-            val current = _course.value
-            if (current != null) {
-                val updated = current.copy(syllabusUrl = syllabusJson)
-                repository.updateCourse(updated)
-                _course.value = updated
-            }
         }
     }
 
@@ -596,9 +515,9 @@ class CourseDetailsViewModel @Inject constructor(
         if (cleanTopic.isEmpty() || courseId.isBlank()) return
         val cleanUnit = unitTitle.trim().ifBlank { "Unit 1" }
         viewModelScope.launch {
-            val nextOrder = (syllabusTopics.value.maxOfOrNull { it.sortOrder } ?: -1) + 1
+            val nextOrder = (repository.getSyllabusTopicsForCourse(courseId).maxOfOrNull { it.sortOrder } ?: -1) + 1
             repository.insertSyllabusTopic(
-                com.anish18.classflow.core.data.model.SyllabusTopic(
+                SyllabusTopic(
                     courseId = courseId,
                     unitTitle = cleanUnit,
                     topicTitle = cleanTopic,
@@ -610,14 +529,14 @@ class CourseDetailsViewModel @Inject constructor(
         }
     }
 
-    fun toggleSyllabusTopic(topic: com.anish18.classflow.core.data.model.SyllabusTopic) {
+    fun toggleSyllabusTopic(topic: SyllabusTopic) {
         viewModelScope.launch {
             repository.updateSyllabusTopic(topic.copy(isCompleted = !topic.isCompleted))
         }
     }
 
     fun linkSyllabusTopicToExam(
-        topic: com.anish18.classflow.core.data.model.SyllabusTopic,
+        topic: SyllabusTopic,
         examId: String?
     ) {
         viewModelScope.launch {
@@ -625,29 +544,30 @@ class CourseDetailsViewModel @Inject constructor(
         }
     }
 
-    fun deleteSyllabusTopic(topic: com.anish18.classflow.core.data.model.SyllabusTopic) {
+    fun deleteSyllabusTopic(topic: SyllabusTopic) {
         viewModelScope.launch {
             repository.deleteSyllabusTopic(topic)
         }
     }
 
     fun generateStudyPlan(targetExamId: String? = null) {
-        val currentCourse = _course.value ?: return
         viewModelScope.launch {
+            val currentCourse = course.value ?: repository.getCourseById(courseId) ?: return@launch
             val allClasses = repository.activeClassesFlow.first()
-            val attendance = repository.allAttendanceFlow.first()
+            val attendanceSnapshot = repository.allAttendanceFlow.first()
             val tasksSnapshot = repository.allTasksFlow.first()
             val holidaysSnapshot = repository.allHolidaysFlow.first()
             val topics = repository.getSyllabusTopicsForCourse(currentCourse.id)
+            val examsSnapshot = courseExams.first()
 
             val generated = com.anish18.classflow.core.data.util.RevisionPlanScheduler.planRevisionTasks(
                 today = java.time.LocalDate.now(),
                 nowTime = java.time.LocalTime.now(),
                 course = currentCourse,
                 topics = topics,
-                courseExams = courseExams.value,
+                courseExams = examsSnapshot,
                 allClasses = allClasses,
-                allAttendance = attendance,
+                allAttendance = attendanceSnapshot,
                 existingTasks = tasksSnapshot,
                 holidays = holidaysSnapshot,
                 targetExamId = targetExamId
@@ -659,16 +579,14 @@ class CourseDetailsViewModel @Inject constructor(
                 } else {
                     "Study plan is already up to date in your Tasks"
                 }
-                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                _toastMessage.emit(msg)
                 return@launch
             }
 
             generated.forEach { repository.insertTask(it) }
-            Toast.makeText(
-                context,
-                "Scheduled ${generated.size} revision block${if (generated.size == 1) "" else "s"} into free timetable gaps",
-                Toast.LENGTH_LONG
-            ).show()
+            _toastMessage.emit(
+                "Scheduled ${generated.size} revision block${if (generated.size == 1) "" else "s"} into free timetable gaps"
+            )
         }
     }
 }

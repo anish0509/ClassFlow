@@ -24,7 +24,7 @@ interface TaskDao {
     @Delete
     suspend fun deleteTask(task: Task)
 
-    @Query("SELECT * FROM tasks WHERE status = 'pending' ORDER BY dueDate ASC, createdAt DESC")
+    @Query("SELECT * FROM tasks WHERE LOWER(status) = 'pending' ORDER BY dueDate ASC, createdAt DESC")
     suspend fun getPendingTasks(): List<Task>
 
     @Query("SELECT * FROM tasks WHERE courseId = :courseId ORDER BY dueDate ASC")

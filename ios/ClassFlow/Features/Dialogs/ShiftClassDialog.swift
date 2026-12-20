@@ -19,12 +19,14 @@ public struct ShiftTarget: Identifiable, Equatable {
 public struct ShiftClassDialog: View {
     public let target: ShiftTarget
     @ObservedObject public var store = TimetableStore.shared
+    @ObservedObject private var theme = ThemeManager.shared
     @Environment(\.dismiss) private var dismiss
     
     @State private var newDate: Date
     @State private var startTimeDate: Date
     @State private var endTimeDate: Date
     @State private var room: String
+    @State private var showingClashConfirm: Bool = false
     
     public init(target: ShiftTarget) {
         self.target = target
@@ -40,8 +42,8 @@ public struct ShiftClassDialog: View {
         let defaultRoom = target.existingShift?.shiftedRoom ?? target.session.room ?? ""
         
         _newDate = State(initialValue: initialDate)
-        _startTimeDate = State(initialValue: Self.date(fromTime: startStr, on: initialDate))
-        _endTimeDate = State(initialValue: Self.date(fromTime: endStr, on: initialDate))
+        _startTimeDate = State(initialValue: ClassSession.dateFromTimeString(startStr, fallbackHour: 9, fallbackMinute: 0, on: initialDate))
+        _endTimeDate = State(initialValue: ClassSession.dateFromTimeString(endStr, fallbackHour: 10, fallbackMinute: 0, on: initialDate))
         _room = State(initialValue: defaultRoom)
     }
     
@@ -162,7 +164,7 @@ public struct ShiftClassDialog: View {
                 }
             }
             .navigationTitle("Shift Class")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
@@ -170,38 +172,50 @@ public struct ShiftClassDialog: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Confirm") {
-                        ThemeManager.shared.triggerHaptic()
-                        store.shiftClassSession(
-                            session: target.session,
-                            originalDate: target.originalDate,
-                            newDate: newDate,
-                            startTime: formattedStartTime,
-                            endTime: formattedEndTime,
-                            room: room.isEmpty ? (course?.room ?? "") : room
-                        )
-                        dismiss()
+                        if clashingSession != nil {
+                            showingClashConfirm = true
+                        } else {
+                            performShift()
+                        }
                     }
                     .disabled(!hasValidTimeRange)
                     .fontWeight(.semibold)
                 }
             }
+            .keyboardDismissToolbar()
+            .alert("Schedule Clash", isPresented: $showingClashConfirm) {
+                Button("Shift Anyway") {
+                    performShift()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                if let clash = clashingSession {
+                    let clashName = store.course(for: clash.courseId)?.shortName ?? "another class"
+                    Text("This rescheduled slot overlaps with \(clashName) (\(clash.startTime)–\(clash.endTime)). Shift it anyway?")
+                } else {
+                    Text("This rescheduled slot overlaps with another class. Shift it anyway?")
+                }
+            }
         }
+        .preferredColorScheme(theme.isDarkMode ? .dark : .light)
     }
-    
-    private static func date(fromTime value: String, on day: Date) -> Date {
-        let cal = Calendar.current
-        var comps = cal.dateComponents([.year, .month, .day], from: day)
-        let parts = value.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":").compactMap { Int($0) }
-        comps.hour = parts.first ?? 9
-        comps.minute = parts.count > 1 ? parts[1] : 0
-        return cal.date(from: comps) ?? day
+
+    private func performShift() {
+        ThemeManager.shared.triggerHaptic()
+        let cleanedRoom = room.trimmingCharacters(in: .whitespacesAndNewlines)
+        store.shiftClassSession(
+            session: target.session,
+            originalDate: target.originalDate,
+            newDate: newDate,
+            startTime: formattedStartTime,
+            endTime: formattedEndTime,
+            room: cleanedRoom.isEmpty ? (course?.room ?? "") : cleanedRoom
+        )
+        dismiss()
     }
     
     private static func timeString(from date: Date) -> String {
-        let cal = Calendar.current
-        let hour = cal.component(.hour, from: date)
-        let minute = cal.component(.minute, from: date)
-        return String(format: "%02d:%02d", hour, minute)
+        ClassSession.format24Hour(minutes(from: date))
     }
     
     private static func minutes(from date: Date) -> Int {

@@ -2,7 +2,9 @@ package com.anish18.classflow
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
@@ -30,7 +32,57 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var repository: TimetableRepository
 
+    @Inject
+    lateinit var examRepository: com.anish18.classflow.core.data.repository.ExamRepository
+
     private val destinationFlow = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    private var lastNotificationDateCheck: java.time.LocalDate? = null
+
+    override fun onResume() {
+        super.onResume()
+        val today = java.time.LocalDate.now()
+        val dayChanged = lastNotificationDateCheck != today
+        lastNotificationDateCheck = today
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                com.anish18.classflow.core.alarm.LiveClassNotificationUpdater.update(this@MainActivity)
+                if (dayChanged) {
+                    val activeSemester = repository.getActiveSemester()
+                    val classes = repository.activeClassesFlow.first()
+                    val courses = repository.activeCoursesFlow.first()
+                    val holidays = repository.getAllHolidays()
+                    val attendances = repository.getAllAttendance()
+                    AlarmScheduler.rescheduleAllReminders(
+                        this@MainActivity, classes, courses,
+                        appSettings.notificationsEnabled.value, appSettings.classReminderBuffer.value,
+                        activeSemester, attendances, holidays
+                    )
+                    AlarmScheduler.rescheduleAllTaskReminders(
+                        this@MainActivity, repository.allTasksFlow.first(), courses,
+                        appSettings.taskReminderEnabled.value, appSettings.taskReminderBuffer.value,
+                        activeSemester
+                    )
+                    AlarmScheduler.rescheduleAllExamReminders(
+                        this@MainActivity, examRepository.getAllExamsFlow().first(), courses,
+                        appSettings.examReminderEnabled.value, activeSemester
+                    )
+                    AlarmScheduler.scheduleStudyModeAlarms(
+                        this@MainActivity, classes, appSettings.studyModeEnabled.value,
+                        activeSemester, holidays, attendances
+                    )
+                    AlarmScheduler.scheduleDailyDigest(
+                        this@MainActivity, appSettings.dailyDigestEnabled.value,
+                        appSettings.morningDigestTime.value, activeSemester
+                    )
+                    AlarmScheduler.scheduleLiveClassTriggers(
+                        this@MainActivity, classes, appSettings.liveClassNotificationEnabled.value,
+                        activeSemester, attendances, holidays
+                    )
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
@@ -39,9 +91,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = android.graphics.Color.TRANSPARENT
-        window.navigationBarColor = android.graphics.Color.TRANSPARENT
         super.onCreate(savedInstanceState)
         
         destinationFlow.value = intent?.getStringExtra("destination")

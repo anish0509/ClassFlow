@@ -92,6 +92,8 @@ public final class NotificationManager: NSObject, ObservableObject {
     @Published public private(set) var lastSyncDate: Date? = nil
     @Published public private(set) var lastTestResultMessage: String? = nil
 
+    private var syncGeneration: UInt64 = 0
+
     private override init() {
         super.init()
     }
@@ -181,6 +183,7 @@ public final class NotificationManager: NSObject, ObservableObject {
         holidays: [HolidayItem],
         attendances: [Attendance],
         config: NotificationScheduleConfig,
+        activeSemester: SemesterItem? = nil,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> [ScheduledNotificationItem] {
@@ -194,13 +197,21 @@ public final class NotificationManager: NSObject, ObservableObject {
             uniquingKeysWith: { first, second in first.markedAt >= second.markedAt ? first : second }
         )
 
+        let todayStr = ClassSession.dateString(for: calendar.startOfDay(for: now))
+        let semesterEnded = activeSemester.map { todayStr > $0.endDate } ?? false
+        func isWithinSemester(_ dateStr: String) -> Bool {
+            guard let activeSemester else { return true }
+            return dateStr >= activeSemester.startDate && dateStr <= activeSemester.endDate
+        }
+
         var items: [ScheduledNotificationItem] = []
 
-        // 1. Class session reminders (upcoming 7 days, respecting holidays, shifts & cancellations)
-        if config.notificationsEnabled {
+        // 1. Class session reminders (upcoming 7 days, respecting semester dates, holidays, shifts & cancellations)
+        if config.notificationsEnabled && !semesterEnded {
             for dayEntry in daysWithSessions {
                 let dayStart = calendar.startOfDay(for: dayEntry.date)
                 let dateStr = ClassSession.dateString(for: dayStart)
+                guard isWithinSemester(dateStr) else { continue }
                 if let holiday = holidayByDate[dateStr], holiday.isAcademic {
                     continue
                 }
@@ -208,6 +219,9 @@ public final class NotificationManager: NSObject, ObservableObject {
                 for session in dayEntry.sessions {
                     let record = attendanceByKey["\(session.id)|\(dateStr)"]
                     if record?.status == .cancelled || record?.status == .holiday {
+                        continue
+                    }
+                    if record?.status == .shifted && record?.shiftedToDate != dateStr {
                         continue
                     }
 
@@ -254,9 +268,16 @@ public final class NotificationManager: NSObject, ObservableObject {
             }
         }
 
-        // 2. Task & Assignment reminders
+        // 2. Task & Assignment reminders (course tasks scoped to active semester bounds)
         if config.taskReminderEnabled {
             for task in tasks where task.status == .pending {
+                if let cid = task.courseId, !cid.isEmpty {
+                    guard courseById[cid] != nil, !semesterEnded else { continue }
+                    if let dueDateStr = task.dueDate, let activeSemester,
+                       (dueDateStr < activeSemester.startDate || dueDateStr > activeSemester.endDate) {
+                        continue
+                    }
+                }
                 guard let dueDateStr = task.dueDate,
                       let baseDate = ClassSession.parseDate(dueDateStr) else { continue }
                 let dueMinutes = parseTimeMinutes(task.dueTime) ?? (9 * 60)
@@ -286,12 +307,17 @@ public final class NotificationManager: NSObject, ObservableObject {
             }
         }
 
-        // 3. Exam reminders
-        if config.examReminderEnabled {
+        // 3. Exam reminders (scoped to active semester & stops after semester end date)
+        if config.examReminderEnabled && !semesterEnded {
             for exam in exams where !exam.isCompleted {
+                if let activeSemester {
+                    let matchesSem = exam.semesterId == activeSemester.id
+                    let matchesCourseInSem = exam.semesterId == nil && exam.courseId.map { courseById[$0] != nil } == true
+                    guard matchesSem || matchesCourseInSem else { continue }
+                }
                 guard let examDate = ClassSession.parseDate(exam.examDate) else { continue }
                 let examMinutes = parseTimeMinutes(exam.examTime) ?? (9 * 60)
-                let buffer = max(15, exam.reminderMinutesBefore)
+                let buffer = max(0, exam.reminderMinutesBefore)
                 let dayStart = calendar.startOfDay(for: examDate)
                 guard let fireDate = dateFromDayStart(dayStart, minutes: examMinutes - buffer, calendar: calendar),
                       fireDate > now else { continue }
@@ -313,12 +339,13 @@ public final class NotificationManager: NSObject, ObservableObject {
             }
         }
 
-        // 4. Daily Morning Digest (up to 7 concrete days with real class count & tasks summary)
-        if config.dailyDigestEnabled {
+        // 4. Daily Morning Digest (up to 7 concrete days within active semester)
+        if config.dailyDigestEnabled && !semesterEnded {
             let pendingCount = tasks.filter { $0.status == .pending }.count
             for dayEntry in daysWithSessions.prefix(7) {
                 let dayStart = calendar.startOfDay(for: dayEntry.date)
                 let dateStr = ClassSession.dateString(for: dayStart)
+                guard isWithinSemester(dateStr) else { continue }
                 let digestMinutes = (config.dailyDigestHour * 60) + config.dailyDigestMinute
                 guard let fireDate = dateFromDayStart(dayStart, minutes: digestMinutes, calendar: calendar),
                       fireDate > now else { continue }
@@ -340,8 +367,10 @@ public final class NotificationManager: NSObject, ObservableObject {
                 } else {
                     let activeSessions = dayEntry.sessions.filter { session in
                         let rec = attendanceByKey["\(session.id)|\(dateStr)"]
-                        return rec?.status != .cancelled && rec?.status != .holiday
-                    }.sorted { $0.startTime < $1.startTime }
+                        return rec?.status != .cancelled &&
+                            rec?.status != .holiday &&
+                            !(rec?.status == .shifted && rec?.shiftedToDate != dateStr)
+                    }.sorted { $0.startMinutes < $1.startMinutes }
 
                     let count = activeSessions.count
                     let summaryBody: String
@@ -372,9 +401,11 @@ public final class NotificationManager: NSObject, ObservableObject {
             }
         }
 
-        // iOS enforces a hard limit of 64 local notifications; sort soonest-first and keep <= 60
+        // Deduplicate by identifier (e.g. (session.id, dateStr) for classes) before capping at 60.
+        var seenIdentifiers = Set<String>()
         return items
             .sorted { $0.fireDate < $1.fireDate }
+            .filter { seenIdentifiers.insert($0.identifier).inserted }
             .prefix(60)
             .map { $0 }
     }
@@ -408,16 +439,21 @@ public final class NotificationManager: NSObject, ObservableObject {
             holidays: store.holidays,
             attendances: store.attendances,
             config: config,
+            activeSemester: store.activeSemester(),
             now: Date(),
             calendar: cal
         )
 
         #if canImport(UserNotifications) && !os(macOS)
+        syncGeneration &+= 1
+        let activeGen = syncGeneration
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
+        guard syncGeneration == activeGen else { return }
         self.authorizationStatus = settings.authorizationStatus
 
         let existing = await center.pendingNotificationRequests()
+        guard syncGeneration == activeGen else { return }
         let oldIds = existing.map(\.identifier).filter { id in
             Self.managedPrefixes.contains(where: { id.hasPrefix($0) })
         }
@@ -432,6 +468,7 @@ public final class NotificationManager: NSObject, ObservableObject {
         }
 
         for item in planned {
+            guard syncGeneration == activeGen else { return }
             let content = UNMutableNotificationContent()
             content.title = item.title
             if let subtitle = item.subtitle {
@@ -449,10 +486,16 @@ public final class NotificationManager: NSObject, ObservableObject {
             let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: item.fireDate)
             let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
             let request = UNNotificationRequest(identifier: item.identifier, content: content, trigger: trigger)
-            try? await center.add(request)
+            do {
+                try await center.add(request)
+            } catch {
+                print("[NotificationManager] Failed scheduling \(item.identifier): \(error.localizedDescription)")
+                self.lastTestResultMessage = "Some reminders could not be scheduled: \(error.localizedDescription)"
+            }
         }
 
         let updatedPending = await center.pendingNotificationRequests()
+        guard syncGeneration == activeGen else { return }
         self.scheduledCount = updatedPending.filter { req in
             Self.managedPrefixes.contains(where: { req.identifier.hasPrefix($0) })
         }.count

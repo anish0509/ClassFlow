@@ -17,21 +17,32 @@ public enum AttendanceStatus: String, Codable, CaseIterable, Sendable {
         }
     }
     
-    public static func from(_ raw: String) -> AttendanceStatus {
+    public static func fromStrict(_ raw: String) -> AttendanceStatus? {
         switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "present", "attended": return .present
         case "absent": return .absent
         case "cancelled", "canceled": return .cancelled
         case "shifted": return .shifted
         case "holiday": return .holiday
-        default: return .present
+        default: return nil
         }
+    }
+
+    @available(*, deprecated, renamed: "fromStrict(_:)")
+    public static func from(_ raw: String) -> AttendanceStatus {
+        fromStrict(raw) ?? .present
     }
     
     public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         let raw = try container.decode(String.self)
-        self = Self.from(raw)
+        guard let parsed = Self.fromStrict(raw) else {
+            throw DecodingError.dataCorruptedError(
+                in: container,
+                debugDescription: "Unknown AttendanceStatus: '\(raw)'"
+            )
+        }
+        self = parsed
     }
 }
 

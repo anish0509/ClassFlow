@@ -27,11 +27,13 @@ internal fun RenderEffect?.chain(other: RenderEffect): RenderEffect =
 internal fun RuntimeShaderEffect(
     runtimeShader: RuntimeShader,
     uniformShaderName: String
-): RenderEffect =
-    android.graphics.RenderEffect.createRuntimeShaderEffect(
-        runtimeShader.platformShader,
+): RenderEffect? {
+    val platform = runtimeShader.platformShader ?: return null
+    return android.graphics.RenderEffect.createRuntimeShaderEffect(
+        platform,
         uniformShaderName
     ).asComposeRenderEffect()
+}
 
 /**
  * Composites two effects that each read the *same* input, rather than feeding one into the other.

@@ -366,7 +366,7 @@ fun LiquidGlassEffectProvider.liquidIos27Material(
         setFloatUniform("bevelShadowStrength", params.bevelShadowStrength)
         setFloatUniform("bevelShadowDepth", params.bevelShadowDepthDp.toPx())
     }
-    effect(LiquidShaderEffect(shader, "content"))
+    LiquidShaderEffect(shader, "content")?.let { effect(it) }
 }
 
 /**

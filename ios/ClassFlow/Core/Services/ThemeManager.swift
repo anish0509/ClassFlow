@@ -12,7 +12,11 @@ public final class ThemeManager: ObservableObject {
     
     @Published public var isDarkMode: Bool {
         didSet {
-            try? settingsDao.setBool(SettingsDao.Keys.isDarkMode, value: isDarkMode)
+            do {
+                try settingsDao.setBool(SettingsDao.Keys.isDarkMode, value: isDarkMode)
+            } catch {
+                print("[ThemeManager] Failed persisting isDarkMode: \(error.localizedDescription)")
+            }
             applyInterfaceStyle()
         }
     }
@@ -23,7 +27,12 @@ public final class ThemeManager: ObservableObject {
 
     public init(database: TimetableDatabase = .shared) {
         self.settingsDao = database.settingsDao
-        self.isDarkMode = (try? database.settingsDao.getBool(SettingsDao.Keys.isDarkMode, default: true)) ?? true
+        do {
+            self.isDarkMode = try database.settingsDao.getBool(SettingsDao.Keys.isDarkMode, default: true)
+        } catch {
+            print("[ThemeManager] Failed loading isDarkMode: \(error.localizedDescription)")
+            self.isDarkMode = true
+        }
         DispatchQueue.main.async { [weak self] in
             self?.applyInterfaceStyle()
             #if canImport(UIKit)

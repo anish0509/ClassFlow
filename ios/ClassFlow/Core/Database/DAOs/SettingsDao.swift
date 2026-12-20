@@ -1,38 +1,100 @@
 import Foundation
 import Security
 
+public enum KeychainError: Error, LocalizedError {
+    case unexpectedStatus(OSStatus)
+
+    public var errorDescription: String? {
+        switch self {
+        case .unexpectedStatus(let status):
+            return "Keychain operation failed with status \(status)."
+        }
+    }
+}
+
 public enum KeychainStore {
-    private static let service = "com.anish18.classflow.ios"
+    private static let defaultService = "com.anish18.classflow.ios"
     private static let lock = NSLock()
-    private static var fallbackSecrets: [String: String] = [:]
+    private nonisolated(unsafe) static var fallbackSecrets: [String: String] = [:]
+    nonisolated(unsafe) static var serviceOverride: String? = nil
+    nonisolated(unsafe) static var forceInMemoryForTesting: Bool = false
 
-    public static func setString(_ value: String, forKey key: String) {
-        let data = Data(value.utf8)
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key
-        ]
-        SecItemDelete(query as CFDictionary)
-
-        var addQuery = query
-        addQuery[kSecValueData as String] = data
-        addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        let status = SecItemAdd(addQuery as CFDictionary, nil)
+    private static var activeService: String {
         lock.lock()
         defer { lock.unlock() }
-        if status == errSecSuccess {
-            fallbackSecrets[key] = nil
-        } else {
-            // Only keep in-memory fallback when test runner lacks Keychain entitlements (-34018).
-            fallbackSecrets[key] = value
+        return serviceOverride ?? defaultService
+    }
+
+    private static func isInMemoryOnly() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return forceInMemoryForTesting
+    }
+
+    public static func setString(_ value: String, forKey key: String) {
+        do {
+            try setStringThrowing(value, forKey: key)
+        } catch {
+            print("[KeychainStore] Failed writing key '\(key)': \(error.localizedDescription)")
         }
     }
 
+    public static func setStringThrowing(_ value: String, forKey key: String) throws {
+        if isInMemoryOnly() {
+            lock.lock()
+            fallbackSecrets[key] = value
+            lock.unlock()
+            return
+        }
+
+        let data = Data(value.utf8)
+        let matchQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: activeService,
+            kSecAttrAccount as String: key
+        ]
+        let updateAttrs: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        ]
+
+        // Prefer atomic SecItemUpdate before falling back to SecItemAdd so existing secrets aren't dropped on failure.
+        var status = SecItemUpdate(matchQuery as CFDictionary, updateAttrs as CFDictionary)
+        if status == errSecItemNotFound {
+            var addQuery = matchQuery
+            addQuery[kSecValueData as String] = data
+            addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            status = SecItemAdd(addQuery as CFDictionary, nil)
+        }
+
+        if status == errSecSuccess {
+            lock.lock()
+            fallbackSecrets[key] = nil
+            lock.unlock()
+            return
+        }
+
+        // Only keep in-memory fallback when runner genuinely lacks Keychain entitlements (-34018).
+        if status == errSecMissingEntitlement {
+            lock.lock()
+            fallbackSecrets[key] = value
+            lock.unlock()
+            return
+        }
+
+        throw KeychainError.unexpectedStatus(status)
+    }
+
     public static func getString(forKey key: String) -> String? {
+        if isInMemoryOnly() {
+            lock.lock()
+            defer { lock.unlock() }
+            return fallbackSecrets[key]
+        }
+
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
+            kSecAttrService as String: activeService,
             kSecAttrAccount as String: key,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
@@ -44,18 +106,34 @@ public enum KeychainStore {
            let str = String(data: data, encoding: .utf8) {
             return str
         }
-        lock.lock()
-        defer { lock.unlock() }
-        return fallbackSecrets[key]
+        if status == errSecMissingEntitlement {
+            lock.lock()
+            defer { lock.unlock() }
+            return fallbackSecrets[key]
+        }
+        if status != errSecItemNotFound {
+            print("[KeychainStore] Failed reading key '\(key)': OSStatus \(status)")
+        }
+        return nil
     }
 
     public static func remove(forKey key: String) {
+        if isInMemoryOnly() {
+            lock.lock()
+            fallbackSecrets[key] = nil
+            lock.unlock()
+            return
+        }
+
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
+            kSecAttrService as String: activeService,
             kSecAttrAccount as String: key
         ]
-        SecItemDelete(query as CFDictionary)
+        let status = SecItemDelete(query as CFDictionary)
+        if status != errSecSuccess && status != errSecItemNotFound && status != errSecMissingEntitlement {
+            print("[KeychainStore] Failed deleting key '\(key)': OSStatus \(status)")
+        }
         lock.lock()
         defer { lock.unlock() }
         fallbackSecrets[key] = nil

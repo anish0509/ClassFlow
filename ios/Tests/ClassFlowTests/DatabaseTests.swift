@@ -550,6 +550,15 @@ final class DatabaseTests: XCTestCase {
         XCTAssertFalse(snapshot.todayClasses.isEmpty)
         XCTAssertFalse(snapshot.pendingTasks.isEmpty)
         
+        let tmpWidgetDir = FileManager.default.temporaryDirectory.appendingPathComponent("cf_widget_test_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmpWidgetDir, withIntermediateDirectories: true)
+        let prevOverride = WidgetSnapshotStore.fileURLOverrideForTesting
+        WidgetSnapshotStore.fileURLOverrideForTesting = tmpWidgetDir.appendingPathComponent("widget_snapshot.json")
+        defer {
+            WidgetSnapshotStore.fileURLOverrideForTesting = prevOverride
+            try? FileManager.default.removeItem(at: tmpWidgetDir)
+        }
+
         WidgetSnapshotStore.save(snapshot, reloadTimelines: false)
         let loaded = WidgetSnapshotStore.load()
         XCTAssertEqual(loaded?.semesterName, snapshot.semesterName)
@@ -835,48 +844,175 @@ final class DatabaseTests: XCTestCase {
         }
     }
 
-    func testLanSyncCryptoRoundTripPairingUriAndAutoBackup() throws {
-        let env = LanSyncEnvelope(
-            senderDevice: "Pixel 9",
-            semestersCount: 1,
-            coursesCount: 4,
-            classesCount: 10,
-            tasksCount: 3,
-            examsCount: 2,
-            topicsCount: 8,
-            backupPayload: "CF1:sample"
-        )
-        let encoded = try JSONEncoder().encode(env)
-        let packet = try LanSyncCrypto.encryptPacket(encoded, syncCode: "482915")
-        XCTAssertEqual(String(data: packet.prefix(4), encoding: .utf8), "CFS1")
-
-        let decrypted = try LanSyncCrypto.decryptPacket(packet, syncCode: "482915")
-        let decoded = try JSONDecoder().decode(LanSyncEnvelope.self, from: decrypted)
-        XCTAssertEqual(decoded, env)
-
-        XCTAssertThrowsError(try LanSyncCrypto.decryptPacket(packet, syncCode: "999999"))
-
-        let uri = LanSyncCrypto.buildPairingURI(host: "192.168.1.42", port: 51423, syncCode: "482915")
-        let parsed = LanSyncCrypto.parsePairingURI(uri)
-        XCTAssertEqual(parsed?.host, "192.168.1.42")
-        XCTAssertEqual(parsed?.port, 51423)
-        XCTAssertEqual(parsed?.code, "482915")
-
-        // Verify DatabaseSnapshot syllabusTopics round-trip cleanly
+    func testAutoBackupAndUnifiedSnapshotRoundTrip() throws {
+        // Verify Unified Backup JSON + CF1 round-trip cleanly (including syllabus topics & control chars)
         let db = try TimetableDatabase(inMemory: true)
         let store = TimetableStore(database: db)
         let sem = SemesterItem(id: "s-bak", name: "Fall", startDate: "2026-08-01", endDate: "2026-12-20", isActive: true)
-        let course = Course(id: "c-bak", name: "OS", shortName: "CS-301", professor: "Hopper", room: "L1", colorHex: "#00BCD4", semesterId: sem.id)
+        let course = Course(id: "c-bak", name: "OS\tCore", shortName: "CS-301", professor: "Hopper", room: "L1", colorHex: "#00BCD4", semesterId: sem.id)
         store.addSemester(sem)
         store.addCourse(course)
         _ = store.saveSyllabusTopics(courseId: course.id, entries: [("Unit 1", "Virtual Memory", 45)])
 
         let json = store.exportJSON()
         XCTAssertTrue(json.contains("Virtual Memory"))
-        let cf1 = TimetableQR.compressCF1(json)
+        XCTAssertTrue(json.contains("\"checksum\""))
+        let cf1 = try AutoBackupManager.compressCF1(json)
+        XCTAssertTrue(cf1.hasPrefix("CF1:"))
+
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("cf_autobak_\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let written = try AutoBackupManager.writeSnapshotDetailed(cf1Payload: cf1, customFolderBookmarkBase64: nil, storageDirectory: tmpDir)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: written.localURL.path))
+        XCTAssertNil(written.mirrorError)
+
         let restoreDB = try TimetableDatabase(inMemory: true)
         try restoreDB.importJSON(cf1)
         let restoredTopics = try restoreDB.syllabusTopicDao.getForCourse(course.id)
         XCTAssertEqual(restoredTopics.map(\.topicTitle), ["Virtual Memory"])
+
+        // Corrupted CF1 payload must fail explicitly rather than silently falling back
+        XCTAssertThrowsError(try restoreDB.importJSON("CF1:not_valid_gzip!!!"))
+
+        // Unknown attendance statuses must return nil from strict parser instead of inflating .present
+        XCTAssertNil(AttendanceStatus.fromStrict("unknown_future_status"))
+        XCTAssertEqual(AttendanceStatus.fromStrict("present"), .present)
+
+        // Academic holidays must NOT wipe existing attendance records
+        let session = ClassSession(id: "cls-hol", courseId: course.id, dayOfWeek: "monday", startTime: "09:00", endTime: "10:00", room: "L1", semesterId: sem.id)
+        store.addClassSession(session)
+        store.markAttendance(classId: session.id, courseId: course.id, date: "2026-12-07", status: .present)
+        store.addHoliday(HolidayItem(id: "hol-1", date: "2026-12-07", reason: "Break", isAcademic: true))
+        XCTAssertEqual(store.attendances.count, 1)
+    }
+
+    func testNotificationPlannerStopsAfterSemesterEndDate() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let sem = SemesterItem(id: "sem-end", name: "Fall", startDate: "2026-08-01", endDate: "2026-12-15", isActive: true)
+        let course = Course(id: "c1", name: "AI", shortName: "CS-305", professor: "Dutt", room: "A1", colorHex: "#0A84FF", semesterId: sem.id)
+        let session = ClassSession(id: "s1", courseId: course.id, dayOfWeek: "monday", startTime: "09:00", endTime: "10:00", room: "A1", semesterId: sem.id)
+        let courseTask = TaskItem(id: "t-crs", courseId: course.id, title: "Ended Sem Task", dueDate: "2026-12-19", dueTime: "15:00", priority: .high)
+        let standaloneTask = TaskItem(id: "t-free", courseId: nil, title: "Personal Task", dueDate: "2026-12-19", dueTime: "12:00", priority: .medium)
+        let endedSemExam = ExamItem(id: "e-end", title: "Makeup Quiz", examType: "Quiz", courseId: course.id, examDate: "2026-12-20", examTime: "10:00", semesterId: sem.id)
+
+        // Dec 17 is AFTER sem.endDate (Dec 15)
+        let afterEnd = cal.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 6, minute: 0))!
+        let days = (0..<7).compactMap { offset -> (date: Date, sessions: [ClassSession])? in
+            guard let d = cal.date(byAdding: .day, value: offset, to: afterEnd) else { return nil }
+            return (d, [session])
+        }
+
+        let config = NotificationScheduleConfig(
+            notificationsEnabled: true,
+            classReminderBuffer: 10,
+            taskReminderEnabled: true,
+            taskReminderBuffer: 30,
+            examReminderEnabled: true,
+            dailyDigestEnabled: true,
+            dailyDigestHour: 7,
+            dailyDigestMinute: 30
+        )
+
+        let planned = NotificationManager.planNotifications(
+            daysWithSessions: days,
+            courses: [course],
+            tasks: [courseTask, standaloneTask],
+            exams: [endedSemExam],
+            holidays: [],
+            attendances: [],
+            config: config,
+            activeSemester: sem,
+            now: afterEnd,
+            calendar: cal
+        )
+
+        XCTAssertFalse(planned.contains { $0.identifier.hasPrefix("cf_class_") })
+        XCTAssertFalse(planned.contains { $0.identifier.hasPrefix("cf_digest_") })
+        XCTAssertFalse(planned.contains { $0.identifier.hasPrefix("cf_exam_") })
+        XCTAssertFalse(planned.contains { $0.identifier == "cf_task_t-crs" })
+        XCTAssertEqual(planned.map(\.identifier), ["cf_task_t-free"])
+    }
+
+    func testSchemaV4MigrationAndDeletedSemesterIsolation() throws {
+        let url = makeTempDBURL(name: "v4_migration_\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+
+        // Seed a legacy schema v3 database with duplicate attendance and numeric epoch timestamps
+        do {
+            let engine = try SQLiteEngine(path: url.path)
+            // Migrate step-by-step up to v3 then simulate pre-v4 dirty state
+            try TimetableSchema.migrate(engine: engine)
+            try engine.execute("DROP INDEX IF EXISTS idx_attendance_class_date;")
+            try engine.setSchemaVersion(3)
+
+            try engine.execute("INSERT INTO semesters (id, name, startDate, endDate, isActive) VALUES ('sem-a', 'Fall', '2026-08-01', '2026-12-20', 1);")
+            try engine.execute("INSERT INTO courses (id, name, shortName, semesterId) VALUES ('c-a', 'Physics', 'PH-101', 'sem-a');")
+            try engine.execute("INSERT INTO classes (id, courseId, dayOfWeek, startTime, endTime, semesterId) VALUES ('s-a', 'c-a', 'monday', '09:00', '10:00', 'sem-a');")
+            try engine.execute("INSERT INTO attendance (id, classId, courseId, date, status, markedAt) VALUES ('att-old', 's-a', 'c-a', '2026-12-07', 'absent', '1733560000000');")
+            try engine.execute("INSERT INTO attendance (id, classId, courseId, date, status, markedAt) VALUES ('att-new', 's-a', 'c-a', '2026-12-07', 'present', '1733570000000');")
+            engine.close()
+        }
+
+        let db = try TimetableDatabase(url: url, migrateLegacyJSONIfNeeded: false)
+        XCTAssertEqual(try db.engine.schemaVersion, 4)
+
+        let records = try db.attendanceDao.getAll()
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records.first?.status, .present)
+        XCTAssertTrue(records.first?.markedAt.contains("T") == true)
+
+        // Verify Semester deletion cascades courses/classes/tasks cleanly and does not leak into remaining semesters
+        let semB = SemesterItem(id: "sem-b", name: "Spring", startDate: "2027-01-05", endDate: "2027-05-15", isActive: true)
+        try db.semesterDao.upsert(semB)
+        try db.semesterDao.setActive(id: "sem-b")
+        try db.semesterDao.delete(id: "sem-a")
+
+        XCTAssertTrue(try db.courseDao.getForActiveSemester("sem-b").isEmpty)
+        XCTAssertTrue(try db.classSessionDao.getForActiveSemester("sem-b").isEmpty)
+    }
+
+    func testBiweeklyAliasSameDayShiftCustomTimeAndWidgetHorizon() throws {
+        let anchor = ClassSession.parseDate("2026-12-07")!
+        let twoWeeksLater = ClassSession.parseDate("2026-12-21")!
+        let oneWeekLater = ClassSession.parseDate("2026-12-14")!
+        let biweekly = ClassSession(
+            id: "bw-1",
+            courseId: "c1",
+            dayOfWeek: "monday",
+            startTime: "02:00 PM",
+            endTime: "03:00 PM",
+            extraDate: "2026-12-07",
+            repeatMode: "biweekly"
+        )
+        XCTAssertEqual(biweekly.startMinutes, 14 * 60)
+        XCTAssertEqual(biweekly.durationMinutes, 60)
+        XCTAssertTrue(biweekly.isActive(on: anchor))
+        XCTAssertFalse(biweekly.isActive(on: oneWeekLater))
+        XCTAssertTrue(biweekly.isActive(on: twoWeeksLater))
+
+        let db = try TimetableDatabase(inMemory: true)
+        let store = TimetableStore(database: db)
+        let sem = SemesterItem(id: "s1", name: "Fall", startDate: "2026-08-01", endDate: "2026-12-31", isActive: true)
+        let crs = Course(id: "c1", name: "Algo", shortName: "CS-212", professor: "P", room: "R1", colorHex: "#0A84FF", semesterId: "s1")
+        let slot = ClassSession(id: "cls1", courseId: "c1", dayOfWeek: "monday", startTime: "09:00", endTime: "10:00", room: "R1", semesterId: "s1")
+        store.addSemester(sem)
+        store.addCourse(crs)
+        store.addClassSession(slot)
+
+        let mon = ClassSession.parseDate("2026-12-07")!
+        let wed = ClassSession.parseDate("2026-12-09")!
+        store.shiftClassSession(session: slot, originalDate: mon, newDate: wed, startTime: "14:00", endTime: "15:00", room: "R2")
+        // Shifting back from Wed to Mon with CUSTOM time 16:00 must keep custom override rather than deleting shift record
+        store.shiftClassSession(session: slot, originalDate: wed, newDate: mon, startTime: "16:00", endTime: "17:00", room: "R9")
+        let monClasses = store.sessions(forDate: mon)
+        XCTAssertEqual(monClasses.first?.startTime, "16:00")
+        XCTAssertEqual(monClasses.first?.room, "R9")
+
+        // Stale snapshot horizon (> 7 days ahead) returns empty instead of yesterday's classes
+        let snap = store.buildWidgetSnapshot(for: mon)
+        let farFuture = ClassSession.parseDate("2026-12-30")!
+        XCTAssertTrue(snap.schedule(for: farFuture).classes.isEmpty)
     }
 }

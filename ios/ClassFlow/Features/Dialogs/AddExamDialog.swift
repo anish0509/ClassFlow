@@ -3,6 +3,7 @@ import SwiftUI
 public struct AddExamDialog: View {
     public var editingExam: ExamItem?
     @ObservedObject public var store = TimetableStore.shared
+    @ObservedObject private var theme = ThemeManager.shared
     @Environment(\.dismiss) private var dismiss
     
     @State private var title: String
@@ -37,11 +38,14 @@ public struct AddExamDialog: View {
         _reminderMinutesBefore = State(initialValue: editingExam?.reminderMinutesBefore ?? 60)
     }
 
+    private var trimmedTitle: String {
+        title.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Standardized 24-hour "HH:mm" storage format (legacy 12-hour strings remain readable via `ClassSession.parseTimeMinutes`).
     private var formattedExamTime: String {
-        let fmt = DateFormatter()
-        fmt.locale = Locale(identifier: "en_US_POSIX")
-        fmt.dateFormat = "hh:mm a"
-        return fmt.string(from: examTimeDate)
+        let comps = Calendar.current.dateComponents([.hour, .minute], from: examTimeDate)
+        return ClassSession.format24Hour((comps.hour ?? 10) * 60 + (comps.minute ?? 0))
     }
     
     public var body: some View {
@@ -49,6 +53,11 @@ public struct AddExamDialog: View {
             Form {
                 Section("Exam Information") {
                     TextField("Exam Title (e.g. Midterm 1)", text: $title)
+                    if trimmedTitle.isEmpty {
+                        Text("Enter an exam title to save.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
                     
                     Picker("Course", selection: $selectedCourseId) {
                         Text("General / None").tag("")
@@ -81,7 +90,7 @@ public struct AddExamDialog: View {
                 }
             }
             .navigationTitle(editingExam == nil ? "Add Exam" : "Edit Exam")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", systemImage: "xmark") { dismiss() }
@@ -93,15 +102,12 @@ public struct AddExamDialog: View {
                         dismiss()
                     }
                     .labelStyle(.iconOnly)
-                    .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(trimmedTitle.isEmpty)
                 }
             }
-            .onAppear {
-                if editingExam == nil && selectedCourseId.isEmpty, let first = store.courses.first {
-                    selectedCourseId = first.id
-                }
-            }
+            .keyboardDismissToolbar()
         }
+        .preferredColorScheme(theme.isDarkMode ? .dark : .light)
     }
     
     private func saveExam() {
@@ -112,7 +118,7 @@ public struct AddExamDialog: View {
         let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
 
         if var existing = editingExam {
-            existing.title = title.trimmingCharacters(in: .whitespaces)
+            existing.title = trimmedTitle
             existing.examType = examType
             existing.courseId = courseId
             existing.examDate = dateStr
@@ -124,7 +130,7 @@ public struct AddExamDialog: View {
             store.updateExam(existing)
         } else {
             let exam = ExamItem(
-                title: title.trimmingCharacters(in: .whitespaces),
+                title: trimmedTitle,
                 examType: examType,
                 courseId: courseId,
                 examDate: dateStr,

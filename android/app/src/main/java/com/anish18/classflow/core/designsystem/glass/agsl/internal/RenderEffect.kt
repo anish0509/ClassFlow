@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.asAndroidColorFilter
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidShader
-import com.anish18.classflow.core.designsystem.glass.agsl.asLiquidShaderHost
+import com.anish18.classflow.core.designsystem.glass.agsl.asPlatformShaderOrNull
 
 @RequiresApi(Build.VERSION_CODES.S)
 internal fun RenderEffect?.chain(other: RenderEffect): RenderEffect {
@@ -28,9 +28,10 @@ internal fun RenderEffect?.chain(other: RenderEffect): RenderEffect {
 internal fun LiquidShaderEffect(
     runtimeShader: LiquidShader,
     uniformShaderName: String
-): RenderEffect {
+): RenderEffect? {
+    val platform = runtimeShader.asPlatformShaderOrNull() ?: return null
     return createRuntimeShaderEffect(
-        runtimeShader.asLiquidShaderHost(),
+        platform,
         uniformShaderName
     ).asComposeRenderEffect()
 }

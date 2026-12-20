@@ -21,10 +21,6 @@ internal val LiquidAmbientSpecularShader: String
     get() = GlassAgslAssets.load("ambient_specular.agsl", ROUNDED_RECT_SDF)
 
 @get:Language("AGSL")
-internal val LiquidGradientGlassShader: String
-    get() = GlassAgslAssets.load("gradient_glass.agsl")
-
-@get:Language("AGSL")
 internal val LiquidPressRippleShader: String
     get() = GlassAgslAssets.load("press_ripple.agsl")
 

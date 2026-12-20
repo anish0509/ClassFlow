@@ -15,8 +15,14 @@ public enum TaskPriority: String, Codable, CaseIterable, Sendable {
     
     public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
-        let raw = (try? container.decode(String.self))?.lowercased() ?? "medium"
-        self = TaskPriority(rawValue: raw) ?? .medium
+        let raw = try container.decode(String.self).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let parsed = TaskPriority(rawValue: raw) else {
+            throw DecodingError.dataCorruptedError(
+                in: container,
+                debugDescription: "Unknown TaskPriority: '\(raw)'"
+            )
+        }
+        self = parsed
     }
 }
 
@@ -26,8 +32,14 @@ public enum TaskStatus: String, Codable, CaseIterable, Sendable {
     
     public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
-        let raw = (try? container.decode(String.self))?.lowercased() ?? "pending"
-        self = TaskStatus(rawValue: raw) ?? .pending
+        let raw = try container.decode(String.self).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let parsed = TaskStatus(rawValue: raw) else {
+            throw DecodingError.dataCorruptedError(
+                in: container,
+                debugDescription: "Unknown TaskStatus: '\(raw)'"
+            )
+        }
+        self = parsed
     }
 }
 

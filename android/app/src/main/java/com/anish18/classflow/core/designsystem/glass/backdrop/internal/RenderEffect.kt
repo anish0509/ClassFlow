@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.asAndroidColorFilter
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import com.anish18.classflow.core.designsystem.glass.backdrop.RuntimeShader
-import com.anish18.classflow.core.designsystem.glass.backdrop.asAndroidRuntimeShader
+import com.anish18.classflow.core.designsystem.glass.backdrop.asAndroidRuntimeShaderOrNull
 
 @RequiresApi(Build.VERSION_CODES.S)
 internal fun RenderEffect?.chain(other: RenderEffect): RenderEffect {
@@ -25,9 +25,10 @@ internal fun RenderEffect?.chain(other: RenderEffect): RenderEffect {
 internal fun RuntimeShaderEffect(
     runtimeShader: RuntimeShader,
     uniformShaderName: String
-): RenderEffect {
+): RenderEffect? {
+    val platform = runtimeShader.asAndroidRuntimeShaderOrNull() ?: return null
     return android.graphics.RenderEffect.createRuntimeShaderEffect(
-        runtimeShader.asAndroidRuntimeShader(),
+        platform,
         uniformShaderName
     ).asComposeRenderEffect()
 }

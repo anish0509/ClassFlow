@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anish18.classflow.core.data.model.ClassSession
 import com.anish18.classflow.core.data.model.Course
+import com.anish18.classflow.core.data.model.isActiveOnDate
 import com.anish18.classflow.core.designsystem.components.IosLiquidDropdownMenu
 import com.anish18.classflow.core.designsystem.components.LiquidCourseColorSelectorRow
 import com.anish18.classflow.core.designsystem.components.LiquidDeleteConfirmationDialog
@@ -74,6 +77,7 @@ import com.anish18.classflow.core.designsystem.components.liquidFormPickerBorder
 import com.anish18.classflow.core.designsystem.components.liquidFormPickerSurfaceColor
 import com.anish18.classflow.core.designsystem.components.liquidIosSheetBackground
 import com.anish18.classflow.core.designsystem.components.parseCourseColorSafe
+import com.anish18.classflow.core.designsystem.components.parseMinutesFromTimeString
 import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenu
 import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuDivider
@@ -100,13 +104,55 @@ fun AddCourseLiquidDialog(
     onAddCourse: (name: String, shortName: String, professor: String, credits: Int, room: String, colorHex: String) -> Unit,
     courseToEdit: Course? = null,
     onSaveCourse: ((name: String, shortName: String, professor: String, credits: Int, room: String, colorHex: String, email: String?, phone: String?, syllabusUrl: String?, notes: String?) -> Unit)? = null,
+    existingCourses: List<Course> = emptyList(),
     anchorBounds: Rect? = null,
     backdrop: Backdrop = LocalBackdrop.current
 ) {
-    if (!visible) return
+    var name by remember { mutableStateOf(courseToEdit?.name ?: "") }
+    var shortName by remember { mutableStateOf(courseToEdit?.shortName ?: "") }
+    var professor by remember { mutableStateOf(courseToEdit?.professor ?: "") }
+    var credits by remember { mutableStateOf((courseToEdit?.credits ?: 3).toString()) }
+    var room by remember { mutableStateOf(courseToEdit?.room ?: "") }
+    var colorHex by remember { mutableStateOf(courseToEdit?.color ?: "#8FD8EC") }
+    var email by remember { mutableStateOf(courseToEdit?.professorEmail ?: "") }
+    var phone by remember { mutableStateOf(courseToEdit?.professorPhone ?: "") }
+    var syllabusUrl by remember {
+        mutableStateOf(courseToEdit?.syllabusUrl?.takeUnless { it.trim().startsWith("[{") } ?: "")
+    }
+    var notes by remember {
+        mutableStateOf(courseToEdit?.notes?.takeUnless { it.trim().startsWith("[{") } ?: "")
+    }
+
+    LaunchedEffect(visible, courseToEdit) {
+        if (visible) {
+            name = courseToEdit?.name ?: ""
+            shortName = courseToEdit?.shortName ?: ""
+            professor = courseToEdit?.professor ?: ""
+            credits = (courseToEdit?.credits ?: 3).toString()
+            room = courseToEdit?.room ?: ""
+            colorHex = courseToEdit?.color ?: "#8FD8EC"
+            email = courseToEdit?.professorEmail ?: ""
+            phone = courseToEdit?.professorPhone ?: ""
+            syllabusUrl = courseToEdit?.syllabusUrl?.takeUnless { it.trim().startsWith("[{") } ?: ""
+            notes = courseToEdit?.notes?.takeUnless { it.trim().startsWith("[{") } ?: ""
+        }
+    }
+
+    val creditsInt = credits.trim().toIntOrNull()
+    val hasInvalidCredits = credits.trim().isNotEmpty() && (creditsInt == null || creditsInt !in 1..30)
+    val isDuplicateCourse = remember(existingCourses, name, shortName, courseToEdit?.id) {
+        val cleanName = name.trim()
+        val cleanShort = shortName.trim()
+        existingCourses.any { other ->
+            other.id != courseToEdit?.id &&
+                ((cleanName.isNotEmpty() && other.name.equals(cleanName, ignoreCase = true)) ||
+                    (cleanShort.isNotEmpty() && other.shortName.equals(cleanShort, ignoreCase = true)))
+        }
+    }
+    val canSave = name.trim().isNotEmpty() && shortName.trim().isNotEmpty() && !hasInvalidCredits
 
     LiquidDialog(
-        visible = true,
+        visible = visible,
         title = null,
         onDismissRequest = onDismissRequest,
         anchorBounds = anchorBounds,
@@ -120,30 +166,16 @@ fun AddCourseLiquidDialog(
         backdrop = backdrop
     ) {
         val dismissDialog = LocalLiquidDialogDismiss.current
-        var name by remember(visible, courseToEdit) { mutableStateOf(courseToEdit?.name ?: "") }
-        var shortName by remember(visible, courseToEdit) { mutableStateOf(courseToEdit?.shortName ?: "") }
-        var professor by remember(visible, courseToEdit) { mutableStateOf(courseToEdit?.professor ?: "") }
-        var credits by remember(visible, courseToEdit) { mutableStateOf((courseToEdit?.credits ?: 3).toString()) }
-        var room by remember(visible, courseToEdit) { mutableStateOf(courseToEdit?.room ?: "") }
-        var colorHex by remember(visible, courseToEdit) { mutableStateOf(courseToEdit?.color ?: "#8FD8EC") }
-        var email by remember(visible, courseToEdit) { mutableStateOf(courseToEdit?.professorEmail ?: "") }
-        var phone by remember(visible, courseToEdit) { mutableStateOf(courseToEdit?.professorPhone ?: "") }
-        var syllabusUrl by remember(visible, courseToEdit) {
-            mutableStateOf(courseToEdit?.syllabusUrl?.takeUnless { it.trim().startsWith("[{") } ?: "")
-        }
-        var notes by remember(visible, courseToEdit) {
-            mutableStateOf(courseToEdit?.notes?.takeUnless { it.trim().startsWith("[{") } ?: "")
-        }
-
-        val canSave = name.trim().isNotEmpty() && shortName.trim().isNotEmpty()
 
         val performSave = {
             if (canSave) {
-                val parsedCredits = credits.trim().toIntOrNull()?.coerceAtLeast(1) ?: 3
+                val parsedCredits = (creditsInt ?: 3).coerceIn(1, 30)
                 val trimmedEmail = email.trim().ifEmpty { null }
                 val trimmedPhone = phone.trim().ifEmpty { null }
-                val trimmedSyllabus = syllabusUrl.trim().ifEmpty { null }
-                val trimmedNotes = notes.trim().ifEmpty { null }
+                val existingLegacySyllabus = courseToEdit?.syllabusUrl?.takeIf { it.trim().startsWith("[{") }
+                val existingLegacyNotes = courseToEdit?.notes?.takeIf { it.trim().startsWith("[{") }
+                val trimmedSyllabus = syllabusUrl.trim().ifEmpty { existingLegacySyllabus }
+                val trimmedNotes = notes.trim().ifEmpty { existingLegacyNotes }
 
                 if (onSaveCourse != null) {
                     onSaveCourse(
@@ -210,6 +242,13 @@ fun AddCourseLiquidDialog(
                         onValueChange = { professor = it },
                         placeholder = "Professor (e.g. Dr. Varun Dutt)"
                     )
+                    if (isDuplicateCourse) {
+                        LiquidFormDivider()
+                        LiquidFormAlertRow(
+                            message = "A course with this name or code already exists.",
+                            isError = false
+                        )
+                    }
                 }
 
                 LiquidFormSection(header = "Location & Credits") {
@@ -221,10 +260,17 @@ fun AddCourseLiquidDialog(
                     LiquidFormDivider()
                     LiquidFormTextRow(
                         value = credits,
-                        onValueChange = { credits = it.filter { ch -> ch.isDigit() } },
-                        placeholder = "Credits (e.g. 3)",
+                        onValueChange = { credits = it.filter { ch -> ch.isDigit() }.take(2) },
+                        placeholder = "Credits (1–30)",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
+                    if (hasInvalidCredits) {
+                        LiquidFormDivider()
+                        LiquidFormAlertRow(
+                            message = "Credits must be between 1 and 30.",
+                            isError = true
+                        )
+                    }
                 }
 
                 LiquidFormSection(header = "Contact & Syllabus (Optional)") {
@@ -323,8 +369,6 @@ fun AddClassLiquidDialog(
     anchorBounds: Rect? = null,
     backdrop: Backdrop = LocalBackdrop.current
 ) {
-    if (!visible) return
-
     val days = remember { listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday") }
     val repeatOptions = remember {
         listOf(
@@ -335,69 +379,25 @@ fun AddClassLiquidDialog(
         )
     }
 
-    val initialCourse = remember(visible, sessionToEdit, preselectedCourseId, courses) {
-        val targetId = sessionToEdit?.courseId ?: preselectedCourseId
-        targetId?.let { id -> courses.find { it.id == id } } ?: courses.firstOrNull()
-    }
+    var selectedCourseId by remember { mutableStateOf("") }
+    var isCreatingNewCourse by remember { mutableStateOf(false) }
+    var newCourseName by remember { mutableStateOf("") }
+    var newCourseCode by remember { mutableStateOf("") }
+    var newProfessor by remember { mutableStateOf("") }
+    var newColorHex by remember { mutableStateOf("#8FD8EC") }
 
-    val defaultDay = remember(visible, sessionToEdit) {
-        if (sessionToEdit != null) {
-            normalizeDayName(sessionToEdit.dayOfWeek)
-        } else {
-            LocalDate.now().dayOfWeek.name.lowercase(Locale.US)
-        }
-    }
+    var startMinutes by remember { mutableIntStateOf(9 * 60) }
+    var endMinutes by remember { mutableIntStateOf(9 * 60 + 50) }
+    var lastValidDuration by remember { mutableIntStateOf(50) }
 
-    val initialSlot = remember(visible, sessionToEdit, defaultDay, existingClasses) {
-        if (sessionToEdit != null) {
-            val s = parseTimeToMinutesSafe(sessionToEdit.startTime)
-            val e = parseTimeToMinutesSafe(sessionToEdit.endTime).coerceAtLeast(s + 15)
-            s to e
-        } else {
-            suggestedOpenSlotMinutes(defaultDay, existingClasses)
-        }
-    }
+    var repeatMode by remember { mutableStateOf("weekly") }
+    var selectedDay by remember { mutableStateOf(LocalDate.now().dayOfWeek.name.lowercase(Locale.US)) }
+    var extraDate by remember { mutableStateOf(LocalDate.now()) }
 
-    var selectedCourseId by remember(visible, sessionToEdit, initialCourse) {
-        mutableStateOf(sessionToEdit?.courseId ?: initialCourse?.id ?: "")
-    }
-    var isCreatingNewCourse by remember(visible, sessionToEdit, courses) {
-        mutableStateOf(sessionToEdit == null && courses.isEmpty())
-    }
-    var newCourseName by remember(visible, sessionToEdit) { mutableStateOf("") }
-    var newCourseCode by remember(visible, sessionToEdit) { mutableStateOf("") }
-    var newProfessor by remember(visible, sessionToEdit) { mutableStateOf("") }
-    var newColorHex by remember(visible, sessionToEdit) { mutableStateOf("#8FD8EC") }
-
-    var startMinutes by remember(visible, sessionToEdit) { mutableIntStateOf(initialSlot.first) }
-    var endMinutes by remember(visible, sessionToEdit) { mutableIntStateOf(initialSlot.second) }
-    var lastValidDuration by remember(visible, sessionToEdit) {
-        mutableIntStateOf((initialSlot.second - initialSlot.first).coerceAtLeast(15))
-    }
-
-    var repeatMode by remember(visible, sessionToEdit) {
-        mutableStateOf(sessionToEdit?.repeatMode?.lowercase()?.ifBlank { "weekly" } ?: "weekly")
-    }
-    var selectedDay by remember(visible, sessionToEdit) { mutableStateOf(defaultDay) }
-    var extraDate by remember(visible, sessionToEdit) {
-        mutableStateOf(
-            sessionToEdit?.extraDate?.let {
-                try { LocalDate.parse(it) } catch (_: Exception) { LocalDate.now() }
-            } ?: LocalDate.now()
-        )
-    }
-
-    var room by remember(visible, sessionToEdit, initialCourse) {
-        mutableStateOf(sessionToEdit?.room ?: initialCourse?.room ?: "")
-    }
-    var roomAutoFilled by remember(visible, sessionToEdit, initialCourse) {
-        mutableStateOf(
-            sessionToEdit?.room?.let { it.isNotBlank() && it == initialCourse?.room }
-                ?: !initialCourse?.room.isNullOrBlank()
-        )
-    }
-    var buildingBlock by remember(visible, sessionToEdit) { mutableStateOf(sessionToEdit?.buildingBlock ?: "") }
-    var floor by remember(visible, sessionToEdit) { mutableStateOf(sessionToEdit?.floor ?: "") }
+    var room by remember { mutableStateOf("") }
+    var roomAutoFilled by remember { mutableStateOf(false) }
+    var buildingBlock by remember { mutableStateOf("") }
+    var floor by remember { mutableStateOf("") }
 
     // Inline UI expansion states
     var showCourseDropdown by remember { mutableStateOf(false) }
@@ -407,6 +407,51 @@ fun AddClassLiquidDialog(
     var showStartTimePicker by remember { mutableStateOf(false) }
     var showEndTimePicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(visible, sessionToEdit, preselectedCourseId) {
+        if (visible) {
+            val targetId = sessionToEdit?.courseId ?: preselectedCourseId
+            val initCourse = targetId?.let { id -> courses.find { it.id == id } } ?: courses.firstOrNull()
+            val defDay = if (sessionToEdit != null) {
+                normalizeDayName(sessionToEdit.dayOfWeek)
+            } else {
+                LocalDate.now().dayOfWeek.name.lowercase(Locale.US)
+            }
+            val slot = if (sessionToEdit != null) {
+                val s = parseTimeToMinutesSafe(sessionToEdit.startTime)
+                val e = parseTimeToMinutesSafe(sessionToEdit.endTime).coerceAtLeast((s + 15).coerceAtMost(23 * 60 + 59))
+                s to e
+            } else {
+                suggestedOpenSlotMinutes(defDay, existingClasses)
+            }
+            selectedCourseId = sessionToEdit?.courseId ?: initCourse?.id ?: ""
+            isCreatingNewCourse = sessionToEdit == null && courses.isEmpty()
+            newCourseName = ""
+            newCourseCode = ""
+            newProfessor = ""
+            newColorHex = "#8FD8EC"
+            startMinutes = slot.first
+            endMinutes = slot.second
+            lastValidDuration = (slot.second - slot.first).coerceAtLeast(15)
+            repeatMode = sessionToEdit?.repeatMode?.lowercase(Locale.US)?.ifBlank { "weekly" } ?: "weekly"
+            selectedDay = defDay
+            extraDate = sessionToEdit?.extraDate?.let {
+                try { LocalDate.parse(it) } catch (_: Exception) { LocalDate.now() }
+            } ?: LocalDate.now()
+            room = sessionToEdit?.room ?: initCourse?.room ?: ""
+            roomAutoFilled = sessionToEdit?.room?.let { it.isNotBlank() && it == initCourse?.room }
+                ?: !initCourse?.room.isNullOrBlank()
+            buildingBlock = sessionToEdit?.buildingBlock ?: ""
+            floor = sessionToEdit?.floor ?: ""
+            showCourseDropdown = false
+            showRepeatMenu = false
+            showDayMenu = false
+            showDatePicker = false
+            showStartTimePicker = false
+            showEndTimePicker = false
+            showDeleteConfirm = false
+        }
+    }
 
     var courseAnchorBounds by remember { mutableStateOf<Rect?>(null) }
     var repeatAnchorBounds by remember { mutableStateOf<Rect?>(null) }
@@ -442,13 +487,23 @@ fun AddClassLiquidDialog(
                 val oEnd = parseTimeToMinutesSafe(other.endTime)
                 val overlaps = oStart < endMinutes && oEnd > startMinutes
                 if (!overlaps) return@firstOrNull false
-                if (repeatMode == "weekly") {
-                    other.repeatMode.equals("weekly", ignoreCase = true) &&
-                        other.dayOfWeek.take(3).equals(chosenDay.take(3), ignoreCase = true)
-                } else {
-                    other.extraDate == extraDate.toString() ||
-                        (other.repeatMode.equals("weekly", ignoreCase = true) &&
-                            other.dayOfWeek.take(3).equals(chosenDay.take(3), ignoreCase = true))
+                val otherMode = other.repeatMode.lowercase(Locale.US)
+                when (repeatMode) {
+                    "weekly" -> {
+                        val sameWeekday = normalizeDayName(other.dayOfWeek) == normalizeDayName(chosenDay)
+                        when {
+                            otherMode == "once" || other.isExtra -> {
+                                val otherDate = other.extraDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                                otherDate != null && otherDate.dayOfWeek.name.lowercase(Locale.US) == chosenDay
+                            }
+                            else -> sameWeekday
+                        }
+                    }
+                    "once" -> other.isActiveOnDate(extraDate)
+                    else -> {
+                        other.isActiveOnDate(extraDate) ||
+                            (otherMode == "weekly" && normalizeDayName(other.dayOfWeek) == normalizeDayName(chosenDay))
+                    }
                 }
             }
         }
@@ -482,7 +537,7 @@ fun AddClassLiquidDialog(
     }
 
     LiquidDialog(
-        visible = true,
+        visible = visible,
         title = null,
         onDismissRequest = onDismissRequest,
         anchorBounds = anchorBounds,
@@ -1002,6 +1057,7 @@ fun AddClassLiquidDialog(
                                 val isCurrent = room.equals(recent, ignoreCase = true)
                                 Box(
                                     modifier = Modifier
+                                        .heightIn(min = 36.dp)
                                         .clip(CircleShape)
                                         .background(WaterBlue.copy(alpha = if (isCurrent) 0.28f else 0.14f))
                                         .clickable {
@@ -1009,7 +1065,8 @@ fun AddClassLiquidDialog(
                                             room = recent
                                             roomAutoFilled = false
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = recent,
@@ -1125,12 +1182,8 @@ private fun nextDateMatchingWeekday(dayName: String, anchor: LocalDate): LocalDa
 }
 
 private fun parseTimeToMinutesSafe(timeStr: String): Int {
-    return try {
-        val parts = timeStr.trim().split(":")
-        val h = parts[0].toIntOrNull() ?: 9
-        val m = parts.getOrNull(1)?.filter { it.isDigit() }?.toIntOrNull() ?: 0
-        h * 60 + m
-    } catch (_: Exception) {
-        9 * 60
-    }
+    val parsed = parseMinutesFromTimeString(timeStr) ?: return 9 * 60
+    val h = (parsed / 60).coerceIn(0, 23)
+    val m = (parsed % 60).coerceIn(0, 59)
+    return h * 60 + m
 }

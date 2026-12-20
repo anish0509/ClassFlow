@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 8-11 legacy backup exclusion rules matching data_extraction_rules.xml.
+  Explicitly excludes academic data even alongside android:allowBackup="false".
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="classflow_prefs.xml"/>
+    <exclude domain="database" path="timetable.db"/>
+    <exclude domain="database" path="timetable.db-shm"/>
+    <exclude domain="database" path="timetable.db-wal"/>
+    <exclude domain="file" path="auto_backups"/>
+    <exclude domain="file" path="attachments"/>
+</full-backup-content>

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,7 +75,6 @@ import com.anish18.classflow.core.designsystem.components.LocalScreenHazeState
 import com.anish18.classflow.core.designsystem.components.LocalTutorialController
 import com.anish18.classflow.core.designsystem.components.TutorialController
 import com.anish18.classflow.core.designsystem.components.TutorialOverlay
-import com.anish18.classflow.features.navigation.Screen
 import com.anish18.classflow.features.classes.MyClassesScreen
 import com.anish18.classflow.features.coursedetails.CourseDetailsScreen
 import com.anish18.classflow.features.help.HelpScreen
@@ -100,7 +100,6 @@ import com.anish18.classflow.core.designsystem.glass.agsl.sources.liquidGlassLay
 import javax.inject.Inject
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.viewModelScope
 import com.anish18.classflow.core.data.model.ClassSession
 import com.anish18.classflow.core.data.model.Course
@@ -128,8 +127,11 @@ import com.anish18.classflow.features.assistant.FlowAiScreen
 import com.anish18.classflow.core.designsystem.components.LiquidDialog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import android.content.Context
+import android.widget.Toast
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -147,7 +149,10 @@ class MainViewModel @Inject constructor(
     val examRepository: ExamRepository,
     @ApplicationContext val context: Context
 ) : ViewModel() {
-    val courses: StateFlow<List<Course>> = repository.allCoursesFlow
+    private val _toastMessage = MutableSharedFlow<String>()
+    val toastMessage = _toastMessage.asSharedFlow()
+
+    val courses: StateFlow<List<Course>> = repository.activeCoursesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val classes: StateFlow<List<ClassSession>> = repository.activeClassesFlow
@@ -169,7 +174,10 @@ class MainViewModel @Inject constructor(
         notes: String? = null
     ) {
         viewModelScope.launch {
-            val semesterId = repository.getActiveSemester()?.id ?: return@launch
+            val semesterId = repository.getActiveSemester()?.id ?: run {
+                _toastMessage.emit("Please create or select an active semester first.")
+                return@launch
+            }
             val newCourse = Course(
                 id = UUID.randomUUID().toString(),
                 name = name,
@@ -200,7 +208,10 @@ class MainViewModel @Inject constructor(
         floor: String? = null
     ) {
         viewModelScope.launch {
-            val semesterId = repository.getActiveSemester()?.id ?: return@launch
+            val semesterId = repository.getActiveSemester()?.id ?: run {
+                _toastMessage.emit("Please create or select an active semester first.")
+                return@launch
+            }
             val isExtra = (repeatMode == "once")
             val newSession = ClassSession(
                 id = UUID.randomUUID().toString(),
@@ -238,7 +249,10 @@ class MainViewModel @Inject constructor(
         floor: String? = null
     ) {
         viewModelScope.launch {
-            val semesterId = repository.getActiveSemester()?.id ?: return@launch
+            val semesterId = repository.getActiveSemester()?.id ?: run {
+                _toastMessage.emit("Please create or select an active semester first.")
+                return@launch
+            }
             val courseId = UUID.randomUUID().toString()
             val newCourse = Course(
                 id = courseId,
@@ -289,9 +303,21 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun addExam(title: String, examType: String, courseId: String?, examDate: String, examTime: String, location: String?, notes: String?) {
+    fun addExam(
+        title: String,
+        examType: String,
+        courseId: String?,
+        examDate: String,
+        examTime: String,
+        location: String?,
+        notes: String?,
+        reminderMinutesBefore: Int = 60
+    ) {
         viewModelScope.launch {
-            val semesterId = repository.getActiveSemester()?.id ?: return@launch
+            val semesterId = repository.getActiveSemester()?.id ?: run {
+                _toastMessage.emit("Please create or select an active semester first.")
+                return@launch
+            }
             val exam = Exam(
                 title = title.trim(),
                 examType = examType,
@@ -301,7 +327,7 @@ class MainViewModel @Inject constructor(
                 location = location?.trim()?.ifEmpty { null },
                 notes = notes?.trim()?.ifEmpty { null },
                 semesterId = semesterId,
-                reminderMinutesBefore = 60
+                reminderMinutesBefore = reminderMinutesBefore.coerceAtLeast(5)
             )
             examRepository.addExam(exam)
         }
@@ -355,7 +381,7 @@ fun MainScreen(
     val mainViewModel: MainViewModel = hiltViewModel()
     val appSettings: AppSettings = mainViewModel.appSettings
     val undoManager: GlobalUndoManager = mainViewModel.undoManager
-    val hasSeenOnboarding by appSettings.hasSeenOnboarding.collectAsState()
+    val hasSeenOnboarding by appSettings.hasSeenOnboarding.collectAsStateWithLifecycle()
 
     // Tutorial controller — survives recompositions; lives at root level
     val tutorialController = remember { TutorialController() }
@@ -364,22 +390,29 @@ fun MainScreen(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
-    val courses by mainViewModel.courses.collectAsState()
-    val classes by mainViewModel.classes.collectAsState()
-    val holidays by mainViewModel.holidays.collectAsState()
+    val courses by mainViewModel.courses.collectAsStateWithLifecycle()
+    val classes by mainViewModel.classes.collectAsStateWithLifecycle()
+    val holidays by mainViewModel.holidays.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    LaunchedEffect(mainViewModel) {
+        mainViewModel.toastMessage.collect { message ->
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
 
     var isAddMenuOpen by remember { mutableStateOf(false) }
-    var showAddClassDialog by remember { mutableStateOf(false) }
-    var showAddCourseDialog by remember { mutableStateOf(false) }
-    var showAddExamDialog by remember { mutableStateOf(false) }
-    var showAddTaskDialog by remember { mutableStateOf(false) }
-    var showAddHolidayDialog by remember { mutableStateOf(false) }
-    var showAddSemesterDialog by remember { mutableStateOf(false) }
-    var showFlowAiSheet by remember { mutableStateOf(false) }
-    var activeCourseDetailId by remember { mutableStateOf<String?>(null) }
+    var showAddClassDialog by rememberSaveable { mutableStateOf(false) }
+    var showAddCourseDialog by rememberSaveable { mutableStateOf(false) }
+    var showAddExamDialog by rememberSaveable { mutableStateOf(false) }
+    var showAddTaskDialog by rememberSaveable { mutableStateOf(false) }
+    var showAddHolidayDialog by rememberSaveable { mutableStateOf(false) }
+    var showAddSemesterDialog by rememberSaveable { mutableStateOf(false) }
+    var showFlowAiSheet by rememberSaveable { mutableStateOf(false) }
+    var activeCourseDetailId by rememberSaveable { mutableStateOf<String?>(null) }
     var addActionAnchorBounds by remember { mutableStateOf<Rect?>(null) }
-    var settingsSearchQuery by remember { mutableStateOf("") }
-    var isSettingsSearchOpen by remember { mutableStateOf(false) }
+    var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
+    var isSettingsSearchOpen by rememberSaveable { mutableStateOf(false) }
 
     // True while any creation dialog is visible — used to suppress the FAB so it
     // doesn't bleed through the dialog glass at the bottom of the screen.
@@ -441,8 +474,10 @@ fun MainScreen(
         else -> currentRoute
     }
     val currentTabIdx = navigationItems.indexOfFirst { it.route == activeTabRoute }
-    if (currentTabIdx >= 0) {
-        lastSelectedTabIndex = currentTabIdx
+    SideEffect {
+        if (currentTabIdx >= 0 && lastSelectedTabIndex != currentTabIdx) {
+            lastSelectedTabIndex = currentTabIdx
+        }
     }
 
     val backgroundHazeState = remember { HazeState() }
@@ -539,7 +574,7 @@ fun MainScreen(
                 Scaffold(
                     containerColor = Color.Transparent,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0)
-                ) { _ ->
+                ) { innerPadding ->
                     val showBottomBar = currentRoute in tabRoutes
                     val rootRecess = ThemeState.recessProgressAbove(-1)
                     val rootDensity = LocalDensity.current
@@ -551,6 +586,7 @@ fun MainScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .padding(innerPadding)
                             .graphicsLayer {
                                 if (rootRecess > 0.002f) {
                                     scaleX = rootScale
@@ -576,6 +612,26 @@ fun MainScreen(
                                 if (idx >= 0) idx else -1
                             }
                         }
+
+                            val pushEnterEasing = remember { androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f) }
+                            val pushExitEasing = remember { androidx.compose.animation.core.CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f) }
+                            val pushSpring = remember { spring<IntOffset>(dampingRatio = 0.86f, stiffness = 340f) }
+                            val pushEnter: androidx.compose.animation.AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.() -> androidx.compose.animation.EnterTransition = {
+                                slideInHorizontally(initialOffsetX = { (it * 0.40f).toInt() }, animationSpec = pushSpring) +
+                                    fadeIn(animationSpec = tween(280, easing = pushEnterEasing))
+                            }
+                            val pushExit: androidx.compose.animation.AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.() -> androidx.compose.animation.ExitTransition = {
+                                slideOutHorizontally(targetOffsetX = { (-it * 0.12f).toInt() }, animationSpec = pushSpring) +
+                                    fadeOut(animationSpec = tween(260, easing = pushExitEasing))
+                            }
+                            val pushPopEnter: androidx.compose.animation.AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.() -> androidx.compose.animation.EnterTransition = {
+                                slideInHorizontally(initialOffsetX = { (-it * 0.12f).toInt() }, animationSpec = pushSpring) +
+                                    fadeIn(animationSpec = tween(260, easing = pushEnterEasing))
+                            }
+                            val pushPopExit: androidx.compose.animation.AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.() -> androidx.compose.animation.ExitTransition = {
+                                slideOutHorizontally(targetOffsetX = { (it * 0.40f).toInt() }, animationSpec = pushSpring) +
+                                    fadeOut(animationSpec = tween(260, easing = pushExitEasing))
+                            }
 
                             NavHost(
                                 navController = navController,
@@ -684,7 +740,6 @@ fun MainScreen(
                                             tutorialController.start()
                                         },
                                         searchQuery = settingsSearchQuery,
-                                        onSearchQueryChange = { settingsSearchQuery = it },
                                         onSearchResultSelected = {
                                             isSettingsSearchOpen = false
                                             settingsSearchQuery = ""
@@ -692,36 +747,25 @@ fun MainScreen(
                                     )
                                 }
                                 composable(
+                                    route = Screen.Tasks.route
+                                ) {
+                                    LaunchedEffect(Unit) {
+                                        navController.navigate(Screen.Home.route) {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
+                                }
+                                composable(
                                     route = Screen.CourseDetails.route,
                                     arguments = listOf(navArgument("courseId") { type = NavType.StringType }),
-                                    enterTransition = {
-                                        // iOS push: new screen slides in from the right
-                                        slideInHorizontally(
-                                            initialOffsetX = { (it * 0.40f).toInt() },
-                                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 340f)
-                                        ) + fadeIn(animationSpec = tween(280, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)))
-                                    },
-                                    exitTransition = {
-                                        // iOS push exit: underlying screen has subtle left parallax
-                                        slideOutHorizontally(
-                                            targetOffsetX = { (-it * 0.12f).toInt() },
-                                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 340f)
-                                        ) + fadeOut(animationSpec = tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f)))
-                                    },
-                                    popEnterTransition = {
-                                        // iOS pop: underlying screen slides back from left parallax position
-                                        slideInHorizontally(
-                                            initialOffsetX = { (-it * 0.12f).toInt() },
-                                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 340f)
-                                        ) + fadeIn(animationSpec = tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)))
-                                    },
-                                    popExitTransition = {
-                                        // iOS pop exit: detail screen slides back off to the right
-                                        slideOutHorizontally(
-                                            targetOffsetX = { (it * 0.40f).toInt() },
-                                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 340f)
-                                        ) + fadeOut(animationSpec = tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f)))
-                                    }
+                                    enterTransition = pushEnter,
+                                    exitTransition = pushExit,
+                                    popEnterTransition = pushPopEnter,
+                                    popExitTransition = pushPopExit
                                 ) {
                                     CourseDetailsScreen(
                                         onBack = { navController.popBackStack() }
@@ -729,30 +773,10 @@ fun MainScreen(
                                 }
                                 composable(
                                     route = Screen.Help.route,
-                                    enterTransition = {
-                                        slideInHorizontally(
-                                            initialOffsetX = { (it * 0.40f).toInt() },
-                                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 340f)
-                                        ) + fadeIn(animationSpec = tween(280, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)))
-                                    },
-                                    exitTransition = {
-                                        slideOutHorizontally(
-                                            targetOffsetX = { (-it * 0.12f).toInt() },
-                                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 340f)
-                                        ) + fadeOut(animationSpec = tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f)))
-                                    },
-                                    popEnterTransition = {
-                                        slideInHorizontally(
-                                            initialOffsetX = { (-it * 0.12f).toInt() },
-                                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 340f)
-                                        ) + fadeIn(animationSpec = tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)))
-                                    },
-                                    popExitTransition = {
-                                        slideOutHorizontally(
-                                            targetOffsetX = { (it * 0.40f).toInt() },
-                                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 340f)
-                                        ) + fadeOut(animationSpec = tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f)))
-                                    }
+                                    enterTransition = pushEnter,
+                                    exitTransition = pushExit,
+                                    popEnterTransition = pushPopEnter,
+                                    popExitTransition = pushPopExit
                                 ) {
                                     HelpScreen(
                                         onBack = { navController.popBackStack() },
@@ -764,30 +788,10 @@ fun MainScreen(
                                 }
                                 composable(
                                     route = Screen.About.route,
-                                    enterTransition = {
-                                        slideInHorizontally(
-                                            initialOffsetX = { (it * 0.40f).toInt() },
-                                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 340f)
-                                        ) + fadeIn(animationSpec = tween(280, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)))
-                                    },
-                                    exitTransition = {
-                                        slideOutHorizontally(
-                                            targetOffsetX = { (-it * 0.12f).toInt() },
-                                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 340f)
-                                        ) + fadeOut(animationSpec = tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f)))
-                                    },
-                                    popEnterTransition = {
-                                        slideInHorizontally(
-                                            initialOffsetX = { (-it * 0.12f).toInt() },
-                                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 340f)
-                                        ) + fadeIn(animationSpec = tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)))
-                                    },
-                                    popExitTransition = {
-                                        slideOutHorizontally(
-                                            targetOffsetX = { (it * 0.40f).toInt() },
-                                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 340f)
-                                        ) + fadeOut(animationSpec = tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f)))
-                                    }
+                                    enterTransition = pushEnter,
+                                    exitTransition = pushExit,
+                                    popEnterTransition = pushPopEnter,
+                                    popExitTransition = pushPopExit
                                 ) {
                                     AboutScreen(
                                         onBack = { navController.popBackStack() }
@@ -1023,10 +1027,12 @@ fun MainScreen(
                         LocalBackdrop provides rootBackdrop,
                         LocalLiquidGlassBackdrop provides combinedLiquidGlassBackdrop
                     ) {
-                        var lastCourseDetailId by remember { mutableStateOf<String?>(null) }
+                        var lastCourseDetailId by rememberSaveable { mutableStateOf<String?>(null) }
                         val currentCourseId = activeCourseDetailId
-                        if (currentCourseId != null) {
-                            lastCourseDetailId = currentCourseId
+                        SideEffect {
+                            if (currentCourseId != null && lastCourseDetailId != currentCourseId) {
+                                lastCourseDetailId = currentCourseId
+                            }
                         }
                         LiquidDialog(
                             visible = activeCourseDetailId != null,
@@ -1072,7 +1078,25 @@ fun MainScreen(
                             showDragHandle = true
                         ) {
                             val dismissFlowAiSheet = com.anish18.classflow.core.designsystem.components.LocalLiquidDialogDismiss.current
-                            FlowAiScreen(onClose = dismissFlowAiSheet)
+                            FlowAiScreen(
+                                onClose = dismissFlowAiSheet,
+                                onNavigateToTab = { tab ->
+                                    val targetRoute = when (tab.lowercase()) {
+                                        "week", "schedule" -> Screen.WeekView.route
+                                        "classes", "courses" -> Screen.Classes.route
+                                        "settings" -> Screen.Settings.route
+                                        else -> Screen.Home.route
+                                    }
+                                    dismissFlowAiSheet()
+                                    navController.navigate(targetRoute) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                }
+                            )
                         }
                     }
 
@@ -1082,54 +1106,49 @@ fun MainScreen(
                         LocalBackdrop provides rootBackdrop,
                         LocalLiquidGlassBackdrop provides combinedLiquidGlassBackdrop
                     ) {
-                        if (showAddClassDialog) {
-                            AddClassLiquidDialog(
-                                visible = true,
-                                courses = courses,
-                                existingClasses = classes,
-                                anchorBounds = addActionAnchorBounds,
-                                onDismissRequest = {
-                                    showAddClassDialog = false
-                                },
-                                onAddClass = { courseId, dayOfWeek, startTime, endTime, room, repeatMode, extraDate ->
-                                    mainViewModel.addClassSession(courseId, dayOfWeek, startTime, endTime, room, repeatMode, extraDate)
-                                },
-                                onSaveClassSession = { courseId, dayOfWeek, startTime, endTime, room, repeatMode, extraDate, block, floor ->
-                                    mainViewModel.addClassSession(courseId, dayOfWeek, startTime, endTime, room, repeatMode, extraDate, block, floor)
-                                },
-                                onCreateCourseAndClass = { cName, cCode, prof, colorHex, dayOfWeek, startTime, endTime, room, repeatMode, extraDate, block, floor ->
-                                    mainViewModel.addCourseAndClassSession(cName, cCode, prof, colorHex, dayOfWeek, startTime, endTime, room, repeatMode, extraDate, block, floor)
-                                }
-                            )
-                        }
+                        AddClassLiquidDialog(
+                            visible = showAddClassDialog,
+                            courses = courses,
+                            existingClasses = classes,
+                            anchorBounds = addActionAnchorBounds,
+                            onDismissRequest = {
+                                showAddClassDialog = false
+                            },
+                            onAddClass = { courseId, dayOfWeek, startTime, endTime, room, repeatMode, extraDate ->
+                                mainViewModel.addClassSession(courseId, dayOfWeek, startTime, endTime, room, repeatMode, extraDate)
+                            },
+                            onSaveClassSession = { courseId, dayOfWeek, startTime, endTime, room, repeatMode, extraDate, block, floor ->
+                                mainViewModel.addClassSession(courseId, dayOfWeek, startTime, endTime, room, repeatMode, extraDate, block, floor)
+                            },
+                            onCreateCourseAndClass = { cName, cCode, prof, colorHex, dayOfWeek, startTime, endTime, room, repeatMode, extraDate, block, floor ->
+                                mainViewModel.addCourseAndClassSession(cName, cCode, prof, colorHex, dayOfWeek, startTime, endTime, room, repeatMode, extraDate, block, floor)
+                            }
+                        )
 
-                        if (showAddCourseDialog) {
-                            AddCourseLiquidDialog(
-                                visible = true,
-                                anchorBounds = addActionAnchorBounds,
-                                onDismissRequest = {
-                                    showAddCourseDialog = false
-                                },
-                                onAddCourse = { name, shortName, professor, credits, room, colorHex ->
-                                    mainViewModel.addCourse(name, shortName, professor, credits, room, colorHex)
-                                },
-                                onSaveCourse = { name, shortName, professor, credits, room, colorHex, email, phone, syllabusUrl, notes ->
-                                    mainViewModel.addCourse(name, shortName, professor, credits, room, colorHex, email, phone, syllabusUrl, notes)
-                                }
-                            )
-                        }
+                        AddCourseLiquidDialog(
+                            visible = showAddCourseDialog,
+                            existingCourses = courses,
+                            anchorBounds = addActionAnchorBounds,
+                            onDismissRequest = {
+                                showAddCourseDialog = false
+                            },
+                            onAddCourse = { name, shortName, professor, credits, room, colorHex ->
+                                mainViewModel.addCourse(name, shortName, professor, credits, room, colorHex)
+                            },
+                            onSaveCourse = { name, shortName, professor, credits, room, colorHex, email, phone, syllabusUrl, notes ->
+                                mainViewModel.addCourse(name, shortName, professor, credits, room, colorHex, email, phone, syllabusUrl, notes)
+                            }
+                        )
 
-                        if (showAddExamDialog) {
-                            AddExamLiquidDialog(
-                                visible = true,
-                                courses = courses,
-                                anchorBounds = addActionAnchorBounds,
-                                onDismissRequest = { showAddExamDialog = false },
-                                onAddExam = { title, examType, courseId, examDate, examTime, location, notes ->
-                                    mainViewModel.addExam(title, examType, courseId, examDate, examTime, location, notes)
-                                }
-                            )
-                        }
+                        AddExamLiquidDialog(
+                            visible = showAddExamDialog,
+                            courses = courses,
+                            anchorBounds = addActionAnchorBounds,
+                            onDismissRequest = { showAddExamDialog = false },
+                            onAddExam = { title, examType, courseId, examDate, examTime, location, notes, reminderMinutesBefore ->
+                                mainViewModel.addExam(title, examType, courseId, examDate, examTime, location, notes, reminderMinutesBefore)
+                            }
+                        )
 
                         AddTaskLiquidDialog(
                             visible = showAddTaskDialog,
@@ -1144,23 +1163,21 @@ fun MainScreen(
                             }
                         )
 
-                        if (showAddHolidayDialog) {
-                            AddHolidayLiquidDialog(
-                                visible = true,
-                                holidays = holidays,
-                                anchorBounds = addActionAnchorBounds,
-                                onDismissRequest = { showAddHolidayDialog = false },
-                                onAddHoliday = { date, reason, isAcademic ->
-                                    mainViewModel.addHoliday(date, reason, isAcademic)
-                                },
-                                onUpdateHoliday = { holiday ->
-                                    mainViewModel.updateHoliday(holiday)
-                                },
-                                onRemoveHoliday = { holiday ->
-                                    mainViewModel.removeHoliday(holiday)
-                                }
-                            )
-                        }
+                        AddHolidayLiquidDialog(
+                            visible = showAddHolidayDialog,
+                            holidays = holidays,
+                            anchorBounds = addActionAnchorBounds,
+                            onDismissRequest = { showAddHolidayDialog = false },
+                            onAddHoliday = { date, reason, isAcademic ->
+                                mainViewModel.addHoliday(date, reason, isAcademic)
+                            },
+                            onUpdateHoliday = { holiday ->
+                                mainViewModel.updateHoliday(holiday)
+                            },
+                            onRemoveHoliday = { holiday ->
+                                mainViewModel.removeHoliday(holiday)
+                            }
+                        )
 
                         if (showAddSemesterDialog) {
                             AddSemesterLiquidDialog(

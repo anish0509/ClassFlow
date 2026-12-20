@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -116,14 +117,14 @@ fun WeekViewScreen(
 ) {
     var gridBounds by remember { mutableStateOf<Rect?>(null) }
 
-    val activeSemester by viewModel.activeSemester.collectAsState()
-    val courses by viewModel.courses.collectAsState()
-    val classes by viewModel.classes.collectAsState()
-    val attendance by viewModel.attendance.collectAsState()
-    val tasks by viewModel.tasks.collectAsState()
-    val exams by viewModel.exams.collectAsState()
-    val holidays by viewModel.holidays.collectAsState()
-    val showTasksOnTimetable by viewModel.showTasksOnTimetable.collectAsState()
+    val activeSemester by viewModel.activeSemester.collectAsStateWithLifecycle()
+    val courses by viewModel.courses.collectAsStateWithLifecycle()
+    val classes by viewModel.classes.collectAsStateWithLifecycle()
+    val attendance by viewModel.attendance.collectAsStateWithLifecycle()
+    val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val exams by viewModel.exams.collectAsStateWithLifecycle()
+    val holidays by viewModel.holidays.collectAsStateWithLifecycle()
+    val showTasksOnTimetable by viewModel.showTasksOnTimetable.collectAsStateWithLifecycle()
 
     val coroutineScope = rememberCoroutineScope()
     val baseDate = remember { LocalDate.now() }
@@ -331,33 +332,41 @@ fun WeekViewScreen(
                                 }
                             }
 
-                            // Vertical Scrollable Time Labels
-                            Column(
+                            // Time Labels synchronized cleanly with grid scroll without nested scrollables
+                            Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
-                                    .verticalScroll(verticalScrollState)
-                                    .padding(end = 5.dp),
-                                horizontalAlignment = Alignment.End
+                                    .clipToBounds()
                             ) {
-                                (startHour until startHour + totalHours).forEach { hour ->
-                                    Box(
-                                        modifier = Modifier.height(hourHeight),
-                                        contentAlignment = Alignment.TopEnd
-                                    ) {
-                                        val displayHour = String.format(Locale.US, "%02d:00", hour)
-                                        Text(
-                                            text = displayHour,
-                                            color = TextSecondary.copy(alpha = 0.85f),
-                                            fontSize = 8.5.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.offset(y = (-6).dp)
-                                        )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .graphicsLayer {
+                                            translationY = -verticalScrollState.value.toFloat()
+                                        }
+                                        .padding(end = 5.dp),
+                                    horizontalAlignment = Alignment.End
+                                ) {
+                                    (startHour until startHour + totalHours).forEach { hour ->
+                                        Box(
+                                            modifier = Modifier.height(hourHeight),
+                                            contentAlignment = Alignment.TopEnd
+                                        ) {
+                                            val displayHour = String.format(Locale.US, "%02d:00", hour)
+                                            Text(
+                                                text = displayHour,
+                                                color = TextSecondary.copy(alpha = 0.85f),
+                                                fontSize = 8.5.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.offset(y = (-6).dp)
+                                            )
+                                        }
                                     }
+                                    // Bottom padding spacer so numbers scroll cleanly above bottom bar
+                                    Spacer(modifier = Modifier.height(108.dp))
                                 }
-                                // Bottom padding spacer so numbers scroll cleanly above bottom bar
-                                Spacer(modifier = Modifier.height(108.dp))
                             }
                         }
                     }
@@ -631,7 +640,7 @@ fun WeekViewScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(0.dp)
+                                        .height(0.5.dp)
                                         .background(FrostedGlassBorder.copy(alpha = if (isDark) 0.10f else 0.08f))
                                 )
                             }
@@ -1929,11 +1938,9 @@ private fun captureAndShareScreenshot(context: Context, view: View, bounds: Rect
         val bottomBarHeightPx = (74 * density).toInt()
         val navBarInsets = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             view.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.navigationBars())?.bottom ?: 0
-        } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+        } else {
             @Suppress("DEPRECATION")
             view.rootWindowInsets?.stableInsetBottom ?: 0
-        } else {
-            0
         }
         val cropBottomAmount = bottomBarHeightPx + navBarInsets
 
@@ -1961,23 +1968,19 @@ private fun captureAndShareScreenshot(context: Context, view: View, bounds: Rect
         val height = rect.height()
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
 
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            PixelCopy.request(
-                window,
-                rect,
-                bitmap,
-                { copyResult ->
-                    if (copyResult == PixelCopy.SUCCESS) {
-                        saveAndShare(context, bitmap)
-                    } else {
-                        fallbackCaptureAndShare(context, view, bounds)
-                    }
-                },
-                Handler(Looper.getMainLooper())
-            )
-        } else {
-            fallbackCaptureAndShare(context, view, bounds)
-        }
+        PixelCopy.request(
+            window,
+            rect,
+            bitmap,
+            { copyResult ->
+                if (copyResult == PixelCopy.SUCCESS) {
+                    saveAndShare(context, bitmap)
+                } else {
+                    fallbackCaptureAndShare(context, view, bounds)
+                }
+            },
+            Handler(Looper.getMainLooper())
+        )
     } catch (e: Exception) {
         android.util.Log.e("WeekViewScreen", "Failed screenshot capture", e)
         fallbackCaptureAndShare(context, view, bounds)
@@ -1994,11 +1997,9 @@ private fun fallbackCaptureAndShare(context: Context, view: View, bounds: Rect?)
         val bottomBarHeightPx = (74 * density).toInt()
         val navBarInsets = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             view.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.navigationBars())?.bottom ?: 0
-        } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+        } else {
             @Suppress("DEPRECATION")
             view.rootWindowInsets?.stableInsetBottom ?: 0
-        } else {
-            0
         }
         val cropBottomAmount = bottomBarHeightPx + navBarInsets
 
@@ -2023,14 +2024,15 @@ private fun fallbackCaptureAndShare(context: Context, view: View, bounds: Rect?)
 
 private fun saveAndShare(context: Context, bitmap: Bitmap) {
     try {
-        val imageFile = File(context.cacheDir, "week_schedule.png")
+        val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val imageFile = File(exportDir, "week_schedule.png")
         FileOutputStream(imageFile).use { out ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         }
 
         val contentUri = FileProvider.getUriForFile(
             context,
-            "com.anish18.classflow.fileprovider",
+            "${context.packageName}.fileprovider",
             imageFile
         )
 

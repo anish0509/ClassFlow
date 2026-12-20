@@ -1,6 +1,7 @@
 package com.anish18.classflow.core.designsystem.glass.backdrop
 
 import android.os.Build
+import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shader
@@ -22,18 +23,37 @@ interface RuntimeShader {
 }
 
 fun RuntimeShader(@Language("AGSL") shaderString: String): RuntimeShader {
+    if (shaderString.isBlank()) return NoOpRuntimeShader()
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val shader = android.graphics.RuntimeShader(shaderString)
-        AndroidRuntimeShader(shader)
+        try {
+            val shader = android.graphics.RuntimeShader(shaderString)
+            AndroidRuntimeShader(shader)
+        } catch (e: IllegalArgumentException) {
+            Log.w("BackdropRuntimeShader", "AGSL shader compilation failed", e)
+            NoOpRuntimeShader()
+        } catch (e: RuntimeException) {
+            Log.w("BackdropRuntimeShader", "RuntimeShader creation failed", e)
+            NoOpRuntimeShader()
+        }
     } else {
         NoOpRuntimeShader()
     }
 }
 
+internal val RuntimeShader.isUsable: Boolean
+    get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && this is AndroidRuntimeShader
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+internal fun RuntimeShader.asAndroidRuntimeShaderOrNull(): android.graphics.RuntimeShader? {
+    return (this as? AndroidRuntimeShader)?.shader
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 fun RuntimeShader.asComposeShader(): Shader {
     return this.asAndroidRuntimeShader()
 }
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 fun RuntimeShader.asAndroidRuntimeShader(): android.graphics.RuntimeShader {
     return (this as AndroidRuntimeShader).shader
 }

@@ -3,6 +3,7 @@ import SwiftUI
 public struct AddTaskDialog: View {
     public var editingTask: TaskItem?
     @ObservedObject public var store = TimetableStore.shared
+    @ObservedObject private var theme = ThemeManager.shared
     @Environment(\.dismiss) private var dismiss
     
     @State private var title: String
@@ -30,6 +31,11 @@ public struct AddTaskDialog: View {
             Form {
                 Section(header: Text("Task Details")) {
                     TextField("Task Title", text: $title)
+                    if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text("Enter a task title to save.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
                     TextField("Description (optional)", text: $description, axis: .vertical)
                         .lineLimit(2...4)
                 }
@@ -72,7 +78,9 @@ public struct AddTaskDialog: View {
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            .keyboardDismissToolbar()
         }
+        .preferredColorScheme(theme.isDarkMode ? .dark : .light)
     }
 
     private func saveTask() {

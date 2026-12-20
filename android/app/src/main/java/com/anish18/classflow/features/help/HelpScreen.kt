@@ -12,10 +12,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -25,13 +23,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anish18.classflow.core.designsystem.components.CupertinoTopAppBar
@@ -39,17 +36,13 @@ import com.anish18.classflow.core.designsystem.components.rememberScrollEdgeProg
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberCombinedBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.rememberLayerBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.backdrops.layerBackdrop
-import com.anish18.classflow.core.designsystem.components.LiquidIconButton
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
-import com.anish18.classflow.core.designsystem.components.LocalHazeState
 import com.anish18.classflow.core.designsystem.theme.*
 import com.anish18.classflow.core.designsystem.glass.backdrop.Backdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.drawBackdrop
 import com.anish18.classflow.core.designsystem.glass.backdrop.effects.blur
 import com.anish18.classflow.core.designsystem.glass.backdrop.effects.lens
 import com.anish18.classflow.core.designsystem.glass.backdrop.effects.vibrancy
-import com.anish18.classflow.core.designsystem.glass.backdrop.highlight.Highlight
-import com.anish18.classflow.core.designsystem.glass.backdrop.highlight.HighlightStyle
 import com.anish18.classflow.core.designsystem.glass.shapes.Capsule
 import com.anish18.classflow.core.designsystem.glass.shapes.RoundedRectangle
 import dev.chrisbanes.haze.HazeState
@@ -85,7 +78,7 @@ private val helpSections = listOf(
             ),
             HelpItem(
                 "How does multi-semester switching work?",
-                "Open Settings → Current Semester to switch active semesters, create a new semester, or manage/edit semesters. Only your active semester is displayed on Today, Week, My Courses, and Home Screen widgets."
+                "Open Settings → Current Semester to switch active semesters, create a new semester, or manage/edit semesters. Only your active semester is displayed on Home, Schedule, Courses, and Home Screen widgets."
             ),
             HelpItem(
                 "Is my data stored privately on my device?",
@@ -96,11 +89,11 @@ private val helpSections = listOf(
     HelpSection(
         icon = Icons.Default.Today,
         iconTint = Color(0xFF34C759),
-        title = "Today Screen & Split-Time Cards",
+        title = "Home Screen & Split-Time Cards",
         subtitle = "Day swiping, attendance marking & class shifting",
         items = listOf(
             HelpItem(
-                "How do I move between days on the Today screen?",
+                "How do I move between days on the Home screen?",
                 "Tap any day pill in the 7-day strip or swipe left/right on the schedule to browse past and upcoming dates. Tap the top-right Today button anytime to jump back to today."
             ),
             HelpItem(
@@ -116,12 +109,12 @@ private val helpSections = listOf(
     HelpSection(
         icon = Icons.Default.Checklist,
         iconTint = Color(0xFFFF9500),
-        title = "Tasks & Exams on Today and Week",
+        title = "Tasks & Exams on Home and Schedule",
         subtitle = "Inline deadlines, overdue alerts & delete confirmations",
         items = listOf(
             HelpItem(
                 "Where do Tasks and Exams appear?",
-                "Timed tasks and exams appear chronologically inside Today and 24-hour Week / Month grids. Overdue pending tasks and anytime deadlines appear in dedicated sections on Today."
+                "Timed tasks and exams appear chronologically inside Home and 24-hour Schedule / Month grids. Overdue pending tasks and anytime deadlines appear in dedicated sections on Home."
             ),
             HelpItem(
                 "How do I complete, edit, or safely delete a Task or Exam?",
@@ -137,7 +130,7 @@ private val helpSections = listOf(
         items = listOf(
             HelpItem(
                 "How do I switch between 1 Day, 3 Days, Week, and Month?",
-                "Tap the top-right View Mode pill on the Week tab to switch between 1 Day, 3 Days, Week, and Month grids. Swipe left or right across pages, or tap any day column header or month cell to drill into 1-Day view."
+                "Tap the top-right View Mode pill on the Schedule tab to switch between 1 Day, 3 Days, Week, and Month grids. Swipe left or right across pages, or tap any day column header or month cell to drill into 1-Day view."
             ),
             HelpItem(
                 "How do I interact with blocks on the 24-hour grid?",
@@ -177,7 +170,7 @@ private val helpSections = listOf(
             ),
             HelpItem(
                 "How do reminders, academic holidays, and widgets work?",
-                "Configure Class Notifications, Task Deadlines, and Exam Reminders in Settings → Notifications, add breaks in Academic Holidays, preview & pin iOS-style Liquid Glass Classes and Tasks Widgets in Settings → Widgets, and back up anytime via QR (CF1), JSON, or .ics."
+                "Configure Class Notifications, Task Deadlines, and Exam Reminders in Settings → Notifications, and add breaks in Academic Holidays (academic holidays pause classes and reminders without deleting existing attendance or shifted-class records). Preview & pin Classes and Tasks Widgets in Settings → Widgets, and back up anytime via Auto-Backup (.cf1), QR, JSON, or .ics."
             )
         )
     )
@@ -192,7 +185,7 @@ fun HelpScreen(
 ) {
     val isDark = ThemeState.isDark
     var searchQuery by remember { mutableStateOf("") }
-    var expandedIndex by remember { mutableStateOf<Int?>(0) }
+    var expandedSectionTitle by remember { mutableStateOf<String?>(helpSections.firstOrNull()?.title) }
     val screenBackdrop = LocalBackdrop.current
 
     val filteredSections = remember(searchQuery) {
@@ -299,27 +292,36 @@ fun HelpScreen(
                             }
                         )
                         if (searchQuery.isNotEmpty()) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Clear search",
-                                tint = TextSecondary,
+                            Box(
                                 modifier = Modifier
-                                    .size(18.dp)
-                                    .clickable { searchQuery = "" }
-                            )
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .clickable(role = Role.Button) { searchQuery = "" },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear search",
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
 
             // Sections - Accordion (Only one open at a time unless searching)
-            itemsIndexed(filteredSections) { sectionIndex, section ->
-                val isExpanded = searchQuery.isNotBlank() || sectionIndex == expandedIndex
+            itemsIndexed(
+                items = filteredSections,
+                key = { _, section -> section.title }
+            ) { _, section ->
+                val isExpanded = searchQuery.isNotBlank() || section.title == expandedSectionTitle
                 HelpSectionCard(
                     section = section,
                     isExpanded = isExpanded,
                     onToggle = {
-                        expandedIndex = if (expandedIndex == sectionIndex) null else sectionIndex
+                        expandedSectionTitle = if (expandedSectionTitle == section.title) null else section.title
                     },
                     isDark = isDark,
                     backdrop = screenBackdrop
@@ -518,9 +520,11 @@ private fun HelpItemRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = null
+                indication = null,
+                role = Role.Button
             ) { isAnswerVisible = !isAnswerVisible }
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {

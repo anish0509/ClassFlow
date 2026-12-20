@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -120,7 +121,7 @@ private val MenuMinWidth = 220.dp
 private val MenuMaxWidth = 280.dp
 private val MenuOutsideAnchorGap = 6.dp
 private val MenuScreenMargin = 16.dp
-private val MenuItemMinHeight = 44.dp
+private val MenuItemMinHeight = 48.dp
 private val MenuItemHorizontalPadding = 16.dp
 private val DefaultMenuCornerRadius = 34.dp
 private val DefaultMenuItemTextStyle = TextStyle(fontSize = 16.sp)
@@ -288,17 +289,15 @@ fun LiquidGlassMenu(
     triggerConfig: GlassTriggerConfig = GlassTriggerConfig(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (anchorBounds == Rect.Zero) return
-
     val haptic = LocalHapticFeedback.current
     val menuHost = LocalLiquidMenuHost.current
     val currentView = LocalView.current
     val activeMenuHost = menuHost?.takeIf { it.ownerView === currentView }
     val menuKey = remember { Any() }
 
-    var sessionAlive by remember { mutableStateOf(expanded) }
-    LaunchedEffect(expanded) {
-        if (expanded) {
+    var sessionAlive by remember { mutableStateOf(expanded && anchorBounds != Rect.Zero) }
+    LaunchedEffect(expanded, anchorBounds) {
+        if (expanded && anchorBounds != Rect.Zero) {
             if (!sessionAlive) {
                 sessionAlive = true
                 if (hapticOnOpen) {
@@ -343,8 +342,8 @@ fun LiquidGlassMenu(
             latestOnDismiss()
         }
 
-        DisposableEffect(activeMenuHost, menuKey, sessionAlive) {
-            if (sessionAlive) {
+        DisposableEffect(activeMenuHost, menuKey, sessionAlive, anchorBounds) {
+            if (sessionAlive && anchorBounds != Rect.Zero) {
                 activeMenuHost.set(menuKey) {
                     val hostBackdrop = LocalLiquidGlassBackdrop.current
                         ?.takeIf { it !is LiquidEmptySource }
@@ -391,7 +390,7 @@ fun LiquidGlassMenu(
         return
     }
 
-    if (!sessionAlive) return
+    if (!sessionAlive || anchorBounds == Rect.Zero) return
 
     Dialog(
         onDismissRequest = latestOnDismiss,
@@ -495,8 +494,10 @@ private fun LiquidGlassMenuOverlaySurface(
     }
     DisposableEffect(renderer, nodes) {
         onDispose {
-            renderer?.release()
-            nodes?.release()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                renderer?.release()
+                nodes?.release()
+            }
         }
     }
 
@@ -519,16 +520,16 @@ private fun LiquidGlassMenuOverlaySurface(
     var activeRow by remember { mutableStateOf<MenuRowEntry?>(null) }
     var plateVisible by remember { mutableStateOf(false) }
     var scrollPx by remember { mutableFloatStateOf(0f) }
-    var lastTargetRect by remember { mutableStateOf<RectF?>(null) }
-    var lastSourceRect by remember { mutableStateOf<RectF?>(null) }
-    var prevExpanded by remember { mutableStateOf<Boolean?>(null) }
+    val syncState = remember { MotionSyncState() }
     var lastDrawnScroll by remember { mutableFloatStateOf(-1f) }
 
-    if (expanded && contentHeightPx > 0) {
-        latchedHeightPx = contentHeightPx.toFloat()
-    }
-    if (expanded && contentWidthPx > 0) {
-        latchedWidthPx = contentWidthPx.toFloat()
+    SideEffect {
+        if (expanded && contentHeightPx > 0) {
+            latchedHeightPx = contentHeightPx.toFloat()
+        }
+        if (expanded && contentWidthPx > 0) {
+            latchedWidthPx = contentWidthPx.toFloat()
+        }
     }
 
     val systemBars = WindowInsets.systemBars
@@ -571,10 +572,19 @@ private fun LiquidGlassMenuOverlaySurface(
         val fullContentH = if (!expanded && latchedHeightPx > 0f) latchedHeightPx else contentHeightPx.toFloat()
         val menuH = min(fullContentH, maxH).coerceAtLeast(1f)
         val maxScroll = max(fullContentH - menuH, 0f)
-        scrollPx = scrollPx.coerceIn(0f, maxScroll)
+        val clampedScroll = scrollPx.coerceIn(0f, maxScroll)
+        SideEffect {
+            if (clampedScroll != scrollPx) {
+                scrollPx = clampedScroll
+            }
+        }
 
         val isLtr = layoutDirection == LayoutDirection.Ltr
-        val opensFromRight = isLtr && (localSource.centerX() >= screenW * 0.35f || localSource.right >= screenW * 0.68f)
+        val opensFromRight = if (isLtr) {
+            localSource.centerX() >= screenW * 0.35f || localSource.right >= screenW * 0.68f
+        } else {
+            localSource.centerX() >= screenW * 0.65f || localSource.left >= screenW * 0.32f
+        }
         val targetLeft = (if (opensFromRight) localSource.right - resolvedMenuWidthPx else localSource.left)
             .coerceIn(marginPx, max(screenW - resolvedMenuWidthPx - marginPx, marginPx))
 
@@ -618,52 +628,53 @@ private fun LiquidGlassMenuOverlaySurface(
             )
         }
 
-        // Sync motion initialization & retarget strictly synchronously on state change
         val hasContent = contentHeightPx > 0 && contentWidthPx > 0
-        if (hasContent) {
-            if (!motion.initialized) {
-                motion.initialize(
-                    sourceRect = localSource,
-                    target = targetRect,
-                    targetRadius = cornerPx,
-                    pixelDensity = composeDensity.density,
-                    throughRect = localSource,
-                    fromPress = triggerConfig.morphOrigin == "press",
-                    morphTuning = GlassMorphTuning(triggerConfig.shrink, triggerConfig.absorb),
-                    popoverPivot = popoverMode,
-                )
-                lastTargetRect = RectF(targetRect)
-                lastSourceRect = RectF(localSource)
-                plateAlpha.reset(0f)
-                plateTop.reset(0f)
-                plateHeight.reset(0f)
-            } else {
-                if (lastTargetRect != targetRect) {
-                    lastTargetRect = RectF(targetRect)
-                    motion.updateTarget(targetRect, cornerPx)
-                    animating = true
-                }
-                if (lastSourceRect != localSource) {
-                    lastSourceRect = RectF(localSource)
-                    if (!expanded) {
-                        motion.updateSource(localSource, localSource)
+        SideEffect {
+            if (hasContent) {
+                if (!motion.initialized) {
+                    motion.initialize(
+                        sourceRect = localSource,
+                        target = targetRect,
+                        targetRadius = cornerPx,
+                        pixelDensity = composeDensity.density,
+                        throughRect = localSource,
+                        fromPress = triggerConfig.morphOrigin == "press",
+                        morphTuning = GlassMorphTuning(triggerConfig.shrink, triggerConfig.absorb),
+                        popoverPivot = popoverMode,
+                    )
+                    syncState.lastTargetRect = RectF(targetRect)
+                    syncState.lastSourceRect = RectF(localSource)
+                    plateAlpha.reset(0f)
+                    plateTop.reset(0f)
+                    plateHeight.reset(0f)
+                } else {
+                    if (syncState.lastTargetRect != targetRect) {
+                        syncState.lastTargetRect = RectF(targetRect)
+                        motion.updateTarget(targetRect, cornerPx)
                         animating = true
                     }
+                    if (syncState.lastSourceRect != localSource) {
+                        syncState.lastSourceRect = RectF(localSource)
+                        if (!expanded) {
+                            motion.updateSource(localSource, localSource)
+                            animating = true
+                        }
+                    }
                 }
-            }
-            if (prevExpanded != expanded) {
-                prevExpanded = expanded
-                if (expanded) {
-                    animating = true
-                    motion.retarget(true)
-                } else {
-                    animating = true
-                    plateVisible = false
-                    plateAlpha.target(0f, PlateFadeSpec)
-                    jelly.release()
-                    lastSourceRect = RectF(localSource)
-                    motion.updateSource(localSource, localSource)
-                    motion.retarget(false)
+                if (syncState.prevExpanded != expanded) {
+                    syncState.prevExpanded = expanded
+                    if (expanded) {
+                        animating = true
+                        motion.retarget(true)
+                    } else {
+                        animating = true
+                        plateVisible = false
+                        plateAlpha.target(0f, PlateFadeSpec)
+                        jelly.release()
+                        syncState.lastSourceRect = RectF(localSource)
+                        motion.updateSource(localSource, localSource)
+                        motion.retarget(false)
+                    }
                 }
             }
         }
@@ -949,6 +960,7 @@ private fun LiquidGlassMenuOverlaySurface(
         val windowLimits = remember { android.graphics.Rect() }
         val plateRect = remember { RectF() }
         val orbClipPath = remember { android.graphics.Path() }
+        val fallbackPaint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
 
         Canvas(modifier = Modifier.fillMaxSize()) {
             // Subscribe solely to frameTick so 60-120Hz draws bypass full recomposition
@@ -1039,7 +1051,7 @@ private fun LiquidGlassMenuOverlaySurface(
                     nativeCanvas.clipOutPath(orbClipPath)
                 }
 
-                if (renderer.warmPipelines(nativeCanvas)) frameTick++
+                renderer.warmPipelines(nativeCanvas)
                 renderer.prepare(surfaceState)
                 renderer.drawGlass(nativeCanvas, bNode, surfaceState, windowLimits)
 
@@ -1164,10 +1176,8 @@ private fun LiquidGlassMenuOverlaySurface(
                 }
             } else {
                 // Software / API < 33 fallback
-                val fallbackPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    color = if (isDark) android.graphics.Color.rgb(30, 30, 32) else android.graphics.Color.rgb(245, 245, 247)
-                    alpha = (255 * frame.contentProgress).toInt()
-                }
+                fallbackPaint.color = if (isDark) android.graphics.Color.rgb(30, 30, 32) else android.graphics.Color.rgb(245, 245, 247)
+                fallbackPaint.alpha = (255 * frame.contentProgress).toInt()
                 val r = min(frame.radiusX, frame.radiusY)
                 nativeCanvas.drawRoundRect(shownBounds, r, r, fallbackPaint)
                 if (frame.rowsOpacity > 0.01f) {
@@ -1200,6 +1210,12 @@ private class RenderNodesHolder {
         plateNode.discardDisplayList()
     }
 }
+
+private class MotionSyncState(
+    var lastTargetRect: RectF? = null,
+    var lastSourceRect: RectF? = null,
+    var prevExpanded: Boolean? = null,
+)
 
 private class DrawRecordFlags(
     var rowsRecorded: Boolean = false,

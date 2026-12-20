@@ -10,7 +10,7 @@ public struct ClassSession: Identifiable, Codable, Equatable, Hashable, Sendable
     public var semesterId: String?
     public var buildingBlock: String?
     public var floor: String?
-    public var isExtra: Boolean?
+    public var isExtra: Bool?
     public var extraDate: String?
     public var repeatMode: String
     
@@ -24,7 +24,7 @@ public struct ClassSession: Identifiable, Codable, Equatable, Hashable, Sendable
         semesterId: String? = nil,
         buildingBlock: String? = nil,
         floor: String? = nil,
-        isExtra: Boolean? = false,
+        isExtra: Bool? = false,
         extraDate: String? = nil,
         repeatMode: String = "weekly"
     ) {
@@ -68,94 +68,107 @@ public struct ClassSession: Identifiable, Codable, Equatable, Hashable, Sendable
         }
     }
 
-    private static let formatterLock = NSLock()
+    private final class LockedDateFormatters: @unchecked Sendable {
+        let lock = NSLock()
+        private var observer: NSObjectProtocol?
+        let yyyyMMdd: DateFormatter
+        let shortMonthDay: DateFormatter
+        let headerDay: DateFormatter
+        let monthYear: DateFormatter
+        let icsUtc: DateFormatter
+        let iso = ISO8601DateFormatter()
 
-    private static let yyyyMMddFormatter: DateFormatter = {
-        let fmt = DateFormatter()
-        fmt.calendar = Calendar(identifier: .gregorian)
-        fmt.locale = Locale(identifier: "en_US_POSIX")
-        fmt.dateFormat = "yyyy-MM-dd"
-        return fmt
-    }()
+        init() {
+            yyyyMMdd = Self.makeLocalFormatter("yyyy-MM-dd")
+            shortMonthDay = Self.makeLocalFormatter("MMM d")
+            headerDay = Self.makeLocalFormatter("EEEE, d MMM")
+            monthYear = Self.makeLocalFormatter("MMMM yyyy")
 
-    private static let shortMonthDayFormatter: DateFormatter = {
-        let fmt = DateFormatter()
-        fmt.calendar = Calendar(identifier: .gregorian)
-        fmt.locale = Locale(identifier: "en_US_POSIX")
-        fmt.dateFormat = "MMM d"
-        return fmt
-    }()
+            let utc = DateFormatter()
+            utc.calendar = Calendar(identifier: .gregorian)
+            utc.locale = Locale(identifier: "en_US_POSIX")
+            utc.timeZone = TimeZone(secondsFromGMT: 0)
+            utc.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+            icsUtc = utc
 
-    private static let headerDayFormatter: DateFormatter = {
-        let fmt = DateFormatter()
-        fmt.calendar = Calendar(identifier: .gregorian)
-        fmt.locale = Locale(identifier: "en_US_POSIX")
-        fmt.dateFormat = "EEEE, d MMM"
-        return fmt
-    }()
+            observer = NotificationCenter.default.addObserver(
+                forName: .NSSystemTimeZoneDidChange,
+                object: nil,
+                queue: nil
+            ) { [weak self] _ in
+                self?.resetLocalTimeZones()
+            }
+        }
 
-    private static let monthYearFormatter: DateFormatter = {
-        let fmt = DateFormatter()
-        fmt.calendar = Calendar(identifier: .gregorian)
-        fmt.locale = Locale(identifier: "en_US_POSIX")
-        fmt.dateFormat = "MMMM yyyy"
-        return fmt
-    }()
+        deinit {
+            if let observer {
+                NotificationCenter.default.removeObserver(observer)
+            }
+        }
 
-    private static let icsUtcFormatter: DateFormatter = {
-        let fmt = DateFormatter()
-        fmt.calendar = Calendar(identifier: .gregorian)
-        fmt.locale = Locale(identifier: "en_US_POSIX")
-        fmt.timeZone = TimeZone(secondsFromGMT: 0)
-        fmt.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
-        return fmt
-    }()
+        private static func makeLocalFormatter(_ format: String) -> DateFormatter {
+            let fmt = DateFormatter()
+            fmt.calendar = Calendar(identifier: .gregorian)
+            fmt.locale = Locale(identifier: "en_US_POSIX")
+            fmt.timeZone = TimeZone.current
+            fmt.dateFormat = format
+            return fmt
+        }
 
-    private static let sharedISOFormatter: ISO8601DateFormatter = {
-        ISO8601DateFormatter()
-    }()
+        func resetLocalTimeZones() {
+            lock.lock()
+            defer { lock.unlock() }
+            let tz = TimeZone.current
+            yyyyMMdd.timeZone = tz
+            shortMonthDay.timeZone = tz
+            headerDay.timeZone = tz
+            monthYear.timeZone = tz
+        }
+    }
+
+    private static let sharedFormatters = LockedDateFormatters()
 
     public static func dateString(for date: Date) -> String {
-        formatterLock.lock()
-        defer { formatterLock.unlock() }
-        return yyyyMMddFormatter.string(from: date)
+        sharedFormatters.lock.lock()
+        defer { sharedFormatters.lock.unlock() }
+        return sharedFormatters.yyyyMMdd.string(from: date)
     }
 
     public static func parseDate(_ string: String) -> Date? {
-        formatterLock.lock()
-        defer { formatterLock.unlock() }
-        return yyyyMMddFormatter.date(from: string)
+        sharedFormatters.lock.lock()
+        defer { sharedFormatters.lock.unlock() }
+        return sharedFormatters.yyyyMMdd.date(from: string)
     }
 
     public static func shortDateLabel(from string: String) -> String? {
         guard let date = parseDate(string) else { return nil }
-        formatterLock.lock()
-        defer { formatterLock.unlock() }
-        return shortMonthDayFormatter.string(from: date)
+        sharedFormatters.lock.lock()
+        defer { sharedFormatters.lock.unlock() }
+        return sharedFormatters.shortMonthDay.string(from: date)
     }
 
     public static func headerDateLabel(for date: Date) -> String {
-        formatterLock.lock()
-        defer { formatterLock.unlock() }
-        return headerDayFormatter.string(from: date)
+        sharedFormatters.lock.lock()
+        defer { sharedFormatters.lock.unlock() }
+        return sharedFormatters.headerDay.string(from: date)
     }
 
     public static func monthYearLabel(for date: Date) -> String {
-        formatterLock.lock()
-        defer { formatterLock.unlock() }
-        return monthYearFormatter.string(from: date)
+        sharedFormatters.lock.lock()
+        defer { sharedFormatters.lock.unlock() }
+        return sharedFormatters.monthYear.string(from: date)
     }
 
     public static func icsUTCTimestamp(for date: Date = Date()) -> String {
-        formatterLock.lock()
-        defer { formatterLock.unlock() }
-        return icsUtcFormatter.string(from: date)
+        sharedFormatters.lock.lock()
+        defer { sharedFormatters.lock.unlock() }
+        return sharedFormatters.icsUtc.string(from: date)
     }
 
     public static func isoTimestamp(for date: Date = Date()) -> String {
-        formatterLock.lock()
-        defer { formatterLock.unlock() }
-        return sharedISOFormatter.string(from: date)
+        sharedFormatters.lock.lock()
+        defer { sharedFormatters.lock.unlock() }
+        return sharedFormatters.iso.string(from: date)
     }
 
     /// Parses either 24h ("HH:mm") or 12h ("hh:mm AM/PM") into minutes since midnight.
@@ -212,10 +225,10 @@ public struct ClassSession: Identifiable, Codable, Equatable, Hashable, Sendable
             return cal.startOfDay(for: date) >= cal.startOfDay(for: anchor)
                 && cal.component(.month, from: date) == cal.component(.month, from: anchor)
                 && cal.component(.day, from: date) == cal.component(.day, from: anchor)
-        case "bi-weekly":
+        case "bi-weekly", "biweekly":
             let targetDay = Self.dayName(for: date)
             guard Self.normalizeDay(dayOfWeek) == targetDay else { return false }
-            guard let extraDate, let anchor = Self.parseDate(extraDate) else { return true }
+            guard let extraDate, let anchor = Self.parseDate(extraDate) else { return false }
             let cal = Calendar.current
             let days = cal.dateComponents([.day], from: cal.startOfDay(for: anchor), to: cal.startOfDay(for: date)).day ?? 0
             return days >= 0 && (days / 7) % 2 == 0
@@ -228,19 +241,18 @@ public struct ClassSession: Identifiable, Codable, Equatable, Hashable, Sendable
     }
     
     public var startMinutes: Int {
-        let parts = startTime.split(separator: ":").compactMap { Int($0) }
-        guard parts.count == 2 else { return 0 }
-        return parts[0] * 60 + parts[1]
+        Self.parseTimeMinutes(startTime) ?? 0
     }
     
     public var endMinutes: Int {
-        let parts = endTime.split(separator: ":").compactMap { Int($0) }
-        guard parts.count == 2 else { return 0 }
-        return parts[0] * 60 + parts[1]
+        Self.parseTimeMinutes(endTime) ?? 0
     }
     
     public var durationMinutes: Int {
-        max(1, endMinutes - startMinutes)
+        let s = startMinutes
+        let e = endMinutes
+        if e > s { return e - s }
+        if e < s { return max(1, (24 * 60 - s) + e) }
+        return 1
     }
 }
-public typealias Boolean = Bool

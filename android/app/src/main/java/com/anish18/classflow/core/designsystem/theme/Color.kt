@@ -118,4 +118,4 @@ val TextSecondary: Color
     get() = if (ThemeState.isDark) Color(0x99FFFFFF) else Color(0x99000000)
 
 val TextMuted: Color
-    get() = if (ThemeState.isDark) Color(0xFF8E8E93) else Color(0xFF8E8E93)
+    get() = if (ThemeState.isDark) Color(0xFF98989D) else Color(0xFF636366)

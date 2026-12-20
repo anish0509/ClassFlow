@@ -44,12 +44,15 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import com.anish18.classflow.core.sync.AutoBackupManager
 import com.anish18.classflow.core.designsystem.components.IosIconBadge
 import androidx.compose.ui.res.painterResource
 import com.anish18.classflow.R
@@ -65,6 +68,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -196,7 +200,6 @@ fun SettingsScreen(
     onOpenFlowAi: () -> Unit = {},
     @Suppress("UNUSED_PARAMETER") onStartTutorial: () -> Unit = {},
     searchQuery: String = "",
-    onSearchQueryChange: (String) -> Unit = {},
     onSearchResultSelected: () -> Unit = {}
 ) {
     var currentPage by remember { mutableStateOf(SettingsPage.MAIN) }
@@ -208,14 +211,14 @@ fun SettingsScreen(
     BackHandler(enabled = currentPage != SettingsPage.MAIN) {
         currentPage = SettingsPage.MAIN
     }
-    val semesters by viewModel.semesters.collectAsState()
-    val activeSemester by viewModel.activeSemester.collectAsState()
-    val courses by viewModel.courses.collectAsState()
-    val classes by viewModel.classes.collectAsState()
-    val tasks by viewModel.tasks.collectAsState()
-    val holidays by viewModel.holidays.collectAsState()
-    val geminiApiKey by viewModel.geminiApiKey.collectAsState()
-    val geminiModel by viewModel.geminiModel.collectAsState()
+    val semesters by viewModel.semesters.collectAsStateWithLifecycle()
+    val activeSemester by viewModel.activeSemester.collectAsStateWithLifecycle()
+    val courses by viewModel.courses.collectAsStateWithLifecycle()
+    val classes by viewModel.classes.collectAsStateWithLifecycle()
+    val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val holidays by viewModel.holidays.collectAsStateWithLifecycle()
+    val geminiApiKey by viewModel.geminiApiKey.collectAsStateWithLifecycle()
+    val geminiModel by viewModel.geminiModel.collectAsStateWithLifecycle()
     val screenBackdrop = LocalBackdrop.current
     val mainContentBackdrop = rememberLayerBackdrop()
     val combinedMainBackdrop = rememberCombinedBackdrop(screenBackdrop, mainContentBackdrop)
@@ -283,18 +286,29 @@ fun SettingsScreen(
     var showHolidayManagerDialog by remember { mutableStateOf(false) }
     var showDndPermissionDialog by remember { mutableStateOf(false) }
     var showAutoBackupDialog by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    var pendingRestorePayload by remember { mutableStateOf<String?>(null) }
+    var pendingRestoreSourceLabel by remember { mutableStateOf("backup") }
+    var showRestoreConfirmDialog by remember { mutableStateOf(false) }
+
+    val handleQrPayload: (String) -> Unit = { rawValue ->
+        if (rawValue.isNotBlank()) {
+            pendingRestorePayload = rawValue
+            pendingRestoreSourceLabel = "QR code"
+            showRestoreConfirmDialog = true
+        }
+    }
 
     // Persistent setting states
-    val notificationsEnabled by viewModel.notificationsEnabled.collectAsState()
-    val classReminderBuffer by viewModel.classReminderBuffer.collectAsState()
-    val taskReminderEnabled by viewModel.taskReminderEnabled.collectAsState()
-    val taskReminderBuffer by viewModel.taskReminderBuffer.collectAsState()
-    val examReminderEnabled by viewModel.examReminderEnabled.collectAsState()
-    val liveClassNotificationEnabled by viewModel.liveClassNotificationEnabled.collectAsState()
-    val autoBackupEnabled by viewModel.autoBackupEnabled.collectAsState()
-    val autoBackupFolderUri by viewModel.autoBackupFolderUri.collectAsState()
-    val lastAutoBackupAt by viewModel.lastAutoBackupAt.collectAsState()
-    val coroutineScope = rememberCoroutineScope()
+    val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
+    val classReminderBuffer by viewModel.classReminderBuffer.collectAsStateWithLifecycle()
+    val taskReminderEnabled by viewModel.taskReminderEnabled.collectAsStateWithLifecycle()
+    val taskReminderBuffer by viewModel.taskReminderBuffer.collectAsStateWithLifecycle()
+    val examReminderEnabled by viewModel.examReminderEnabled.collectAsStateWithLifecycle()
+    val liveClassNotificationEnabled by viewModel.liveClassNotificationEnabled.collectAsStateWithLifecycle()
+    val autoBackupEnabled by viewModel.autoBackupEnabled.collectAsStateWithLifecycle()
+    val autoBackupFolderUri by viewModel.autoBackupFolderUri.collectAsStateWithLifecycle()
+    val lastAutoBackupAt by viewModel.lastAutoBackupAt.collectAsStateWithLifecycle()
     val liveScanner = remember { GmsBarcodeScanning.getClient(context) }
 
     val classBufferOptions = remember {
@@ -337,22 +351,41 @@ fun SettingsScreen(
     val jsonFilePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
-        uri?.let {
-            try {
-                val inputStream = context.contentResolver.openInputStream(uri)
-                val json = inputStream?.use { stream ->
-                    stream.bufferedReader().use { it.readText() }
-                } ?: ""
-                
-                if (json.isNotEmpty()) {
-                    viewModel.restoreBackup(json) { success ->
-                        val msg = if (success) "Backup restored successfully!" else "Failed to restore backup."
-                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+        uri?.let { pickedUri ->
+            coroutineScope.launch {
+                val readResult = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        val maxBytes = 16 * 1024 * 1024
+                        val stream = context.contentResolver.openInputStream(pickedUri)
+                            ?: throw java.io.IOException("Unable to open selected file.")
+                        stream.use { input ->
+                            val out = java.io.ByteArrayOutputStream()
+                            val buf = ByteArray(8192)
+                            var total = 0
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                total += read
+                                if (total > maxBytes) {
+                                    throw java.io.IOException("Backup file exceeds 16 MB limit.")
+                                }
+                                out.write(buf, 0, read)
+                            }
+                            out.toString(Charsets.UTF_8.name())
+                        }
                     }
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
-                Toast.makeText(context, "Error reading backup file.", Toast.LENGTH_LONG).show()
+                readResult.onSuccess { json ->
+                    if (json.isNotBlank()) {
+                        pendingRestorePayload = json
+                        pendingRestoreSourceLabel = "backup file"
+                        showRestoreConfirmDialog = true
+                    } else {
+                        Toast.makeText(context, "Selected backup file is empty.", Toast.LENGTH_LONG).show()
+                    }
+                }.onFailure {
+                    Toast.makeText(context, "Error reading backup file (check file type and 16 MB limit).", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -361,8 +394,20 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri: Uri? ->
         if (uri != null) {
-            viewModel.setAutoBackupFolderUri(uri)
-            Toast.makeText(context, "Auto-backup folder linked!", Toast.LENGTH_SHORT).show()
+            val linked = runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+                true
+            }.getOrDefault(false)
+            if (linked) {
+                viewModel.setAutoBackupFolderUri(uri)
+                Toast.makeText(context, "Auto-backup folder linked!", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "Could not persist folder permission. Please choose another folder.", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -386,16 +431,13 @@ fun SettingsScreen(
                         .addOnSuccessListener { barcodes ->
                             val rawValue = barcodes.firstOrNull()?.rawValue
                             if (!rawValue.isNullOrEmpty()) {
-                                viewModel.restoreBackup(rawValue) { success ->
-                                    val msg = if (success) "Classmate timetable imported successfully!" else "Invalid QR code timetable data."
-                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                }
+                                handleQrPayload(rawValue)
                             } else {
-                                decodeWithZxingFallback(bitmap, context, viewModel)
+                                decodeWithZxingFallback(bitmap, context, handleQrPayload)
                             }
                         }
                         .addOnFailureListener {
-                            decodeWithZxingFallback(bitmap, context, viewModel)
+                            decodeWithZxingFallback(bitmap, context, handleQrPayload)
                         }
                 } else {
                     Toast.makeText(context, "Could not open selected image.", Toast.LENGTH_LONG).show()
@@ -420,7 +462,7 @@ fun SettingsScreen(
         showClearDataDialog || showEditSemesterDialog ||
         showDeleteSemesterWarning || showShareDialog || showImportDialog ||
         showQrCodeDisplay || showHolidayManagerDialog || showDndPermissionDialog ||
-        showAutoBackupDialog
+        showAutoBackupDialog || showRestoreConfirmDialog
 
     AnimatedContent(
         targetState = currentPage,
@@ -823,7 +865,7 @@ fun SettingsScreen(
                                                         onClick = {
                                                             showShareMenu = false
                                                             viewModel.exportBackup { json ->
-                                                                val cf1 = SettingsViewModel.compressQrPayload(json)
+                                                                val cf1 = AutoBackupManager.compressQrPayload(json)
                                                                 shareFileHelper(context, "classflow_backup.cf1", cf1, "application/octet-stream")
                                                             }
                                                         }
@@ -909,13 +951,7 @@ fun SettingsScreen(
                                                                 .addOnSuccessListener { barcode: Barcode ->
                                                                     val payload = barcode.rawValue
                                                                     if (!payload.isNullOrEmpty()) {
-                                                                        viewModel.restoreBackup(payload) { success ->
-                                                                            Toast.makeText(
-                                                                                context,
-                                                                                if (success) "Timetable imported successfully." else "Invalid QR code timetable data.",
-                                                                                Toast.LENGTH_LONG
-                                                                            ).show()
-                                                                        }
+                                                                        handleQrPayload(payload)
                                                                     }
                                                                 }
                                                                 .addOnFailureListener {
@@ -1067,6 +1103,7 @@ fun SettingsScreen(
                                             listOf("widgets", "home screen", "classes widget", "tasks widget") to "widgets",
                                             listOf("share timetable", "qr code", "json", "backup") to "share",
                                             listOf("import timetable", "restore", "cf1", "scan") to "import",
+                                            listOf("auto-backup", "auto backup", "mirror folder", "folder backup") to "auto_backup",
                                             listOf("export calendar", "ics", "calendar") to "ics",
                                             listOf("clear all data", "delete", "wipe") to "clear",
                                             listOf("help", "user guide", "faq", "guide") to "help",
@@ -1221,6 +1258,16 @@ fun SettingsScreen(
                                                         onClick = {
                                                             onSearchResultSelected()
                                                             showImportDialog = true
+                                                        }
+                                                    )
+                                                    "auto_backup" -> SettingItem(
+                                                        icon = Icons.Default.CloudDone,
+                                                        iconBgColor = IosTeal,
+                                                        title = "Auto-Backup (.cf1)",
+                                                        statusValue = "Data & Backup",
+                                                        onClick = {
+                                                            onSearchResultSelected()
+                                                            showAutoBackupDialog = true
                                                         }
                                                     )
                                                     "ics" -> SettingItem(
@@ -1885,7 +1932,7 @@ fun SettingsScreen(
                 viewModel.addHoliday(date, reason, isAcademic)
             },
             onUpdateHoliday = { holiday ->
-                viewModel.addHoliday(holiday.date, holiday.reason, holiday.isAcademic)
+                viewModel.updateHoliday(holiday)
             },
             onRemoveHoliday = { holiday ->
                 viewModel.removeHoliday(holiday)
@@ -2275,10 +2322,7 @@ fun SettingsScreen(
                             .addOnSuccessListener { barcode: Barcode ->
                                 val payload = barcode.rawValue
                                 if (!payload.isNullOrEmpty()) {
-                                    viewModel.restoreBackup(payload) { success ->
-                                        val msg = if (success) "Classmate timetable imported successfully!" else "Invalid QR code timetable data."
-                                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                                    }
+                                    handleQrPayload(payload)
                                 }
                             }
                             .addOnFailureListener { _ ->
@@ -2391,8 +2435,8 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(Icons.Default.Lock, null, tint = NeonBlue, modifier = Modifier.size(12.dp))
-                        Text("Encrypted Schedule Data", color = NeonBlue, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Default.QrCode, null, tint = NeonBlue, modifier = Modifier.size(12.dp))
+                        Text("Compressed Schedule Data", color = NeonBlue, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -2493,6 +2537,30 @@ fun SettingsScreen(
                 )
             ),
             onDismiss = { showAutoBackupDialog = false }
+        )
+    }
+
+    if (showRestoreConfirmDialog && pendingRestorePayload != null) {
+        LiquidDeleteConfirmationDialog(
+            title = "Import $pendingRestoreSourceLabel?",
+            message = "Full backups replace your existing semesters, courses, classes, attendance, tasks, exams, and syllabus topics. Export a backup first if you want to keep your current data.",
+            confirmLabel = "Import",
+            isDestructive = false,
+            onConfirm = {
+                val payload = pendingRestorePayload
+                showRestoreConfirmDialog = false
+                pendingRestorePayload = null
+                if (!payload.isNullOrBlank()) {
+                    viewModel.restoreBackup(payload) { success ->
+                        val msg = if (success) "Backup imported successfully!" else "Invalid or corrupted backup data."
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
+            onDismiss = {
+                showRestoreConfirmDialog = false
+                pendingRestorePayload = null
+            }
         )
     }
     }
@@ -2608,11 +2676,12 @@ private fun NotificationTimePickerRow(
 // File Sharing Helper
 private fun shareFileHelper(context: Context, filename: String, content: String, mimeType: String) {
     try {
-        val file = File(context.cacheDir, filename)
+        val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val file = File(exportDir, File(filename).name)
         file.writeText(content)
         val fileUri: Uri = FileProvider.getUriForFile(
             context,
-            "com.anish18.classflow.fileprovider",
+            "${context.packageName}.fileprovider",
             file
         )
         val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
@@ -2657,7 +2726,7 @@ private fun generateQrCodeBitmapHelper(content: String): Bitmap? {
 private fun decodeWithZxingFallback(
     bitmap: Bitmap,
     context: Context,
-    viewModel: SettingsViewModel
+    onPayloadDecoded: (String) -> Unit
 ) {
     try {
         val width = bitmap.width
@@ -2709,10 +2778,7 @@ private fun decodeWithZxingFallback(
         }
 
         if (!resultText.isNullOrEmpty()) {
-            viewModel.restoreBackup(resultText) { success ->
-                val msg = if (success) "Classmate timetable imported successfully!" else "Invalid QR code timetable data."
-                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-            }
+            onPayloadDecoded(resultText)
         } else {
             Toast.makeText(context, "No valid QR code found in selected image.", Toast.LENGTH_LONG).show()
         }

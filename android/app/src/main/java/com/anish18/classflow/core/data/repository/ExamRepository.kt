@@ -1,29 +1,44 @@
 package com.anish18.classflow.core.data.repository
 
+import androidx.room.withTransaction
+import com.anish18.classflow.core.data.database.TimetableDatabase
 import com.anish18.classflow.core.data.database.dao.ExamDao
+import com.anish18.classflow.core.data.database.dao.SyllabusTopicDao
 import com.anish18.classflow.core.data.model.Exam
+import com.anish18.classflow.core.data.util.TimeParser
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class ExamRepository @Inject constructor(
-    private val examDao: ExamDao
+    private val database: TimetableDatabase,
+    private val examDao: ExamDao,
+    private val syllabusTopicDao: SyllabusTopicDao
 ) {
+    private fun sortExams(exams: List<Exam>): List<Exam> = exams.sortedWith(
+        compareBy<Exam>(
+            { it.examDate },
+            { TimeParser.parseMinutesOrNull(it.examTime) ?: Int.MAX_VALUE },
+            { it.examTime }
+        )
+    )
+
     fun getAllExamsFlow(): Flow<List<Exam>> {
-        return examDao.getAllExamsFlow()
+        return examDao.getAllExamsFlow().map(::sortExams)
     }
 
     fun getExamsForSemester(semesterId: String): Flow<List<Exam>> {
-        return examDao.getExamsForSemester(semesterId)
+        return examDao.getExamsForSemester(semesterId).map(::sortExams)
     }
 
     fun getPendingExamsForSemester(semesterId: String): Flow<List<Exam>> {
-        return examDao.getPendingExamsForSemester(semesterId)
+        return examDao.getPendingExamsForSemester(semesterId).map(::sortExams)
     }
 
     fun getUpcomingExams(todayDate: String): Flow<List<Exam>> {
-        return examDao.getUpcomingExams(todayDate)
+        return examDao.getUpcomingExams(todayDate).map(::sortExams)
     }
 
     suspend fun getExamById(id: Long): Exam? {
@@ -39,14 +54,23 @@ class ExamRepository @Inject constructor(
     }
 
     suspend fun deleteExam(exam: Exam) {
-        examDao.deleteExam(exam)
+        database.withTransaction {
+            syllabusTopicDao.clearLinkedExamId(exam.id.toString())
+            examDao.deleteExam(exam)
+        }
     }
 
     suspend fun getExamsBySemester(semesterId: String): List<Exam> {
-        return examDao.getExamsBySemesterSuspend(semesterId)
+        return sortExams(examDao.getExamsBySemesterSuspend(semesterId))
     }
 
     suspend fun deleteExamsByCourse(courseId: String) {
-        examDao.deleteExamsByCourse(courseId)
+        database.withTransaction {
+            val examIds = examDao.getExamIdsByCourse(courseId)
+            examIds.forEach { id ->
+                syllabusTopicDao.clearLinkedExamId(id.toString())
+            }
+            examDao.deleteExamsByCourse(courseId)
+        }
     }
 }

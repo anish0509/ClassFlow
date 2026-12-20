@@ -1,15 +1,21 @@
 package com.anish18.classflow.core.designsystem.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
@@ -24,6 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -86,6 +93,11 @@ fun TutorialOverlay(
 ) {
     if (!controller.isActive) return
 
+    BackHandler {
+        controller.finish()
+        onDone()
+    }
+
     val density       = LocalDensity.current
     val screenHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
     val isDark        = ThemeState.isDark
@@ -142,7 +154,7 @@ fun TutorialOverlay(
                         blendMode = BlendMode.Plus)
                 }
             }
-            .clickable(remember { MutableInteractionSource() }, null) {}
+            .pointerInput(Unit) { detectTapGestures {} }
     ) {
         AnimatedContent(
             targetState   = controller.currentStep,
@@ -190,12 +202,12 @@ private fun TutorialCard(
     // Theme-adaptive tokens
     val cardBg       = if (isDark) Color(0xFF1C1C2E) else Color(0xFFF8F8FC)
     val titleColor   = if (isDark) Color.White else Color(0xFF0D0D1A)
-    val bodyColor    = if (isDark) Color.White.copy(0.58f) else Color(0xFF0D0D1A).copy(0.55f)
-    val skipTint     = if (isDark) Color.White.copy(0.38f) else Color.Black.copy(0.28f)
-    val skipBg       = if (isDark) Color.White.copy(0.07f) else Color.Black.copy(0.05f)
-    val skipBorder   = if (isDark) Color.White.copy(0.10f) else Color.Black.copy(0.08f)
-    val backColor    = if (isDark) Color.White.copy(0.48f) else Color.Black.copy(0.38f)
-    val backBorder   = if (isDark) Color.White.copy(0.15f) else Color.Black.copy(0.13f)
+    val bodyColor    = if (isDark) Color.White.copy(0.76f) else Color(0xFF0D0D1A).copy(0.76f)
+    val skipTint     = if (isDark) Color.White.copy(0.72f) else Color.Black.copy(0.65f)
+    val skipBg       = if (isDark) Color.White.copy(0.08f) else Color.Black.copy(0.06f)
+    val skipBorder   = if (isDark) Color.White.copy(0.14f) else Color.Black.copy(0.12f)
+    val backColor    = if (isDark) Color.White.copy(0.80f) else Color.Black.copy(0.74f)
+    val backBorder   = if (isDark) Color.White.copy(0.20f) else Color.Black.copy(0.18f)
     val trackColor   = if (isDark) Color.White.copy(0.10f) else Color.Black.copy(0.08f)
     val topBorder    = if (isDark) Color.White.copy(0.18f) else Color.White.copy(0.80f)
     val botBorder    = if (isDark) Color.White.copy(0.05f) else Color.Black.copy(0.04f)
@@ -219,6 +231,7 @@ private fun TutorialCard(
                     Brush.verticalGradient(listOf(topBorder, botBorder)),
                     RoundedCornerShape(24.dp)
                 )
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 20.dp)
         ) {
 
@@ -253,18 +266,25 @@ private fun TutorialCard(
                     }
                 }
 
-                // Skip X
+                // Skip X (48dp touch target)
                 Box(
                     Modifier
-                        .size(30.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(skipBg)
-                        .border(1.dp, skipBorder, CircleShape)
                         .clickable(remember { MutableInteractionSource() }, null) { onSkip() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.Close, "Skip", tint = skipTint,
-                        modifier = Modifier.size(13.dp))
+                    Box(
+                        Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(skipBg)
+                            .border(1.dp, skipBorder, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Close, "Skip", tint = skipTint,
+                            modifier = Modifier.size(14.dp))
+                    }
                 }
             }
 
@@ -331,15 +351,22 @@ private fun TutorialCard(
                 ) {
                     Box(
                         Modifier
-                            .height(46.dp)
+                            .height(48.dp)
                             .clip(CircleShape)
                             .border(1.dp, backBorder, CircleShape)
                             .clickable(remember { MutableInteractionSource() }, null) { onPrev() }
-                            .padding(horizontal = 22.dp),
+                            .padding(horizontal = 20.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("← Back", color = backColor,
-                            fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, null,
+                                tint = backColor, modifier = Modifier.size(15.dp))
+                            Text("Back", color = backColor,
+                                fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        }
                     }
                 }
 
@@ -347,7 +374,7 @@ private fun TutorialCard(
                 Box(
                     Modifier
                         .weight(1f)
-                        .height(46.dp)
+                        .height(48.dp)
                         .clip(CircleShape)
                         .background(Brush.horizontalGradient(listOf(WaterBlue, NeonBlue)))
                         .drawBehind {
@@ -371,11 +398,15 @@ private fun TutorialCard(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(if (isLast) "Done" else "Next →",
+                        Text(if (isLast) "Done" else "Next",
                             color = Color.White, fontSize = 14.sp,
                             fontWeight = FontWeight.Bold, letterSpacing = 0.1.sp)
-                        if (isLast) Icon(Icons.Default.Check, null,
-                            tint = Color.White, modifier = Modifier.size(14.dp))
+                        Icon(
+                            if (isLast) Icons.Default.Check else Icons.AutoMirrored.Filled.ArrowForward,
+                            null,
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp)
+                        )
                     }
                 }
             }

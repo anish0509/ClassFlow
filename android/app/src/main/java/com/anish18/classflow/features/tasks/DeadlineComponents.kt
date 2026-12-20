@@ -6,8 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -83,9 +81,9 @@ fun formatDisplayDate(dateStr: String?): String {
         val date = LocalDate.parse(dateStr.trim())
         val today = LocalDate.now()
         if (date.year == today.year) {
-            date.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
+            date.format(DateTimeFormatter.ofPattern("d MMM", Locale.US))
         } else {
-            date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
+            date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US))
         }
     } catch (e: Exception) {
         dateStr
@@ -112,230 +110,22 @@ fun calculateRelativeUrgency(dateStr: String?): Triple<String, Color, Long> {
 }
 
 /**
- * TaskCard — Rich Liquid Glass card for an assignment/task with completion badge and context menu actions.
+ * Shared swipe-to-complete / swipe-to-delete container for task and exam deadline cards.
  */
 @Composable
-fun TaskCard(
-    task: Task,
-    courses: List<Course>,
+private fun DeadlineSwipeContainer(
+    isCompleted: Boolean,
+    onToggle: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    onToggle: (() -> Unit)? = null,
-    onDelete: (() -> Unit)? = null,
-    onClick: (() -> Unit)? = null,
-    onClickWithBounds: ((Rect) -> Unit)? = null
+    content: @Composable (hazeEnabled: Boolean) -> Unit
 ) {
-    val associatedCourse = courses.find { it.id == task.courseId }
-    val courseColor = associatedCourse?.color?.let {
-        try { Color(android.graphics.Color.parseColor(it)) } catch (e: Exception) { WaterBlue }
-    } ?: WaterBlue
-
-    val isCompleted = task.status.equals("completed", ignoreCase = true)
-    val (urgencyLabel, urgencyColor, daysLeft) = remember(task.dueDate) {
-        calculateRelativeUrgency(task.dueDate)
-    }
-    val isOverdue = !isCompleted && daysLeft < 0
-
-    val haptic = LocalHapticFeedback.current
-    var cardBounds by remember(task.id) { mutableStateOf(Rect.Zero) }
-
-    LiquidCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .onGloballyPositioned { coordinates ->
-                cardBounds = coordinates.boundsInRoot()
-            },
-        glowColor = if (isOverdue) NeonRed else if (!isCompleted) courseColor else Color.Transparent,
-        hazeEnabled = true,
-        onClick = {
-            if (onClickWithBounds != null) {
-                onClickWithBounds(cardBounds)
-            } else {
-                onClick?.invoke()
-            }
+    if (onToggle == null && onDelete == null) {
+        Box(modifier = modifier.fillMaxWidth()) {
+            content(true)
         }
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp)
-        ) {
-            // Interactive iOS Reminders style circular checkbox
-            val checkAnim by animateFloatAsState(
-                targetValue = if (isCompleted) 1f else 0f,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                label = "task_check"
-            )
-
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isCompleted) NeonGreen
-                        else Color.Transparent
-                    )
-                    .border(
-                        width = if (isCompleted) 0.dp else 1.8.dp,
-                        color = if (isCompleted) Color.Transparent
-                                else if (isOverdue) NeonRed.copy(alpha = 0.8f)
-                                else courseColor.copy(alpha = 0.6f),
-                        shape = CircleShape
-                    )
-                    .clickable(enabled = onToggle != null) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onToggle?.invoke()
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                if (isCompleted || checkAnim > 0.05f) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = if (isCompleted) "Completed" else "Mark Complete",
-                        tint = Color.White,
-                        modifier = Modifier
-                            .size(14.dp)
-                            .graphicsLayer {
-                                scaleX = checkAnim
-                                scaleY = checkAnim
-                                alpha = checkAnim
-                            }
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                // Row 1: Title + Urgency Pill or Completed Badge
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = task.title,
-                        color = if (isCompleted) TextMuted else TextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        textDecoration = if (isCompleted) TextDecoration.LineThrough else TextDecoration.None,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp)
-                    )
-
-                    if (isCompleted) {
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(NeonGreen.copy(alpha = 0.15f))
-                                .border(1.dp, NeonGreen.copy(alpha = 0.35f), CircleShape)
-                            .padding(horizontal = 9.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = "COMPLETED",
-                            color = NeonGreen,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                } else if (!task.dueDate.isNullOrEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(urgencyColor.copy(alpha = 0.15f))
-                            .border(1.dp, urgencyColor.copy(alpha = 0.35f), CircleShape)
-                            .padding(horizontal = 9.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = urgencyLabel,
-                            color = urgencyColor,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-
-            // Row 2: Course Tag + Date & Time Metadata
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (associatedCourse != null) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(courseColor.copy(alpha = 0.15f))
-                            .border(0.8.dp, courseColor.copy(alpha = 0.35f), CircleShape)
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = associatedCourse.shortName.ifEmpty { associatedCourse.name },
-                            color = courseColor,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                if (!task.dueDate.isNullOrEmpty()) {
-                    val formattedDate = formatDisplayDate(task.dueDate)
-                    val timePart = if (!task.dueTime.isNullOrEmpty()) " • ${task.dueTime}" else ""
-                    Text(
-                        text = "$formattedDate$timePart",
-                        color = TextSecondary,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-
-            // Optional description if provided
-            if (!task.description.isNullOrBlank()) {
-                Text(
-                    text = task.description,
-                    color = TextMuted,
-                    fontSize = 11.5.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+        return
     }
-    }
-}
-
-/**
- * ExamDeadlineCard — Rich Liquid Glass card for exams/midterms with course styling & date count.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ExamDeadlineCard(
-    exam: Exam,
-    courses: List<Course>,
-    onToggle: () -> Unit,
-    onDelete: () -> Unit,
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    onClickWithBounds: ((Rect) -> Unit)? = null
-) {
-    val associatedCourse = courses.find { it.id == exam.courseId }
-    val courseColor = associatedCourse?.color?.let {
-        try { Color(android.graphics.Color.parseColor(it)) } catch (e: Exception) { NeonOrange }
-    } ?: NeonOrange
-
-    val (urgencyLabel, urgencyColor, daysLeft) = remember(exam.examDate) {
-        calculateRelativeUrgency(exam.examDate)
-    }
-    val isOverdue = !exam.isCompleted && daysLeft < 0
-    var cardBounds by remember(exam.id) { mutableStateOf(Rect.Zero) }
 
     val haptic = LocalHapticFeedback.current
     val currentOnToggle by rememberUpdatedState(onToggle)
@@ -345,13 +135,17 @@ fun ExamDeadlineCard(
         confirmValueChange = { dismissValue ->
             when (dismissValue) {
                 SwipeToDismissBoxValue.StartToEnd -> {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    currentOnToggle()
+                    currentOnToggle?.let { toggle ->
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        toggle()
+                    }
                     false
                 }
                 SwipeToDismissBoxValue.EndToStart -> {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    currentOnDelete()
+                    currentOnDelete?.let { delete ->
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        delete()
+                    }
                     false
                 }
                 SwipeToDismissBoxValue.Settled -> false
@@ -363,8 +157,8 @@ fun ExamDeadlineCard(
 
     SwipeToDismissBox(
         state = dismissState,
-        enableDismissFromStartToEnd = true,
-        enableDismissFromEndToStart = true,
+        enableDismissFromStartToEnd = onToggle != null,
+        enableDismissFromEndToStart = onDelete != null,
         backgroundContent = {
             val direction = dismissState.dismissDirection
             val progress = dismissState.progress
@@ -421,13 +215,13 @@ fun ExamDeadlineCard(
                         horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         Icon(
-                            imageVector = if (exam.isCompleted) Icons.AutoMirrored.Filled.Undo else Icons.Default.Check,
+                            imageVector = if (isCompleted) Icons.AutoMirrored.Filled.Undo else Icons.Default.Check,
                             contentDescription = null,
                             tint = NeonGreen,
                             modifier = Modifier.size(17.dp)
                         )
                         Text(
-                            text = if (exam.isCompleted) "REVERT" else "COMPLETED",
+                            text = if (isCompleted) "REVERT" else "COMPLETED",
                             color = NeonGreen,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold
@@ -468,6 +262,258 @@ fun ExamDeadlineCard(
         },
         modifier = modifier.fillMaxWidth()
     ) {
+        content(dismissState.progress == 0f)
+    }
+}
+
+/**
+ * TaskCard — Rich Liquid Glass card for an assignment/task with completion badge and context menu actions.
+ */
+@Composable
+fun TaskCard(
+    task: Task,
+    courses: List<Course>,
+    modifier: Modifier = Modifier,
+    onToggle: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+    onClickWithBounds: ((Rect) -> Unit)? = null
+) {
+    val associatedCourse = courses.find { it.id == task.courseId }
+    val courseColor = remember(associatedCourse?.color) {
+        parseCourseColorSafe(associatedCourse?.color, fallback = WaterBlue)
+    }
+
+    val isCompleted = task.status.equals("completed", ignoreCase = true)
+    val (urgencyLabel, urgencyColor, daysLeft) = remember(task.dueDate) {
+        calculateRelativeUrgency(task.dueDate)
+    }
+    val isOverdue = !isCompleted && daysLeft < 0
+
+    val haptic = LocalHapticFeedback.current
+    var cardBounds by remember(task.id) { mutableStateOf(Rect.Zero) }
+
+    DeadlineSwipeContainer(
+        isCompleted = isCompleted,
+        onToggle = onToggle,
+        onDelete = onDelete,
+        modifier = modifier
+    ) { hazeEnabled ->
+        LiquidCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onGloballyPositioned { coordinates ->
+                    cardBounds = coordinates.boundsInRoot()
+                },
+            glowColor = if (isOverdue) NeonRed else if (!isCompleted) courseColor else Color.Transparent,
+            hazeEnabled = hazeEnabled,
+            onClick = {
+                if (onClickWithBounds != null) {
+                    onClickWithBounds(cardBounds)
+                } else {
+                    onClick?.invoke()
+                }
+            }
+        ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
+        ) {
+            // Interactive iOS Reminders style circular checkbox
+            val checkAnim by animateFloatAsState(
+                targetValue = if (isCompleted) 1f else 0f,
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                label = "task_check"
+            )
+
+            Box(
+                modifier = Modifier
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    .clip(CircleShape)
+                    .clickable(enabled = onToggle != null) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onToggle?.invoke()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isCompleted) NeonGreen
+                            else Color.Transparent
+                        )
+                        .border(
+                            width = if (isCompleted) 0.dp else 1.8.dp,
+                            color = if (isCompleted) Color.Transparent
+                                    else if (isOverdue) NeonRed.copy(alpha = 0.8f)
+                                    else courseColor.copy(alpha = 0.6f),
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isCompleted || checkAnim > 0.05f) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = if (isCompleted) "Completed" else "Mark Complete",
+                            tint = Color.White,
+                            modifier = Modifier
+                                .size(14.dp)
+                                .graphicsLayer {
+                                    scaleX = checkAnim
+                                    scaleY = checkAnim
+                                    alpha = checkAnim
+                                }
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                // Row 1: Title + Urgency Pill or Completed Badge
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = task.title,
+                        color = if (isCompleted) TextMuted else TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        textDecoration = if (isCompleted) TextDecoration.LineThrough else TextDecoration.None,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    )
+
+                    if (isCompleted) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(NeonGreen.copy(alpha = 0.15f))
+                                .border(1.dp, NeonGreen.copy(alpha = 0.35f), CircleShape)
+                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = "COMPLETED",
+                            color = NeonGreen,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else if (!task.dueDate.isNullOrEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(urgencyColor.copy(alpha = 0.15f))
+                            .border(1.dp, urgencyColor.copy(alpha = 0.35f), CircleShape)
+                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = urgencyLabel,
+                            color = urgencyColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            // Row 2: Course Tag + Date & Time Metadata
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (associatedCourse != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(courseColor.copy(alpha = 0.15f))
+                            .border(0.8.dp, courseColor.copy(alpha = 0.35f), CircleShape)
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = associatedCourse.shortName.ifEmpty { associatedCourse.name },
+                            color = courseColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                if (!task.dueDate.isNullOrEmpty()) {
+                    val formattedDate = formatDisplayDate(task.dueDate)
+                    val timePart = if (!task.dueTime.isNullOrEmpty()) " • ${task.dueTime}" else ""
+                    Text(
+                        text = "$formattedDate$timePart",
+                        color = TextSecondary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            // Optional description if provided
+            if (!task.description.isNullOrBlank()) {
+                Text(
+                    text = task.description,
+                    color = TextMuted,
+                    fontSize = 11.5.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+    }
+    }
+}
+
+/**
+ * ExamDeadlineCard — Rich Liquid Glass card for exams/midterms with course styling & date count.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExamDeadlineCard(
+    exam: Exam,
+    courses: List<Course>,
+    onToggle: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    onClickWithBounds: ((Rect) -> Unit)? = null
+) {
+    val associatedCourse = courses.find { it.id == exam.courseId }
+    val courseColor = remember(associatedCourse?.color) {
+        parseCourseColorSafe(associatedCourse?.color, fallback = NeonOrange)
+    }
+
+    val (urgencyLabel, urgencyColor, daysLeft) = remember(exam.examDate) {
+        calculateRelativeUrgency(exam.examDate)
+    }
+    val isOverdue = !exam.isCompleted && daysLeft < 0
+    var cardBounds by remember(exam.id) { mutableStateOf(Rect.Zero) }
+
+    val haptic = LocalHapticFeedback.current
+
+    DeadlineSwipeContainer(
+        isCompleted = exam.isCompleted,
+        onToggle = onToggle,
+        onDelete = onDelete,
+        modifier = modifier
+    ) { hazeEnabled ->
         LiquidCard(
             modifier = Modifier
                 .fillMaxWidth()
@@ -475,7 +521,7 @@ fun ExamDeadlineCard(
                     cardBounds = coordinates.boundsInRoot()
                 },
             glowColor = if (isOverdue) NeonRed else if (!exam.isCompleted) NeonOrange else Color.Transparent,
-            hazeEnabled = dismissState.progress == 0f,
+            hazeEnabled = hazeEnabled,
             onClick = {
                 if (onClickWithBounds != null) {
                     onClickWithBounds(cardBounds)
@@ -494,33 +540,39 @@ fun ExamDeadlineCard(
                 // Interactive Checkbox / Status
                 Box(
                     modifier = Modifier
-                        .padding(top = 2.dp)
-                        .size(24.dp)
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(CircleShape)
-                        .background(
-                            if (exam.isCompleted) NeonGreen.copy(alpha = 0.22f)
-                            else NeonOrange.copy(alpha = 0.18f)
-                        )
-                        .border(
-                            1.2.dp,
-                            if (exam.isCompleted) NeonGreen else NeonOrange.copy(alpha = 0.60f),
-                            CircleShape
-                        )
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onToggle()
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    if (exam.isCompleted) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = "Completed",
-                            tint = NeonGreen,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    } else {
-                        Text("📝", fontSize = 12.sp)
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (exam.isCompleted) NeonGreen.copy(alpha = 0.22f)
+                                else NeonOrange.copy(alpha = 0.18f)
+                            )
+                            .border(
+                                1.2.dp,
+                                if (exam.isCompleted) NeonGreen else NeonOrange.copy(alpha = 0.60f),
+                                CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (exam.isCompleted) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Completed",
+                                tint = NeonGreen,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        } else {
+                            Text("📝", fontSize = 12.sp)
+                        }
                     }
                 }
 
@@ -558,7 +610,7 @@ fun ExamDeadlineCard(
                             Text(
                                 text = urgencyLabel,
                                 color = urgencyColor,
-                                fontSize = 9.5.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -597,7 +649,7 @@ fun ExamDeadlineCard(
                             Text(
                                 text = exam.examType.uppercase(Locale.ROOT),
                                 color = NeonOrange,
-                                fontSize = 9.5.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -632,141 +684,6 @@ fun ExamDeadlineCard(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-/**
- * TaskDetailsLiquidDialog — View & manage an individual task.
- */
-@Composable
-fun TaskDetailsLiquidDialog(
-    task: Task,
-    courses: List<Course>,
-    onDismissRequest: () -> Unit,
-    onToggleCompleted: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val associatedCourse = courses.find { it.id == task.courseId }
-    val isDark = ThemeState.isDark
-    val isCompleted = task.status.equals("completed", ignoreCase = true)
-
-    LiquidDialog(
-        visible = true,
-        onDismissRequest = onDismissRequest,
-        title = "Task Details",
-        cornerRadius = 32.dp,
-        showDragHandle = true,
-        containerColor = liquidIosSheetBackground(),
-        solidContainer = true,
-        avoidNavBar = true
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = task.title,
-                    color = TextPrimary,
-                    fontSize = 16.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (isCompleted) NeonGreen.copy(alpha = 0.16f) else NeonPink.copy(alpha = 0.16f))
-                        .border(1.dp, if (isCompleted) NeonGreen.copy(alpha = 0.40f) else NeonPink.copy(alpha = 0.40f), CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = if (isCompleted) "COMPLETED" else "PENDING",
-                        color = if (isCompleted) NeonGreen else NeonPink,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            if (associatedCourse != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    IosIconBadge(icon = Icons.Default.Book, size = 26.dp, iconSize = 13.dp)
-                    Text(
-                        text = associatedCourse.name,
-                        color = TextSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            if (!task.dueDate.isNullOrBlank()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    IosIconBadge(icon = Icons.Default.CalendarToday, size = 26.dp, iconSize = 13.dp)
-                    Text(
-                        text = "${formatDisplayDate(task.dueDate)} ${task.dueTime ?: ""}".trim(),
-                        color = TextSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-
-            if (!task.description.isNullOrBlank()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isDark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.03f))
-                        .padding(12.dp)
-                ) {
-                    Text(
-                        text = task.description,
-                        color = TextPrimary,
-                        fontSize = 13.sp
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                LiquidDialogButton(
-                    text = "Delete",
-                    onClick = {
-                        onDelete()
-                        onDismissRequest()
-                    },
-                    isDestructive = true,
-                    modifier = Modifier.weight(1f)
-                )
-                LiquidDialogButton(
-                    text = if (isCompleted) "Mark Pending" else "Mark Done",
-                    onClick = {
-                        onToggleCompleted()
-                        onDismissRequest()
-                    },
-                    isPrimary = true,
-                    modifier = Modifier.weight(1f)
-                )
             }
         }
     }
@@ -914,168 +831,6 @@ fun ExamDetailsLiquidDialog(
                     isPrimary = true,
                     modifier = Modifier.weight(1f)
                 )
-            }
-        }
-    }
-}
-
-/**
- * AllDeadlinesLiquidDialog — View, filter, and manage all semester deadlines (Tasks & Exams) right from Home/Week screen.
- */
-@Composable
-fun AllDeadlinesLiquidDialog(
-    visible: Boolean,
-    courses: List<Course>,
-    tasks: List<Task>,
-    exams: List<Exam>,
-    onDismissRequest: () -> Unit,
-    onToggleTask: (Task) -> Unit,
-    onDeleteTask: (Task) -> Unit,
-    onToggleExam: (Exam) -> Unit,
-    onDeleteExam: (Exam) -> Unit,
-    onTaskClick: ((Task) -> Unit)? = null,
-    onTaskClickWithBounds: ((Task, Rect) -> Unit)? = null,
-    onExamClick: ((Exam) -> Unit)? = null,
-    onExamClickWithBounds: ((Exam, Rect) -> Unit)? = null
-) {
-    if (!visible) return
-
-    var selectedFilter by remember { mutableStateOf("All") } // "All", "Tasks", "Exams"
-    val allDeadlines = remember(tasks, exams, selectedFilter) {
-        val list = mutableListOf<UnifiedDeadline>()
-        if (selectedFilter == "All" || selectedFilter == "Tasks") {
-            list.addAll(tasks.map { UnifiedDeadline.TaskItem(it) })
-        }
-        if (selectedFilter == "All" || selectedFilter == "Exams") {
-            list.addAll(exams.map { UnifiedDeadline.ExamItem(it) })
-        }
-        list.sortedBy { it.sortKey }
-    }
-
-    val pendingCount = remember(tasks, exams) {
-        tasks.count { it.status.equals("pending", ignoreCase = true) } + exams.count { !it.isCompleted }
-    }
-    val tasksCount = remember(tasks) { tasks.count { it.status.equals("pending", ignoreCase = true) } }
-    val examsCount = remember(exams) { exams.count { !it.isCompleted } }
-
-    LiquidDialog(
-        visible = visible,
-        onDismissRequest = onDismissRequest,
-        title = "Tasks & Exams",
-        cornerRadius = 32.dp,
-        showDragHandle = true,
-        containerColor = liquidIosSheetBackground(),
-        solidContainer = true,
-        avoidNavBar = true
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 6.dp)
-                .heightIn(max = 520.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // Segmented Filter Capsules
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    "All" to pendingCount,
-                    "Tasks" to tasksCount,
-                    "Exams" to examsCount
-                ).forEach { (label, count) ->
-                    val isSelected = selectedFilter == label
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .background(
-                                if (isSelected) WaterBlue.copy(alpha = 0.22f)
-                                else if (ThemeState.isDark) Color.White.copy(alpha = 0.06f)
-                                else Color.Black.copy(alpha = 0.04f)
-                            )
-                            .border(
-                                1.dp,
-                                if (isSelected) WaterBlue.copy(alpha = 0.55f)
-                                else if (ThemeState.isDark) Color.White.copy(alpha = 0.12f)
-                                else Color.Black.copy(alpha = 0.08f),
-                                CircleShape
-                            )
-                            .clickable { selectedFilter = label }
-                            .padding(vertical = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "$label ($count)",
-                            color = if (isSelected) WaterBlue else TextSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    }
-                }
-            }
-
-            if (allDeadlines.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 36.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text("🎉", fontSize = 28.sp)
-                        Text(
-                            text = "All Caught Up!",
-                            color = TextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "No pending deadlines found.",
-                            color = TextMuted,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(allDeadlines, key = { deadline ->
-                        when (deadline) {
-                            is UnifiedDeadline.TaskItem -> "task_${deadline.task.id}"
-                            is UnifiedDeadline.ExamItem -> "exam_${deadline.exam.id}"
-                        }
-                    }) { deadline ->
-                        when (deadline) {
-                            is UnifiedDeadline.TaskItem -> {
-                                TaskCard(
-                                    task = deadline.task,
-                                    courses = courses,
-                                    onToggle = { onToggleTask(deadline.task) },
-                                    onDelete = { onDeleteTask(deadline.task) },
-                                    onClick = onTaskClick?.let { { it(deadline.task) } },
-                                    onClickWithBounds = onTaskClickWithBounds?.let { callback -> { bounds -> callback(deadline.task, bounds) } }
-                                )
-                            }
-                            is UnifiedDeadline.ExamItem -> {
-                                ExamDeadlineCard(
-                                    exam = deadline.exam,
-                                    courses = courses,
-                                    onToggle = { onToggleExam(deadline.exam) },
-                                    onDelete = { onDeleteExam(deadline.exam) },
-                                    onClick = onExamClick?.let { { it(deadline.exam) } },
-                                    onClickWithBounds = onExamClickWithBounds?.let { callback -> { bounds -> callback(deadline.exam, bounds) } }
-                                )
-                            }
-                        }
-                    }
-                }
             }
         }
     }

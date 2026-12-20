@@ -43,7 +43,8 @@ class ActionExecutor @Inject constructor(
         data class DeletedClassSessions(
             val sessions: List<ClassSession>,
             val courseName: String,
-            val description: String
+            val description: String,
+            val deletedAttendance: List<Attendance> = emptyList()
         ) : UndoAction()
 
         data class CancelledSession(
@@ -51,6 +52,15 @@ class ActionExecutor @Inject constructor(
             val courseName: String,
             val date: String,
             val previousAttendance: Attendance?,
+            val description: String
+        ) : UndoAction()
+
+        data class CancelledFutureOccurrences(
+            val deletedOneTimeSessions: List<ClassSession>,
+            val deletedAttendanceForOneTime: List<Attendance>,
+            val insertedCancelledAttendance: List<Attendance>,
+            val previousAttendance: List<Attendance>,
+            val courseName: String,
             val description: String
         ) : UndoAction()
 
@@ -63,7 +73,10 @@ class ActionExecutor @Inject constructor(
         data class RescheduledClassSession(
             val originalSession: ClassSession,
             val updatedSession: ClassSession,
-            val description: String
+            val description: String,
+            val movedSession: ClassSession? = null,
+            val cancelledAttendance: Attendance? = null,
+            val previousAttendance: Attendance? = null
         ) : UndoAction()
 
         data class SwappedClassSessions(
@@ -76,9 +89,56 @@ class ActionExecutor @Inject constructor(
             val holidays: List<com.anish18.classflow.core.data.model.Holiday>,
             val description: String
         ) : UndoAction()
+
+        data class BatchAddedClasses(
+            val sessions: List<ClassSession>,
+            val description: String
+        ) : UndoAction()
+
+        data class AddedTask(
+            val task: Task
+        ) : UndoAction()
+
+        data class CompletedTask(
+            val originalTask: Task
+        ) : UndoAction()
+
+        data class DeletedTask(
+            val originalTask: Task
+        ) : UndoAction()
+
+        data class UpdatedCourse(
+            val originalCourse: Course
+        ) : UndoAction()
+
+        data class RemovedHolidays(
+            val holidays: List<com.anish18.classflow.core.data.model.Holiday>,
+            val description: String
+        ) : UndoAction()
+
+        data class UpdatedExam(
+            val originalExam: Exam
+        ) : UndoAction()
+
+        data class DeletedExam(
+            val originalExam: Exam
+        ) : UndoAction()
     }
 
+    data class BatchClassInput(
+        val courseName: String,
+        val shortName: String? = null,
+        val professor: String? = null,
+        val dayOfWeek: String,
+        val startTime: String,
+        val endTime: String,
+        val room: String? = null,
+        val repeatMode: String = "weekly"
+    )
+
     private val undoStack = java.util.ArrayDeque<UndoAction>()
+
+    fun canUndo(): Boolean = undoStack.isNotEmpty()
 
     // ── TODAY'S SCHEDULE ──────────────────────────────────────────────────────
 
@@ -96,6 +156,16 @@ class ActionExecutor @Inject constructor(
                 now.minusDays(1) -> "Yesterday"
                 else -> targetDate.format(DateTimeFormatter.ofPattern("EEEE, MMM d"))
             }
+        }
+
+        val academicHoliday = repo.allHolidaysFlow.first()
+            .firstOrNull { it.isAcademic && it.date == targetDate.toString() }
+        if (academicHoliday != null) {
+            return ActionCard.TodayScheduleCard(
+                entries = emptyList(),
+                dateLabel = displayLabel,
+                holidayReason = academicHoliday.reason
+            )
         }
 
         val activeSemester = getOrCreateActiveSemester()
@@ -135,7 +205,11 @@ class ActionExecutor @Inject constructor(
                 room = session.room,
                 isOngoing = isOngoing && !isCancelled,
                 isPast = isPast,
-                isCancelled = isCancelled
+                isCancelled = isCancelled,
+                classId = session.id,
+                courseId = course.id,
+                dateStr = targetDate.toString(),
+                attendanceStatus = att?.status
             )
         }
         return ActionCard.TodayScheduleCard(entries, dateLabel = displayLabel)
@@ -146,6 +220,11 @@ class ActionExecutor @Inject constructor(
     suspend fun getNextClass(): ActionCard.TodayScheduleCard {
         val now = LocalTime.now()
         val today = LocalDate.now()
+        val academicHoliday = repo.allHolidaysFlow.first()
+            .firstOrNull { it.isAcademic && it.date == today.toString() }
+        if (academicHoliday != null) {
+            return ActionCard.TodayScheduleCard(emptyList(), dateLabel = "Today", holidayReason = academicHoliday.reason)
+        }
         val nowMinutes = now.hour * 60 + now.minute
 
         val activeSemester = getOrCreateActiveSemester()
@@ -232,89 +311,25 @@ class ActionExecutor @Inject constructor(
             }
         } else courses
 
-        val holidays = repo.getActiveSemester()?.let { emptyList<com.anish18.classflow.core.data.model.Holiday>() } ?: emptyList()
+        val holidays = repo.allHolidaysFlow.first().filter { it.isAcademic }
         val holidayDateSet = holidays.map { it.date }.toSet()
+        val semStart = activeSemester?.startDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val semEnd = activeSemester?.endDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val today = LocalDate.now()
+        val nowTime = LocalTime.now()
 
         val rows = filtered.map { course ->
             val courseClasses = repo.getClassesBySemester(course.semesterId ?: "").filter { it.courseId == course.id }
             val records = repo.getAttendanceForCourse(course.id)
-
-            val presents = records.count { AttendanceStatus.isAttended(it.status) }
-            val absents  = records.count { AttendanceStatus.isAbsent(it.status) }
-
-            // Precise unmarked past session count matching CourseDetailsScreen
-            val semStart = activeSemester?.startDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            val semEnd   = activeSemester?.endDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-
-            val unmarkedCount = if (semStart == null || courseClasses.isEmpty()) {
-                0
-            } else {
-                val startNonNull: LocalDate = semStart
-                val today = LocalDate.now()
-                val nowTime = LocalTime.now()
-                val endLimit = if (semEnd != null && semEnd.isBefore(today)) semEnd else today
-                val scheduledPastSessions = mutableListOf<Pair<String, LocalDate>>()
-
-                var current = startNonNull
-                while (!current.isAfter(endLimit)) {
-                    val currentStr = current.toString()
-                    if (!holidayDateSet.contains(currentStr)) {
-                        courseClasses.forEach { session ->
-                            if (session.isActiveOnDate(current)) {
-                                var hasPassed = false
-                                if (current.isBefore(today)) {
-                                    hasPassed = true
-                                } else if (current.isEqual(today)) {
-                                    val start = runCatching { LocalTime.parse(session.startTime) }.getOrNull()
-                                    hasPassed = start == null || nowTime.isAfter(start)
-                                }
-                                if (hasPassed) {
-                                    scheduledPastSessions.add(Pair(session.id, current))
-                                }
-                            }
-                        }
-                    }
-                    current = current.plusDays(1)
-                }
-
-                val markedKeys = records.map { Pair(it.classId, it.date) }.toSet()
-                scheduledPastSessions.count { (classId, date) ->
-                    !markedKeys.contains(Pair(classId, date.toString()))
-                }
-            }
-
-            val totalClasses = presents + absents + unmarkedCount
-            val pct = if (totalClasses > 0) ((presents.toFloat() / totalClasses.toFloat()) * 100f) else 100f
-            val targetReq = course.minAttendanceRequirement ?: 75
-            val targetFraction = targetReq / 100f
-
-            val skipCount = if (totalClasses > 0 && pct >= targetReq) {
-                if (targetFraction > 0f) {
-                    kotlin.math.floor((presents - targetFraction * totalClasses) / targetFraction).toInt().coerceAtLeast(0)
-                } else 0
-            } else 0
-
-            val attendNeeded = if (totalClasses > 0 && pct < targetReq) {
-                if (targetReq >= 100) {
-                    (totalClasses - presents).coerceAtLeast(0)
-                } else {
-                    val denom = (1f - targetFraction).coerceAtLeast(0.01f)
-                    kotlin.math.ceil((targetFraction * totalClasses - presents) / denom).toInt().coerceAtLeast(0)
-                }
-            } else 0
-
-            ActionCard.AttendanceRow(
-                courseName = course.name,
-                courseColor = course.color,
-                attended = presents,
-                total = totalClasses,
-                percentage = pct,
-                minRequired = targetReq,
-                presents = presents,
-                absents = absents,
-                unmarked = unmarkedCount,
-                skipCount = skipCount,
-                attendNeeded = attendNeeded
+            computeCourseAttendanceRow(
+                course = course,
+                courseClasses = courseClasses,
+                records = records,
+                holidayDateSet = holidayDateSet,
+                semStart = semStart,
+                semEnd = semEnd,
+                today = today,
+                nowTime = nowTime
             )
         }
         return ActionCard.AttendanceCard(rows)
@@ -364,6 +379,7 @@ class ActionExecutor @Inject constructor(
 
         val today = LocalDate.now().toString()
         val pending = repo.getPendingTasks()
+            .filter { it.courseId == null || courseMap.containsKey(it.courseId) }
             .sortedWith(compareBy({ it.dueDate ?: "9999-99-99" }, { it.createdAt }))
             .take(limit)
 
@@ -392,37 +408,50 @@ class ActionExecutor @Inject constructor(
         val course = courseHint?.let { hint ->
             findCourseFuzzy(courses, hint)
         }
+        val normalizedDueDate = dueDateHint?.trim()?.takeIf { it.isNotBlank() }?.let { raw ->
+            parseFlexibleDate(raw)?.toString() ?: raw
+        } ?: LocalDate.now().toString()
 
         val task = Task(
             id = UUID.randomUUID().toString(),
             courseId = course?.id,
             title = title,
             description = null,
-            dueDate = dueDateHint ?: LocalDate.now().toString(),
+            dueDate = normalizedDueDate,
             priority = priority,
             status = "pending",
             createdAt = java.time.Instant.now().toString()
         )
         repo.insertTask(task)
+        undoStack.push(UndoAction.AddedTask(task))
 
         return ActionCard.ConfirmationCard(
             action = "Task Added ✓",
             detail = "\"$title\"" +
                 (if (course != null) " for ${course.name}" else "") +
-                (if (dueDateHint != null) " · Due $dueDateHint" else "") +
-                " · ${priority.replaceFirstChar { it.uppercase() }} priority"
+                " · Due $normalizedDueDate" +
+                " · ${priority.replaceFirstChar { it.uppercase() }} priority",
+            canUndo = true
         )
     }
 
     suspend fun markTaskDone(titleHint: String): ActionCard.ConfirmationCard {
-        val pending = repo.getPendingTasks()
+        val cleanHint = titleHint.trim()
+        if (cleanHint.isEmpty()) {
+            return ActionCard.ConfirmationCard("Specify Task", "Tell me which task name to mark as completed.", "ℹ️")
+        }
+        val activeSemester = getOrCreateActiveSemester()
+        val activeCourseIds = if (activeSemester != null) {
+            repo.getCoursesBySemester(activeSemester.id).map { it.id }.toHashSet()
+        } else emptySet()
+        val pending = repo.getPendingTasks().filter { it.courseId == null || it.courseId in activeCourseIds }
         val match = pending.firstOrNull {
-            it.title.contains(titleHint, ignoreCase = true) ||
-            titleHint.contains(it.title, ignoreCase = true)
-        } ?: pending.firstOrNull()
+            it.title.contains(cleanHint, ignoreCase = true) ||
+                cleanHint.contains(it.title, ignoreCase = true)
+        }
 
         if (match == null) {
-            return ActionCard.ConfirmationCard("No Pending Tasks", "No matching pending task found.")
+            return ActionCard.ConfirmationCard("Task Not Found", "No pending task matching \"$cleanHint\" found.", "ℹ️")
         }
 
         val completed = match.copy(
@@ -430,7 +459,53 @@ class ActionExecutor @Inject constructor(
             completedAt = java.time.Instant.now().toString()
         )
         repo.updateTask(completed)
-        return ActionCard.ConfirmationCard("Task Completed ✓", "\"${match.title}\" marked as done.")
+        undoStack.push(UndoAction.CompletedTask(match))
+        return ActionCard.ConfirmationCard(
+            action = "Task Completed ✓",
+            detail = "\"${match.title}\" marked as done.",
+            canUndo = true
+        )
+    }
+
+    suspend fun markTaskDoneById(taskId: String): ActionCard.ConfirmationCard {
+        val match = repo.getPendingTasks().firstOrNull { it.id == taskId }
+            ?: return ActionCard.ConfirmationCard("Already Completed", "Task was already updated.", "✅")
+        val completed = match.copy(
+            status = "completed",
+            completedAt = java.time.Instant.now().toString()
+        )
+        repo.updateTask(completed)
+        undoStack.push(UndoAction.CompletedTask(match))
+        return ActionCard.ConfirmationCard(
+            action = "Task Completed ✓",
+            detail = "\"${match.title}\" marked as done.",
+            canUndo = true
+        )
+    }
+
+    suspend fun markSessionAttendance(
+        classId: String,
+        courseId: String,
+        dateStr: String,
+        status: String
+    ): ActionCard.ConfirmationCard {
+        val canonical = AttendanceStatus.fromValue(status)?.value ?: AttendanceStatus.PRESENT.value
+        val existing = repo.getAttendanceForClassAndDate(classId, dateStr)
+        val attendance = Attendance(
+            id = existing?.id ?: UUID.randomUUID().toString(),
+            classId = classId,
+            courseId = courseId,
+            date = dateStr,
+            status = canonical,
+            markedAt = java.time.Instant.now().toString()
+        )
+        repo.upsertAttendance(attendance)
+        val course = repo.getCourseById(courseId)
+        val statusLabel = canonical.replaceFirstChar { it.uppercase() }
+        return ActionCard.ConfirmationCard(
+            action = "Attendance Recorded ✓",
+            detail = "${course?.name ?: "Class"} marked $statusLabel on $dateStr."
+        )
     }
 
     suspend fun getOrCreateCourse(courseHint: String?, roomHint: String? = null): Course? {
@@ -534,7 +609,8 @@ class ActionExecutor @Inject constructor(
             detail = "${course.name} · $dayOfWeek $start – $end" +
                 (session.room?.let { " · Room $it" } ?: "") +
                 (if (isExtra) " (One-time on ${extraDate ?: "today"})" else " (Weekly)") +
-                conflictMsg
+                conflictMsg,
+            canUndo = true
         )
     }
 
@@ -554,9 +630,16 @@ class ActionExecutor @Inject constructor(
             ?: pending.roomHint?.trim()?.ifBlank { null }
             ?: pending.defaultRoom?.takeIf { !it.equals("TBA", ignoreCase = true) }
 
+        val resolvedCourseId = pending.courseId
+            ?: return ActionCard.ConfirmationCard(
+                action = "Missing Course",
+                detail = "Could not determine which course to add this session to.",
+                icon = "⚠️"
+            )
+
         val session = ClassSession(
             id = UUID.randomUUID().toString(),
-            courseId = pending.courseId,
+            courseId = resolvedCourseId,
             dayOfWeek = pending.dayOfWeek,
             startTime = pending.startTime,
             endTime = pending.endTime,
@@ -643,12 +726,16 @@ class ActionExecutor @Inject constructor(
                 val recurring = activeSessions.filter { it.repeatMode.lowercase() != "once" && !it.isExtra }
 
                 if (oneTime.isNotEmpty()) {
+                    val allCourseAttendance = repo.getAttendanceForCourse(course.id)
+                    val oneTimeIds = oneTime.map { it.id }.toHashSet()
+                    val deletedAtt = allCourseAttendance.filter { it.classId != null && it.classId in oneTimeIds }
                     oneTime.forEach { repo.deleteClass(it) }
                     undoStack.push(
                         UndoAction.DeletedClassSessions(
                             sessions = oneTime,
                             courseName = course.name,
-                            description = "${course.name} on $targetDateStr"
+                            description = "${course.name} on $targetDateStr",
+                            deletedAttendance = deletedAtt
                         )
                     )
                 }
@@ -657,7 +744,7 @@ class ActionExecutor @Inject constructor(
                     recurring.forEach { session ->
                         val prevAtt = repo.getAttendanceForClassAndDate(session.id, targetDateStr)
                         val cancelled = Attendance(
-                            id = UUID.randomUUID().toString(),
+                            id = prevAtt?.id ?: UUID.randomUUID().toString(),
                             classId = session.id,
                             courseId = course.id,
                             date = targetDateStr,
@@ -680,40 +767,86 @@ class ActionExecutor @Inject constructor(
                 val dayLabel = if (targetDate == today) "today" else targetDateStr
                 ActionCard.ConfirmationCard(
                     action = "Class Cancelled for $dayLabel ✓",
-                    detail = "Removed ${course.name} for $dayLabel. Weekly classes for other weeks remain on schedule. Say 'revert back' anytime to restore.",
-                    icon = "🗑️"
+                    detail = "Removed ${course.name} for $dayLabel. Weekly classes for other weeks remain on schedule.",
+                    icon = "🗑️",
+                    canUndo = true
                 )
             }
 
             normScope in listOf("after_today", "future") -> {
-                allSessions.forEach { repo.deleteClass(it) }
+                val allCourseAttendance = repo.getAttendanceForCourse(course.id)
+                val futureOneTime = allSessions.filter { s ->
+                    (s.repeatMode.equals("once", ignoreCase = true) || s.isExtra) &&
+                        (s.extraDate == null || s.extraDate > today.toString())
+                }
+                val futureOneTimeIds = futureOneTime.map { it.id }.toHashSet()
+                val deletedAttForOneTime = allCourseAttendance.filter { it.classId != null && it.classId in futureOneTimeIds }
+                futureOneTime.forEach { repo.deleteClass(it) }
+
+                val recurringSessions = allSessions.filter { s ->
+                    !s.repeatMode.equals("once", ignoreCase = true) && !s.isExtra
+                }
+                val semEnd = runCatching { LocalDate.parse(activeSemester.endDate) }.getOrNull() ?: today.plusDays(120)
+                val insertedCancelled = mutableListOf<Attendance>()
+                val previousAtt = mutableListOf<Attendance>()
+                var cursor = today.plusDays(1)
+                while (!cursor.isAfter(semEnd)) {
+                    val dStr = cursor.toString()
+                    recurringSessions.forEach { session ->
+                        if (session.isActiveOnDate(cursor)) {
+                            val prev = allCourseAttendance.firstOrNull { it.classId == session.id && it.date == dStr }
+                            if (prev != null) previousAtt += prev
+                            val cancelled = Attendance(
+                                id = prev?.id ?: UUID.randomUUID().toString(),
+                                classId = session.id,
+                                courseId = course.id,
+                                date = dStr,
+                                status = AttendanceStatus.CANCELLED.value,
+                                markedAt = java.time.Instant.now().toString()
+                            )
+                            repo.upsertAttendance(cancelled)
+                            insertedCancelled += cancelled
+                        }
+                    }
+                    cursor = cursor.plusDays(1)
+                }
+
                 undoStack.push(
-                    UndoAction.DeletedClassSessions(
-                        sessions = allSessions,
+                    UndoAction.CancelledFutureOccurrences(
+                        deletedOneTimeSessions = futureOneTime,
+                        deletedAttendanceForOneTime = deletedAttForOneTime,
+                        insertedCancelledAttendance = insertedCancelled,
+                        previousAttendance = previousAtt,
                         courseName = course.name,
-                        description = "All upcoming classes of ${course.name}"
+                        description = "Upcoming classes of ${course.name} after today"
                     )
                 )
                 ActionCard.ConfirmationCard(
-                    action = "Classes Deleted ✓",
-                    detail = "Deleted all scheduled class sessions for ${course.name} from your timetable. You can say 'revert back' anytime to restore them.",
-                    icon = "🗑️"
+                    action = "Upcoming Classes Cancelled ✓",
+                    detail = "Cancelled future ${course.name} classes after today while preserving past schedule and attendance history.",
+                    icon = "🗑️",
+                    canUndo = true
                 )
             }
 
             else -> { // "all"
+                val sessionIds = allSessions.map { it.id }.toHashSet()
+                val deletedAtt = repo.getAttendanceForCourse(course.id)
+                    .filter { it.classId != null && it.classId in sessionIds }
                 allSessions.forEach { repo.deleteClass(it) }
                 undoStack.push(
                     UndoAction.DeletedClassSessions(
                         sessions = allSessions,
                         courseName = course.name,
-                        description = "All classes of ${course.name}"
+                        description = "All classes of ${course.name}",
+                        deletedAttendance = deletedAtt
                     )
                 )
                 ActionCard.ConfirmationCard(
                     action = "All Classes Deleted ✓",
-                    detail = "Deleted all ${allSessions.size} class session(s) for ${course.name}. Say 'revert back' to restore.",
-                    icon = "🗑️"
+                    detail = "Deleted all ${allSessions.size} class session(s) for ${course.name}.",
+                    icon = "🗑️",
+                    canUndo = true
                 )
             }
         }
@@ -736,9 +869,31 @@ class ActionExecutor @Inject constructor(
                 action.sessions.forEach { session ->
                     repo.insertClass(session)
                 }
+                action.deletedAttendance.forEach { att ->
+                    repo.upsertAttendance(att)
+                }
                 ActionCard.ConfirmationCard(
                     action = "Schedule Restored ✓",
                     detail = "Successfully restored ${action.description} (${action.sessions.size} class session(s)) back to your timetable!",
+                    icon = "🔄"
+                )
+            }
+
+            is UndoAction.CancelledFutureOccurrences -> {
+                action.deletedOneTimeSessions.forEach { repo.insertClass(it) }
+                action.deletedAttendanceForOneTime.forEach { repo.upsertAttendance(it) }
+                val prevById = action.previousAttendance.associateBy { it.id }
+                action.insertedCancelledAttendance.forEach { ins ->
+                    val prev = prevById[ins.id]
+                    if (prev != null) {
+                        repo.upsertAttendance(prev)
+                    } else {
+                        repo.deleteAttendance(ins)
+                    }
+                }
+                ActionCard.ConfirmationCard(
+                    action = "Upcoming Classes Restored ✓",
+                    detail = "Restored ${action.description}.",
                     icon = "🔄"
                 )
             }
@@ -769,6 +924,14 @@ class ActionExecutor @Inject constructor(
             }
 
             is UndoAction.RescheduledClassSession -> {
+                if (action.movedSession != null) {
+                    repo.deleteClass(action.movedSession)
+                }
+                if (action.previousAttendance != null) {
+                    repo.upsertAttendance(action.previousAttendance)
+                } else if (action.cancelledAttendance != null) {
+                    repo.deleteAttendance(action.cancelledAttendance)
+                }
                 repo.updateClass(action.originalSession)
                 ActionCard.ConfirmationCard(
                     action = "Reschedule Reverted ✓",
@@ -794,6 +957,78 @@ class ActionExecutor @Inject constructor(
                 ActionCard.ConfirmationCard(
                     action = "Holidays Reverted ✓",
                     detail = "Removed declared holiday period: ${action.description}.",
+                    icon = "🔄"
+                )
+            }
+
+            is UndoAction.BatchAddedClasses -> {
+                action.sessions.forEach { repo.deleteClass(it) }
+                ActionCard.ConfirmationCard(
+                    action = "Batch Import Reverted ✓",
+                    detail = "Removed ${action.sessions.size} imported class session(s) (${action.description}).",
+                    icon = "↩️"
+                )
+            }
+
+            is UndoAction.AddedTask -> {
+                repo.deleteTask(action.task)
+                ActionCard.ConfirmationCard(
+                    action = "Task Removed ✓",
+                    detail = "Reverted added task \"${action.task.title}\".",
+                    icon = "↩️"
+                )
+            }
+
+            is UndoAction.CompletedTask -> {
+                repo.updateTask(action.originalTask)
+                ActionCard.ConfirmationCard(
+                    action = "Task Reopened ✓",
+                    detail = "Restored \"${action.originalTask.title}\" back to pending tasks.",
+                    icon = "🔄"
+                )
+            }
+
+            is UndoAction.DeletedTask -> {
+                repo.insertTask(action.originalTask)
+                ActionCard.ConfirmationCard(
+                    action = "Task Restored ✓",
+                    detail = "Restored \"${action.originalTask.title}\" back to your task list.",
+                    icon = "🔄"
+                )
+            }
+
+            is UndoAction.UpdatedCourse -> {
+                repo.updateCourse(action.originalCourse)
+                ActionCard.ConfirmationCard(
+                    action = "Course Restored ✓",
+                    detail = "Reverted changes to ${action.originalCourse.name}.",
+                    icon = "🔄"
+                )
+            }
+
+            is UndoAction.RemovedHolidays -> {
+                repo.addHolidays(action.holidays)
+                ActionCard.ConfirmationCard(
+                    action = "Holiday Restored ✓",
+                    detail = "Restored ${action.description}.",
+                    icon = "🔄"
+                )
+            }
+
+            is UndoAction.UpdatedExam -> {
+                examRepo.updateExam(action.originalExam)
+                ActionCard.ConfirmationCard(
+                    action = "Exam Reopened ✓",
+                    detail = "Marked \"${action.originalExam.title}\" as upcoming again.",
+                    icon = "🔄"
+                )
+            }
+
+            is UndoAction.DeletedExam -> {
+                examRepo.addExam(action.originalExam.copy(id = 0))
+                ActionCard.ConfirmationCard(
+                    action = "Exam Restored ✓",
+                    detail = "Restored \"${action.originalExam.title}\" (${action.originalExam.examDate}).",
                     icon = "🔄"
                 )
             }
@@ -858,7 +1093,7 @@ class ActionExecutor @Inject constructor(
             // Cancel recurring session for this date
             val prevAtt = repo.getAttendanceForClassAndDate(sessionToMove.id, targetDateStr)
             val cancelled = Attendance(
-                id = UUID.randomUUID().toString(),
+                id = prevAtt?.id ?: UUID.randomUUID().toString(),
                 classId = sessionToMove.id,
                 courseId = course.id,
                 date = targetDateStr,
@@ -883,7 +1118,10 @@ class ActionExecutor @Inject constructor(
                 UndoAction.RescheduledClassSession(
                     originalSession = sessionToMove,
                     updatedSession = movedSession,
-                    description = "${course.name} on $targetDateStr to $start–$end"
+                    description = "${course.name} on $targetDateStr to $start–$end",
+                    movedSession = movedSession,
+                    cancelledAttendance = cancelled,
+                    previousAttendance = prevAtt
                 )
             )
 
@@ -891,7 +1129,8 @@ class ActionExecutor @Inject constructor(
                 action = "Class Moved for $targetDateStr ✓",
                 detail = "Shifted ${course.name} on $targetDateStr to $start – $end" +
                     (room?.let { " · Room $it" } ?: "") + conflictMsg,
-                icon = "⏰"
+                icon = "⏰",
+                canUndo = true
             )
         } else {
             val updated = sessionToMove.copy(
@@ -912,7 +1151,8 @@ class ActionExecutor @Inject constructor(
                 action = "Class Rescheduled ✓",
                 detail = "Updated ${course.name} (${sessionToMove.dayOfWeek}) to $start – $end" +
                     (room?.let { " · Room $it" } ?: "") + conflictMsg,
-                icon = "⏰"
+                icon = "⏰",
+                canUndo = true
             )
         }
     }
@@ -1030,7 +1270,9 @@ class ActionExecutor @Inject constructor(
         val courses = repo.getCoursesBySemester(activeSemester.id)
         val course = courseHint?.let { findCourseFuzzy(courses, it) }
 
-        val dateStr = dateHint ?: LocalDate.now().plusWeeks(1).toString()
+        val dateStr = dateHint?.trim()?.takeIf { it.isNotBlank() }?.let { raw ->
+            parseFlexibleDate(raw)?.toString() ?: raw
+        } ?: LocalDate.now().plusWeeks(1).toString()
         val timeStr = timeHint ?: "09:00 AM"
 
         val exam = Exam(
@@ -1116,14 +1358,17 @@ class ActionExecutor @Inject constructor(
         val sessions = repo.getClassesBySemester(activeSemester.id)
             .filter { it.courseId == course.id && it.isActiveOnDate(date) }
 
+        val canonicalStatus = AttendanceStatus.fromValue(status)?.value ?: AttendanceStatus.PRESENT.value
+
         if (sessions.isEmpty()) {
-            // Even if no scheduled session, still record attendance for the course on that date!
+            // Even if no scheduled session, still record manual attendance for the course on that date (classId = null)!
+            val existingManual = repo.getManualAttendanceForCourseAndDate(course.id, dateStr)
             val attendance = Attendance(
-                id = UUID.randomUUID().toString(),
-                classId = "manual_mark_${UUID.randomUUID()}",
+                id = existingManual?.id ?: UUID.randomUUID().toString(),
+                classId = null,
                 courseId = course.id,
                 date = dateStr,
-                status = status,
+                status = canonicalStatus,
                 markedAt = java.time.Instant.now().toString()
             )
             repo.upsertAttendance(attendance)
@@ -1135,18 +1380,18 @@ class ActionExecutor @Inject constructor(
                     classId = session.id,
                     courseId = course.id,
                     date = dateStr,
-                    status = status,
+                    status = canonicalStatus,
                     markedAt = java.time.Instant.now().toString()
                 )
                 repo.upsertAttendance(attendance)
             }
         }
 
-        val statusLabel = when (status) {
-            "attended" -> "Present"
-            "absent" -> "Absent"
-            "cancelled" -> "Cancelled"
-            else -> status
+        val statusLabel = when {
+            AttendanceStatus.isAttended(canonicalStatus) -> "Present"
+            AttendanceStatus.isAbsent(canonicalStatus) -> "Absent"
+            AttendanceStatus.isCancelled(canonicalStatus) -> "Cancelled"
+            else -> canonicalStatus.replaceFirstChar { it.uppercase() }
         }
 
         return ActionCard.ConfirmationCard(
@@ -1162,9 +1407,16 @@ class ActionExecutor @Inject constructor(
     // ── HOLIDAY ───────────────────────────────────────────────────────────────
 
     suspend fun addHoliday(dateHint: String, reason: String?): ActionCard.ConfirmationCard {
+        val normalizedDate = parseFlexibleDate(dateHint)?.toString() ?: dateHint
         val r = reason?.ifBlank { null } ?: "Holiday"
-        repo.addHoliday(dateHint, r, isAcademic = true)
-        return ActionCard.ConfirmationCard("Holiday Added ✓", "$r on $dateHint")
+        val holiday = repo.addHoliday(normalizedDate, r, isAcademic = true)
+        undoStack.push(
+            UndoAction.DeclaredHolidayRange(
+                holidays = listOf(holiday),
+                description = "$r ($normalizedDate)"
+            )
+        )
+        return ActionCard.ConfirmationCard("Holiday Added ✓", "$r on $normalizedDate", "✅", canUndo = true)
     }
 
     // ── WHAT-IF ATTENDANCE SIMULATOR ──────────────────────────────────────────
@@ -1258,11 +1510,17 @@ class ActionExecutor @Inject constructor(
             ?: return ActionCard.CancelledGapCard("Course", "Now", 60, "No active semester", null)
 
         val courses = repo.getCoursesBySemester(activeSem.id)
-        val course = (if (!courseHint.isNullOrBlank()) {
-            findCourseFuzzy(courses, courseHint) ?: courses.firstOrNull()
+        val course = if (!courseHint.isNullOrBlank()) {
+            findCourseFuzzy(courses, courseHint)
         } else {
             courses.firstOrNull()
-        }) ?: return ActionCard.CancelledGapCard("Class", "Now", 60, null, null)
+        } ?: return ActionCard.CancelledGapCard(
+            courseName = courseHint?.takeIf { it.isNotBlank() } ?: "Class",
+            openedSlot = "Course not found",
+            durationMinutes = 0,
+            suggestedTaskTitle = null,
+            suggestedTaskId = null
+        )
 
         val today = LocalDate.now()
         val todayStr = today.toString()
@@ -1279,12 +1537,13 @@ class ActionExecutor @Inject constructor(
         if (sessionToday != null) {
             val prevAtt = repo.getAttendanceForClassAndDate(sessionToday.id, todayStr)
             val cancelled = Attendance(
-                id = UUID.randomUUID().toString(),
+                id = prevAtt?.id ?: UUID.randomUUID().toString(),
                 classId = sessionToday.id,
                 courseId = course.id,
                 date = todayStr,
                 status = AttendanceStatus.CANCELLED.value,
-                markedAt = java.time.Instant.now().toString()
+                markedAt = java.time.Instant.now().toString(),
+                notes = reason?.trim()?.takeIf { it.isNotBlank() }
             )
             repo.upsertAttendance(cancelled)
             undoStack.push(
@@ -1298,7 +1557,10 @@ class ActionExecutor @Inject constructor(
             )
         }
 
-        val pendingTasks = repo.getPendingTasks().sortedBy { it.dueDate ?: "9999" }
+        val activeCourseIds = courses.map { it.id }.toHashSet()
+        val pendingTasks = repo.getPendingTasks()
+            .filter { it.courseId == null || it.courseId in activeCourseIds }
+            .sortedBy { it.dueDate ?: "9999" }
         val suggestedTask = pendingTasks.firstOrNull()
 
         return ActionCard.CancelledGapCard(
@@ -1322,11 +1584,17 @@ class ActionExecutor @Inject constructor(
             ?: return ActionCard.SwapClassesCard(course1Hint ?: "Class 1", "TBA", course2Hint ?: "Class 2", "TBA")
 
         val courses = repo.getCoursesBySemester(activeSem.id)
-        val c1 = course1Hint?.let { findCourseFuzzy(courses, it) } ?: courses.firstOrNull()
-        val c2 = course2Hint?.let { findCourseFuzzy(courses, it) } ?: courses.getOrNull(1) ?: c1
+        val c1 = course1Hint?.takeIf { it.isNotBlank() }?.let { findCourseFuzzy(courses, it) }
+        val c2 = course2Hint?.takeIf { it.isNotBlank() }?.let { findCourseFuzzy(courses, it) }
 
         if (c1 == null || c2 == null) {
-            return ActionCard.SwapClassesCard("Course 1", "TBA", "Course 2", "TBA")
+            return ActionCard.SwapClassesCard(
+                course1Hint?.takeIf { it.isNotBlank() } ?: "Course 1",
+                if (c1 == null) "Course not found" else "Ready",
+                course2Hint?.takeIf { it.isNotBlank() } ?: "Course 2",
+                if (c2 == null) "Course not found" else "Ready",
+                canUndo = false
+            )
         }
 
         val allSessions = repo.getClassesBySemester(activeSem.id)
@@ -1392,7 +1660,10 @@ class ActionExecutor @Inject constructor(
         val end = parseFlexibleDate(endDateHint) ?: start
 
         val actualStart = if (start.isAfter(end)) end else start
-        val actualEnd = if (start.isAfter(end)) start else end
+        val requestedEnd = if (start.isAfter(end)) start else end
+        // Cap holiday ranges to 60 days to prevent accidental/injected multi-year loops.
+        val maxEnd = actualStart.plusDays(59)
+        val actualEnd = if (requestedEnd.isAfter(maxEnd)) maxEnd else requestedEnd
 
         val activeSem = getOrCreateActiveSemester()
         val allSessions = if (activeSem != null) repo.getClassesBySemester(activeSem.id) else emptyList()
@@ -1534,31 +1805,39 @@ class ActionExecutor @Inject constructor(
             val allSessions = repo.getClassesBySemester(activeSemester.id)
 
             for (dup in duplicates) {
-                // Reassign all sessions from duplicate to canonical
-                val dupSessions = allSessions.filter { it.courseId == dup.id }
-                for (session in dupSessions) {
-                    val resolvedRoom = if (session.room.isNullOrBlank() || session.room == "TBA") {
-                        canonical.room
-                    } else {
-                        session.room
+                repo.runInTransaction {
+                    val dupSessions = allSessions.filter { it.courseId == dup.id }
+                    for (session in dupSessions) {
+                        val resolvedRoom = if (session.room.isNullOrBlank() || session.room == "TBA") {
+                            canonical.room
+                        } else {
+                            session.room
+                        }
+                        repo.updateClass(session.copy(courseId = canonical.id, room = resolvedRoom))
                     }
-                    repo.updateClass(session.copy(courseId = canonical.id, room = resolvedRoom))
-                }
 
-                // Reassign tasks
-                val dupTasks = repo.getTasksForCourse(dup.id)
-                for (t in dupTasks) {
-                    repo.updateTask(t.copy(courseId = canonical.id))
-                }
+                    val dupTasks = repo.getTasksForCourse(dup.id)
+                    for (t in dupTasks) {
+                        repo.updateTask(t.copy(courseId = canonical.id))
+                    }
 
-                // Reassign attendance records
-                val dupAttendance = repo.getAttendanceForCourse(dup.id)
-                for (att in dupAttendance) {
-                    repo.updateAttendance(att.copy(courseId = canonical.id))
-                }
+                    val dupAttendance = repo.getAttendanceForCourse(dup.id)
+                    for (att in dupAttendance) {
+                        repo.updateAttendance(att.copy(courseId = canonical.id))
+                    }
 
-                // Delete duplicate course
-                repo.deleteCourse(dup)
+                    val dupTopics = repo.getSyllabusTopicsForCourse(dup.id)
+                    for (topic in dupTopics) {
+                        repo.updateSyllabusTopic(topic.copy(courseId = canonical.id))
+                    }
+
+                    val dupExams = examRepo.getExamsBySemester(activeSemester.id).filter { it.courseId == dup.id }
+                    for (ex in dupExams) {
+                        examRepo.updateExam(ex.copy(courseId = canonical.id))
+                    }
+
+                    repo.deleteCourse(dup)
+                }
                 cleanedCount++
             }
         }
@@ -1609,40 +1888,50 @@ class ActionExecutor @Inject constructor(
     fun getAppGuidance(topic: String): ActionCard.AppGuidanceCard {
         val q = topic.lowercase().trim()
         return when {
-            q.containsAny("attendance", "target", "criteria", "percentage", "safe bunk", "bunk") -> {
+            q.containsAny("attendance", "target", "criteria", "percentage", "safe bunk", "bunk", "goal") -> {
                 ActionCard.AppGuidanceCard(
-                    feature = "Attendance Target & Bunk Advisor",
-                    description = "ClassFlow actively tracks every lecture against your minimum attendance criteria and warns you when you are at risk.",
+                    feature = "Attendance Goal & Safe Bunk Advisor",
+                    description = "ClassFlow tracks every lecture against per-course attendance goals and computes safe bunks or recovery classes automatically.",
                     steps = listOf(
-                        "1. Go to Settings tab > 'Attendance Criteria' to set your desired threshold (default is 75%).",
-                        "2. In the Courses tab, tap any course to see presents, absents, safe bunks left, and recovery targets.",
-                        "3. On the Home tab punch card, swipe or tap to instantly mark Present, Absent, or Cancelled.",
-                        "4. Ask Flow AI: 'Can I bunk AI today?' for an instant mathematical check."
+                        "1. Open the Courses tab and tap any course, then tap the Goal menu at the top right to choose a target from 60% to 100%.",
+                        "2. On the Home tab, tap any class card (or use Present / Absent / Cancelled buttons directly on class notifications) to log attendance.",
+                        "3. Ask Flow AI: 'Can I bunk AI today?' or 'What if I skip Friday?' for instant simulation."
                     ),
-                    targetTab = "settings"
+                    targetTab = "courses"
                 )
             }
-            q.containsAny("timetable", "class", "schedule", "lecture", "session", "add class") -> {
+            q.containsAny("timetable", "class", "schedule", "lecture", "session", "add class", "shift") -> {
                 ActionCard.AppGuidanceCard(
-                    feature = "Timetable & Class Scheduling",
-                    description = "Manage your weekly college routine with recurring time blocks, room tags, and conflict detection.",
+                    feature = "Timetable, Schedule Grid & Class Shifting",
+                    description = "Inspect 7-day, 3-day, 1-day, or Month schedules with conflict detection, class shifting, and 24-hour grids.",
                     steps = listOf(
-                        "1. Open the Week tab to inspect your interactive 7-day Monday–Sunday timetable grid.",
-                        "2. Tap the '+' button to schedule a class, or ask Flow AI: 'Add AI class on Wednesday 10 to 11 in Room 204'.",
-                        "3. Choose whether it repeats every week or is a one-time class.",
-                        "4. Flow AI supports 1-tap reschedule: just say 'move today's AI class to 3 PM'."
+                        "1. Open the Schedule tab and tap the top-right calendar switcher pill to switch between Week, 3-Day, 1-Day, or Month views.",
+                        "2. Tap the '+' button to add a class, course, task, exam, or holiday, or ask Flow AI to schedule a full timetable photo/PDF in one shot.",
+                        "3. Say 'move today's AI class to 3 PM' or 'swap Wednesday AI with Friday ML' to reorganize instantly."
                     ),
-                    targetTab = "week"
+                    targetTab = "schedule"
+                )
+            }
+            q.containsAny("syllabus", "topic", "revision", "study plan") -> {
+                ActionCard.AppGuidanceCard(
+                    feature = "Syllabus Checklist & AI Revision Planner",
+                    description = "Scan any syllabus PDF or image into interactive Unit/Topic checkboxes linked to upcoming exams.",
+                    steps = listOf(
+                        "1. Attach a syllabus PDF or photo right here in Flow AI — Gemini extracts Units and Topics into Course Details automatically.",
+                        "2. Open Courses > Course Details > Syllabus Checklist to check off completed topics, or tell Flow AI 'mark backtracking done'.",
+                        "3. Ask Flow AI 'Exam readiness' or 'Plan my revision' to schedule study blocks directly into free timetable gaps."
+                    ),
+                    targetTab = "courses"
                 )
             }
             q.containsAny("course", "subject", "professor", "prof") -> {
                 ActionCard.AppGuidanceCard(
-                    feature = "Course Management",
-                    description = "Organize academic subjects with color badges, course codes, professors, and syllabus attachments.",
+                    feature = "Courses & Subject Hub",
+                    description = "Organize subjects with color accents, attendance rings, goal menus, attachments, and syllabus checklists.",
                     steps = listOf(
-                        "1. Open the Courses tab to view all subjects enrolled in your active semester.",
-                        "2. Tap '+ Add Course' to create a subject with custom color, credits, and professor info.",
-                        "3. Tap any course to attach study PDFs, syllabus links, or drive notes."
+                        "1. Open the Courses tab to view all courses in your active semester.",
+                        "2. Open the '+' menu > Add Course (or switch/manage semesters from the Courses header).",
+                        "3. Tap any course for attendance history, weekly slots, file attachments, notes, and syllabus topics."
                     ),
                     targetTab = "courses"
                 )
@@ -1650,35 +1939,45 @@ class ActionExecutor @Inject constructor(
             q.containsAny("task", "assignment", "homework", "todo") -> {
                 ActionCard.AppGuidanceCard(
                     feature = "Tasks & Assignment Deadlines",
-                    description = "Track upcoming assignments, lab submissions, and homework with priority flags and course tags.",
+                    description = "Track upcoming assignments, labs, and revision blocks alongside today's schedule.",
                     steps = listOf(
-                        "1. Open the Tasks tab to view Today, Upcoming, and Completed assignments.",
-                        "2. Say 'Add homework for AI due on Friday high priority' to Flow AI.",
-                        "3. Check off tasks with a single tap or say 'Mark AI task done'."
+                        "1. Deadlines appear directly inside the Home and Schedule views with due dates and overdue alerts.",
+                        "2. Use the '+' menu > Add Task or tell Flow AI: 'Add lab report for AI due Friday high priority'.",
+                        "3. Check off tasks inline on Home or right from Flow AI task cards."
                     ),
-                    targetTab = "tasks"
+                    targetTab = "home"
                 )
             }
             q.containsAny("exam", "test", "quiz", "midterm", "routine") -> {
                 ActionCard.AppGuidanceCard(
-                    feature = "Exam Schedules & Routine",
-                    description = "Track midterms, practicals, quizzes, and finals with countdown badges and room numbers.",
+                    feature = "Exams & Exam Readiness",
+                    description = "Track quizzes, midterms, labs, and finals alongside syllabus completion and readiness scores.",
                     steps = listOf(
-                        "1. Tell Flow AI: 'Add midterm for Operating Systems on Oct 25 at 10 AM in Hall B'.",
-                        "2. View real-time exam countdowns on your Home tab.",
-                        "3. Flow AI incorporates exam dates directly into daily revision plans."
+                        "1. Add exams via the '+' menu or tell Flow AI: 'Add midterm for OS on Friday at 10 AM in Hall B'.",
+                        "2. Ask Flow AI 'Check exam readiness' to see days left, syllabus coverage, and auto-scheduled revision sessions."
                     ),
                     targetTab = "home"
                 )
             }
             q.containsAny("holiday", "vacation", "break", "fest") -> {
                 ActionCard.AppGuidanceCard(
-                    feature = "Holiday Manager & Range Declaration",
-                    description = "Mute classes during college festivals, holidays, or semester breaks with zero attendance penalty.",
+                    feature = "Academic Holidays & Range Muting",
+                    description = "Mute classes during festivals or breaks without affecting attendance requirements.",
                     steps = listOf(
-                        "1. Open Settings tab > Holiday Manager to add holidays.",
-                        "2. Or tell Flow AI: 'College closed from Thursday to Sunday for Tech Fest'.",
-                        "3. All scheduled classes in the holiday range are automatically muted."
+                        "1. Go to Settings > Academic Holidays to add or manage holiday dates.",
+                        "2. Or tell Flow AI: 'College closed from Thursday to Sunday for Tech Fest' to mute an entire date range."
+                    ),
+                    targetTab = "settings"
+                )
+            }
+            q.containsAny("backup", "sync", "widget", "notification") -> {
+                ActionCard.AppGuidanceCard(
+                    feature = "Notifications, Widgets & Auto-Backup",
+                    description = "Mark attendance straight from class notifications, track live lectures, mirror backups to .cf1 files, and pin transparent home widgets.",
+                    steps = listOf(
+                        "1. Settings > Notifications: configure lecture reminders, daily briefing digest, and live ongoing class countdown.",
+                        "2. Settings > Auto-Backup (.cf1): keep a live local backup folder in sync with zero cloud lock-in.",
+                        "3. Settings > Widgets: preview Today's Classes and Class Countdown transparent widgets."
                     ),
                     targetTab = "settings"
                 )
@@ -1686,24 +1985,23 @@ class ActionExecutor @Inject constructor(
             q.containsAny("undo", "revert") -> {
                 ActionCard.AppGuidanceCard(
                     feature = "1-Tap Undo & Schedule Reversion",
-                    description = "Never worry about accidental deletions or reschedules — Flow AI maintains an undo stack.",
+                    description = "Flow AI keeps a full undo stack for class additions, batch imports, deletions, reschedules, swaps, holidays, and tasks.",
                     steps = listOf(
-                        "1. Say 'revert back' or 'undo last action' after any timetable change.",
-                        "2. Flow AI instantly restores deleted classes, previous time slots, or un-cancels sessions."
+                        "1. Tap the Undo button right inside any confirmation card, or type 'revert back' / 'undo'.",
+                        "2. ClassFlow immediately restores the previous schedule or task state."
                     ),
                     targetTab = null
                 )
             }
             else -> {
                 ActionCard.AppGuidanceCard(
-                    feature = "ClassFlow Core Features",
-                    description = "ClassFlow is your complete offline-first university companion designed for seamless academic management.",
+                    feature = "ClassFlow Workspace Guide",
+                    description = "ClassFlow combines your timetable, attendance tracker, syllabus checklist, deadlines, and Flow AI copilot cleanly offline-first.",
                     steps = listOf(
-                        "1. Home: Countdown to next lecture, daily attendance, quick punch card.",
-                        "2. Week: 7-day visual timetable grid with instant slot inspection.",
-                        "3. Courses: Subject list, attendance percentage, and target tracker.",
-                        "4. Tasks: Homework and assignment deadline manager.",
-                        "5. Settings: Attendance target criteria, holidays, themes, and Gemini API setup."
+                        "1. Home: Live countdown, daily timetable, 1-tap attendance punch menu, tasks & exams.",
+                        "2. Schedule: 7-day, 3-day, 1-day, and Month calendar grids.",
+                        "3. Courses: Course attendance rings, per-course Goal menu, notes, attachments & syllabus checklist.",
+                        "4. Settings: Academic Holidays, Notifications, Appearance, Widgets, and Flow AI Gemini setup."
                     ),
                     targetTab = "home"
                 )
@@ -1728,9 +2026,13 @@ class ActionExecutor @Inject constructor(
     ): ActionCard.ConfirmationCard {
         val activeSemester = getOrCreateActiveSemester()
         val courses = if (activeSemester != null) repo.getCoursesBySemester(activeSemester.id) else emptyList()
-        val course = findCourseFuzzy(courses, courseName)
-            ?: courses.firstOrNull()
-            ?: return ActionCard.ConfirmationCard("No Course Found", "Please create a course first before saving syllabus topics.", "⚠️")
+        val course = if (courseName.isNotBlank()) {
+            findCourseFuzzy(courses, courseName)
+                ?: return ActionCard.ConfirmationCard("Course Not Found", "Could not find a matching course for \"$courseName\".", "⚠️")
+        } else {
+            courses.firstOrNull()
+                ?: return ActionCard.ConfirmationCard("No Course Found", "Please create a course first before saving syllabus topics.", "⚠️")
+        }
 
         val exams = if (activeSemester != null) examRepo.getExamsForSemester(activeSemester.id).first() else emptyList()
         val matchedExam = examTitle?.takeIf { it.isNotBlank() }?.let { hint ->
@@ -1868,5 +2170,775 @@ class ActionExecutor @Inject constructor(
             action = "Scheduled ${scheduledTasks.size} Study Blocks",
             detail = "${course.shortName}: $previewSlots$suffix"
         )
+    }
+
+    // ── BATCH TIMETABLE IMPORTER (Screenshot / PDF / Multi-Class) ─────────────
+
+    /**
+     * Imports multiple class sessions in one pass, auto-creating missing courses,
+     * skipping exact time collisions, and recording a single undoable batch action.
+     */
+    suspend fun batchImportTimetable(inputs: List<BatchClassInput>): ActionCard.ConfirmationCard {
+        if (inputs.isEmpty()) {
+            return ActionCard.ConfirmationCard("Nothing to Import", "Provide at least one class entry.", "ℹ️")
+        }
+        val activeSemester = getOrCreateActiveSemester()
+            ?: return ActionCard.ConfirmationCard("No Active Semester", "Please set up a semester first.", "⚠️")
+
+        val inserted = mutableListOf<ClassSession>()
+        val createdCourseNames = mutableListOf<String>()
+        val skippedConflicts = mutableListOf<String>()
+        val existingCourseIds = repo.getCoursesBySemester(activeSemester.id).map { it.id }.toMutableSet()
+
+        for (entry in inputs) {
+            val cleanName = entry.courseName.trim()
+            if (cleanName.isBlank()) continue
+
+            val course = getOrCreateCourse(cleanName, entry.room) ?: continue
+            var resolvedCourse = course
+            if (existingCourseIds.add(course.id)) {
+                val updated = course.copy(
+                    shortName = entry.shortName?.trim()?.takeIf { it.isNotBlank() } ?: course.shortName,
+                    professor = entry.professor?.trim()?.takeIf { it.isNotBlank() } ?: course.professor
+                )
+                if (updated != course) {
+                    repo.updateCourse(updated)
+                    resolvedCourse = updated
+                }
+                createdCourseNames += resolvedCourse.shortName
+            }
+
+            val dayName = normalizeDayName(entry.dayOfWeek)
+            val start = normalizeHhMm(entry.startTime, "09:00")
+            val end = normalizeHhMm(entry.endTime, addMinutes(start, 60))
+            val conflict = checkTimeConflict(activeSemester.id, dayName, start, end)
+            if (conflict != null) {
+                skippedConflicts += "${resolvedCourse.shortName} $dayName $start (clashes with $conflict)"
+                continue
+            }
+
+            val isOnce = entry.repeatMode.equals("once", ignoreCase = true)
+            val session = ClassSession(
+                id = UUID.randomUUID().toString(),
+                courseId = resolvedCourse.id,
+                dayOfWeek = dayName,
+                startTime = start,
+                endTime = end,
+                room = entry.room?.trim()?.takeIf { it.isNotBlank() }
+                    ?: resolvedCourse.room.takeIf { it.isNotBlank() && !it.equals("TBA", ignoreCase = true) },
+                semesterId = activeSemester.id,
+                isExtra = isOnce,
+                extraDate = if (isOnce) parseFlexibleDate(entry.dayOfWeek)?.toString() ?: LocalDate.now().toString() else null,
+                repeatMode = if (isOnce) "once" else "weekly"
+            )
+            repo.insertClass(session)
+            inserted += session
+        }
+
+        if (inserted.isNotEmpty()) {
+            undoStack.push(UndoAction.BatchAddedClasses(inserted, "${inserted.size} imported slots"))
+        }
+
+        val detail = buildString {
+            append("Added ${inserted.size} class session(s)")
+            if (createdCourseNames.isNotEmpty()) append(" · Created ${createdCourseNames.distinct().joinToString(", ")}")
+            if (skippedConflicts.isNotEmpty()) append(" · Skipped ${skippedConflicts.size} conflict(s)")
+        }
+        return ActionCard.ConfirmationCard(
+            action = if (inserted.isNotEmpty()) "Timetable Imported ✓" else "Import Skipped Conflicts",
+            detail = detail,
+            icon = if (inserted.isNotEmpty()) "📅" else "⚠️",
+            canUndo = inserted.isNotEmpty()
+        )
+    }
+
+    // ── EXAM READINESS & SYLLABUS AUDIT ───────────────────────────────────────
+
+    /**
+     * Scores exam readiness (0-100) by combining syllabus coverage, days until exam,
+     * scheduled revision blocks, and current attendance safety.
+     */
+    suspend fun getExamReadiness(courseHint: String? = null): ActionCard.ExamReadinessCard {
+        val activeSemester = getOrCreateActiveSemester()
+        val allCourses = if (activeSemester != null) repo.getCoursesBySemester(activeSemester.id) else emptyList()
+        val matchedCourse = courseHint?.takeIf { it.isNotBlank() }?.let { findCourseFuzzy(allCourses, it) }
+        val targetCourses = if (matchedCourse != null) listOf(matchedCourse) else allCourses
+
+        val today = LocalDate.now()
+        val todayStr = today.toString()
+        val exams = if (activeSemester != null) {
+            examRepo.getExamsBySemester(activeSemester.id).filter { !it.isCompleted && it.examDate >= todayStr }
+        } else emptyList()
+        val pendingTasks = repo.getPendingTasks()
+        val attSummary = getAttendanceSummary(null).rows.associateBy { it.courseName.lowercase() }
+
+        val items = targetCourses.mapNotNull { course ->
+            val nextExam = exams.filter { it.courseId == course.id }.minByOrNull { it.examDate }
+            val topics = repo.getSyllabusTopicsForCourse(course.id)
+            if (nextExam == null && topics.isEmpty() && matchedCourse == null) return@mapNotNull null
+
+            val totalTopics = topics.size
+            val completedTopics = topics.count { it.isCompleted }
+            val remainingMinutes = topics.filter { !it.isCompleted }.sumOf { it.estimatedMinutes }
+            val daysUntil = nextExam?.examDate?.let { runCatching { ChronoUnit.DAYS.between(today, LocalDate.parse(it)).toInt() }.getOrNull() }
+            val scheduledRevisions = pendingTasks.count { t ->
+                t.courseId == course.id && (
+                    t.title.startsWith("Revise ", ignoreCase = true) ||
+                        t.title.startsWith("Study:", ignoreCase = true) ||
+                        t.description?.contains("Prep for", ignoreCase = true) == true ||
+                        t.description?.contains("revision", ignoreCase = true) == true
+                    )
+            }
+            val attPct = attSummary[course.name.lowercase()]?.percentage ?: 100f
+
+            val (readinessScore, statusLabel) = computeExamReadinessScore(
+                totalTopics = totalTopics,
+                completedTopics = completedTopics,
+                remainingMinutes = remainingMinutes,
+                daysUntil = daysUntil,
+                scheduledRevisions = scheduledRevisions,
+                attendancePct = attPct,
+                hasUpcomingExam = nextExam != null
+            )
+
+            ActionCard.ExamReadinessItem(
+                courseName = course.name,
+                courseColor = course.color,
+                examTitle = nextExam?.title,
+                examDate = nextExam?.examDate,
+                daysUntil = daysUntil,
+                totalTopics = totalTopics,
+                completedTopics = completedTopics,
+                remainingMinutes = remainingMinutes,
+                scheduledRevisionCount = scheduledRevisions,
+                attendancePct = attPct,
+                readinessScore = readinessScore,
+                statusLabel = statusLabel
+            )
+        }.sortedWith(compareBy({ it.daysUntil ?: Int.MAX_VALUE }, { it.readinessScore }))
+
+        val summary = when {
+            items.isEmpty() -> "No upcoming exams or syllabus checklists found yet. Add an exam or attach a syllabus to track readiness."
+            else -> {
+                val urgent = items.count { it.readinessScore < 60 }
+                if (urgent > 0) "$urgent course(s) need focused revision ahead of upcoming exams."
+                else "Strong preparation pace across ${items.size} course(s)."
+            }
+        }
+        return ActionCard.ExamReadinessCard(items = items, summary = summary)
+    }
+
+    // ── WEEKLY WORKLOAD & CLASH AUDIT ─────────────────────────────────────────
+
+    /**
+     * Audits Mon-Sun scheduled hours, spots overlapping timetable clashes,
+     * and recommends the longest free daytime study block.
+     */
+    suspend fun getWeeklyWorkload(): ActionCard.WeeklyAuditCard {
+        val activeSemester = getOrCreateActiveSemester()
+        val sessions = if (activeSemester != null) repo.getClassesBySemester(activeSemester.id) else emptyList()
+        val courses = if (activeSemester != null) repo.getCoursesBySemester(activeSemester.id).associateBy { it.id } else emptyMap()
+        return computeWeeklyAudit(sessions, courses)
+    }
+
+    // ── SYLLABUS CHECKLIST STATUS & TOPIC TOGGLING ────────────────────────────
+
+    suspend fun getSyllabusStatus(courseHint: String?): ActionCard.SyllabusStatusCard {
+        val activeSemester = getOrCreateActiveSemester()
+        val courses = if (activeSemester != null) repo.getCoursesBySemester(activeSemester.id) else emptyList()
+        val course = courseHint?.takeIf { it.isNotBlank() }?.let { findCourseFuzzy(courses, it) }
+            ?: courses.firstOrNull { repo.getSyllabusTopicsForCourse(it.id).isNotEmpty() }
+            ?: courses.firstOrNull()
+
+        if (course == null) {
+            return ActionCard.SyllabusStatusCard("No Courses", "#0A84FF", 0, 0, emptyList())
+        }
+
+        val topics = repo.getSyllabusTopicsForCourse(course.id).sortedBy { it.sortOrder }
+        val entries = topics.map {
+            ActionCard.SyllabusTopicEntry(
+                id = it.id,
+                unitTitle = it.unitTitle,
+                topicTitle = it.topicTitle,
+                isCompleted = it.isCompleted,
+                estimatedMinutes = it.estimatedMinutes
+            )
+        }
+        return ActionCard.SyllabusStatusCard(
+            courseName = course.name,
+            courseColor = course.color,
+            completedCount = entries.count { it.isCompleted },
+            totalCount = entries.size,
+            topics = entries
+        )
+    }
+
+    suspend fun toggleSyllabusTopic(
+        topicHint: String,
+        courseHint: String? = null,
+        completed: Boolean? = null
+    ): ActionCard.ConfirmationCard {
+        val activeSemester = getOrCreateActiveSemester()
+        val courses = if (activeSemester != null) repo.getCoursesBySemester(activeSemester.id) else emptyList()
+        val targetCourse = courseHint?.takeIf { it.isNotBlank() }?.let { findCourseFuzzy(courses, it) }
+        val allTopics = if (targetCourse != null) {
+            repo.getSyllabusTopicsForCourse(targetCourse.id)
+        } else {
+            val activeCourseIds = courses.map { it.id }.toHashSet()
+            repo.getAllSyllabusTopics().filter { it.courseId in activeCourseIds }
+        }
+        val cleanHint = topicHint.trim().lowercase()
+        if (cleanHint.isEmpty()) {
+            return ActionCard.ConfirmationCard("Topic Not Specified", "Provide a syllabus topic name to toggle.", "ℹ️")
+        }
+        val match = allTopics.firstOrNull {
+            it.topicTitle.lowercase().contains(cleanHint) ||
+                cleanHint.contains(it.topicTitle.lowercase()) ||
+                it.unitTitle.lowercase().contains(cleanHint)
+        } ?: return ActionCard.ConfirmationCard(
+            action = "Topic Not Found",
+            detail = "Could not find a syllabus topic matching \"$topicHint\".",
+            icon = "ℹ️"
+        )
+
+        val newState = completed ?: !match.isCompleted
+        repo.updateSyllabusTopic(match.copy(isCompleted = newState))
+        val stateLabel = if (newState) "Completed" else "Pending"
+        return ActionCard.ConfirmationCard(
+            action = "Syllabus Updated ✓",
+            detail = "\"${match.topicTitle}\" (${match.unitTitle}) marked $stateLabel."
+        )
+    }
+
+    suspend fun toggleSyllabusTopicById(topicId: String): ActionCard.ConfirmationCard {
+        val match = repo.getAllSyllabusTopics().firstOrNull { it.id == topicId }
+            ?: return ActionCard.ConfirmationCard("Topic Not Found", "Could not locate syllabus item.", "ℹ️")
+        val updated = match.copy(isCompleted = !match.isCompleted)
+        repo.updateSyllabusTopic(updated)
+        return ActionCard.ConfirmationCard(
+            action = if (updated.isCompleted) "Topic Completed ✓" else "Topic Reopened",
+            detail = "\"${updated.topicTitle}\" (${updated.unitTitle})"
+        )
+    }
+
+    // ── PROACTIVE DAILY BRIEFING & CONTEXTUAL CHIPS ───────────────────────────
+
+    suspend fun getDailyBriefing(): Pair<String, ActionCard> {
+        val todayCard = getTodaySchedule()
+        val nextCard = getNextClass()
+        val attCard = getAttendanceSummary(null)
+        val tasksCard = getUpcomingTasks(5)
+        val readinessCard = getExamReadiness(null)
+
+        val riskRows = attCard.rows.filter { it.percentage < (it.minRequired ?: 75) }
+        val overdueTasks = tasksCard.tasks.count { it.isOverdue }
+        val urgentExam = readinessCard.items.firstOrNull { (it.daysUntil ?: 99) <= 10 }
+
+        val lines = buildList {
+            if (todayCard.holidayReason != null) {
+                add("🌴 **Holiday today:** ${todayCard.holidayReason} — no regular lectures scheduled.")
+            } else {
+                add("📅 **Today:** ${todayCard.entries.size} class(es)${nextCard.entries.firstOrNull()?.let { " · Next: **${it.courseName}** at ${it.startTime}" } ?: " · All done for today"}.")
+            }
+            if (riskRows.isNotEmpty()) {
+                add("⚠️ **Attendance Alert:** ${riskRows.joinToString { "${it.courseName} (${it.percentage.toInt()}%)" }} below goal.")
+            } else if (attCard.rows.isNotEmpty()) {
+                add("✅ **Attendance:** All ${attCard.rows.size} courses meet your attendance target.")
+            }
+            if (tasksCard.tasks.isNotEmpty()) {
+                add("📝 **Tasks:** ${tasksCard.tasks.size} pending${if (overdueTasks > 0) " (**$overdueTasks overdue**)" else ""}.")
+            }
+            if (urgentExam != null) {
+                add("🎯 **Exam Soon:** ${urgentExam.examTitle ?: urgentExam.courseName} in **${urgentExam.daysUntil} day(s)** (${urgentExam.readinessScore}% ready).")
+            }
+        }
+        val primaryCard: ActionCard = when {
+            todayCard.entries.isNotEmpty() -> todayCard
+            readinessCard.items.isNotEmpty() -> readinessCard
+            else -> getStats()
+        }
+        return lines.joinToString("\n") to primaryCard
+    }
+
+    suspend fun getProactiveSuggestions(hasGemini: Boolean): List<String> {
+        val chips = mutableListOf<String>()
+        val activeSem = getOrCreateActiveSemester()
+        val todayStr = LocalDate.now().toString()
+        val upcomingExamSoon = if (activeSem != null) {
+            examRepo.getExamsBySemester(activeSem.id).any { !it.isCompleted && it.examDate >= todayStr }
+        } else false
+        val lowAttCount = getLowAttendance().rows.size
+        val hasPendingTasks = repo.getPendingTasks().isNotEmpty()
+
+        chips += "Daily briefing"
+        if (lowAttCount > 0) chips += "Low attendance"
+        if (upcomingExamSoon) chips += "Exam readiness"
+        if (hasPendingTasks) chips += "Pending tasks"
+        chips += "Today's schedule"
+        chips += "Analyze my week"
+        if (!hasGemini) chips += "Setup Gemini"
+        return chips.distinct().take(6)
+    }
+
+    private fun normalizeDayName(raw: String): String {
+        val q = raw.trim().lowercase()
+        return when {
+            q.startsWith("mon") -> "Monday"
+            q.startsWith("tue") -> "Tuesday"
+            q.startsWith("wed") -> "Wednesday"
+            q.startsWith("thu") -> "Thursday"
+            q.startsWith("fri") -> "Friday"
+            q.startsWith("sat") -> "Saturday"
+            q.startsWith("sun") -> "Sunday"
+            else -> parseFlexibleDate(q)?.dayOfWeek?.name?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Monday"
+        }
+    }
+
+    private fun normalizeHhMm(raw: String?, fallback: String): String {
+        val clean = raw?.trim().orEmpty()
+        val match = Regex("""(\d{1,2})(?::(\d{2}))?\s*(am|pm)?""", RegexOption.IGNORE_CASE).find(clean)
+            ?: return fallback
+        var hour = match.groupValues[1].toIntOrNull() ?: return fallback
+        val min = (match.groupValues[2].toIntOrNull() ?: 0).coerceIn(0, 59)
+        val ampm = match.groupValues[3].lowercase()
+        if (ampm == "pm" && hour < 12) hour += 12
+        if (ampm == "am" && hour == 12) hour = 0
+        return "%02d:%02d".format(hour.coerceIn(0, 23), min)
+    }
+
+    private fun addMinutes(hhmm: String, deltaMinutes: Int): String {
+        val total = ((parseMinutes(hhmm) ?: (9 * 60)) + deltaMinutes).coerceIn(0, 23 * 60 + 59)
+        return "%02d:%02d".format(total / 60, total % 60)
+    }
+
+    // ── COMPLETE CRUD EXTENSIONS (Course Settings, Holidays, Task/Exam Mgmt) ──
+
+    suspend fun updateCourseSettings(
+        courseHint: String?,
+        minAttendanceGoal: Int? = null,
+        roomHint: String? = null,
+        professorHint: String? = null
+    ): ActionCard.ConfirmationCard {
+        val activeSemester = getOrCreateActiveSemester()
+            ?: return ActionCard.ConfirmationCard("No Active Semester", "Set up an active semester first.", "⚠️")
+        val courses = repo.getCoursesBySemester(activeSemester.id)
+        val course = courseHint?.takeIf { it.isNotBlank() }?.let { findCourseFuzzy(courses, it) }
+            ?: return ActionCard.ConfirmationCard("Course Not Found", "Specify which course to update.", "⚠️")
+
+        val updated = course.copy(
+            minAttendanceRequirement = minAttendanceGoal?.coerceIn(50, 100) ?: course.minAttendanceRequirement,
+            room = roomHint?.trim()?.takeIf { it.isNotBlank() } ?: course.room,
+            professor = professorHint?.trim()?.takeIf { it.isNotBlank() } ?: course.professor
+        )
+        repo.updateCourse(updated)
+        undoStack.push(UndoAction.UpdatedCourse(course))
+
+        val changes = buildList {
+            minAttendanceGoal?.let { add("Goal ${it.coerceIn(50, 100)}%") }
+            roomHint?.takeIf { it.isNotBlank() }?.let { add("Room $it") }
+            professorHint?.takeIf { it.isNotBlank() }?.let { add("Prof. $it") }
+        }.ifEmpty { listOf("Settings unchanged") }.joinToString(" · ")
+
+        return ActionCard.ConfirmationCard(
+            action = "Updated ${course.shortName} ✓",
+            detail = "${course.name}: $changes",
+            canUndo = true
+        )
+    }
+
+    suspend fun getHolidays(): ActionCard.HolidaysCard {
+        val list = repo.allHolidaysFlow.first()
+            .sortedBy { it.date }
+            .map { ActionCard.HolidayEntry(it.id, it.date, it.reason, it.isAcademic) }
+        return ActionCard.HolidaysCard(list)
+    }
+
+    suspend fun removeHoliday(dateHint: String?, reasonHint: String? = null): ActionCard.ConfirmationCard {
+        val all = repo.allHolidaysFlow.first()
+        val targetDate = dateHint?.trim()?.takeIf { it.isNotBlank() }?.let { parseFlexibleDate(it)?.toString() ?: it }
+        val matches = all.filter { h ->
+            (targetDate != null && h.date == targetDate) ||
+                (!reasonHint.isNullOrBlank() && h.reason.contains(reasonHint, ignoreCase = true))
+        }.ifEmpty {
+            if (targetDate == null && reasonHint.isNullOrBlank()) emptyList() else emptyList()
+        }
+        if (matches.isEmpty()) {
+            return ActionCard.ConfirmationCard("Holiday Not Found", "No matching holiday found to remove.", "ℹ️")
+        }
+        matches.forEach { repo.removeHoliday(it) }
+        undoStack.push(UndoAction.RemovedHolidays(matches, matches.first().reason))
+        return ActionCard.ConfirmationCard(
+            action = "Holiday Removed ✓",
+            detail = "Removed ${matches.size} holiday entry(s): ${matches.joinToString { "${it.reason} (${it.date})" }}",
+            icon = "🗑️",
+            canUndo = true
+        )
+    }
+
+    suspend fun removeHolidayById(holidayId: String): ActionCard.ConfirmationCard {
+        val match = repo.allHolidaysFlow.first().firstOrNull { it.id == holidayId }
+            ?: return ActionCard.ConfirmationCard("Already Removed", "Holiday entry not found.", "ℹ️")
+        repo.removeHoliday(match)
+        undoStack.push(UndoAction.RemovedHolidays(listOf(match), "${match.reason} (${match.date})"))
+        return ActionCard.ConfirmationCard(
+            action = "Holiday Removed ✓",
+            detail = "${match.reason} on ${match.date}",
+            icon = "🗑️",
+            canUndo = true
+        )
+    }
+
+    suspend fun deleteTask(titleHint: String): ActionCard.ConfirmationCard {
+        val cleanHint = titleHint.trim()
+        if (cleanHint.isEmpty()) {
+            return ActionCard.ConfirmationCard("Specify Task", "Tell me which task name to delete.", "ℹ️")
+        }
+        val activeSem = getOrCreateActiveSemester()
+        val activeCourseIds = if (activeSem != null) {
+            repo.getCoursesBySemester(activeSem.id).map { it.id }.toHashSet()
+        } else emptySet()
+        val allTasks = repo.allTasksFlow.first().filter { it.courseId == null || it.courseId in activeCourseIds }
+        val match = allTasks.firstOrNull {
+            it.title.contains(cleanHint, ignoreCase = true) || cleanHint.contains(it.title, ignoreCase = true)
+        } ?: return ActionCard.ConfirmationCard("Task Not Found", "No task matching \"$cleanHint\" found.", "ℹ️")
+        repo.deleteTask(match)
+        undoStack.push(UndoAction.DeletedTask(match))
+        return ActionCard.ConfirmationCard(
+            action = "Task Deleted ✓",
+            detail = "Deleted \"${match.title}\".",
+            icon = "🗑️",
+            canUndo = true
+        )
+    }
+
+    suspend fun markExamDone(titleHint: String): ActionCard.ConfirmationCard {
+        val cleanHint = titleHint.trim()
+        if (cleanHint.isEmpty()) {
+            return ActionCard.ConfirmationCard("Specify Exam", "Tell me which exam title to mark completed.", "ℹ️")
+        }
+        val activeSem = getOrCreateActiveSemester()
+        val exams = if (activeSem != null) examRepo.getExamsBySemester(activeSem.id) else emptyList()
+        val match = exams.filter { !it.isCompleted }.firstOrNull {
+            it.title.contains(cleanHint, ignoreCase = true) || cleanHint.contains(it.title, ignoreCase = true)
+        } ?: return ActionCard.ConfirmationCard("Exam Not Found", "No upcoming exam matching \"$cleanHint\" found.", "ℹ️")
+        examRepo.updateExam(match.copy(isCompleted = true))
+        undoStack.push(UndoAction.UpdatedExam(match))
+        return ActionCard.ConfirmationCard(
+            action = "Exam Completed ✓",
+            detail = "Marked \"${match.title}\" as completed.",
+            canUndo = true
+        )
+    }
+
+    suspend fun markExamDoneById(examId: Long): ActionCard.ConfirmationCard {
+        val match = examRepo.getExamById(examId)
+            ?: return ActionCard.ConfirmationCard("Exam Not Found", "Could not locate exam.", "ℹ️")
+        examRepo.updateExam(match.copy(isCompleted = true))
+        undoStack.push(UndoAction.UpdatedExam(match))
+        return ActionCard.ConfirmationCard(
+            action = "Exam Completed ✓",
+            detail = "Marked \"${match.title}\" as completed.",
+            canUndo = true
+        )
+    }
+
+    suspend fun deleteExam(titleHint: String): ActionCard.ConfirmationCard {
+        val cleanHint = titleHint.trim()
+        if (cleanHint.isEmpty()) {
+            return ActionCard.ConfirmationCard("Specify Exam", "Tell me which exam title to delete.", "ℹ️")
+        }
+        val activeSem = getOrCreateActiveSemester()
+        val exams = if (activeSem != null) examRepo.getExamsBySemester(activeSem.id) else emptyList()
+        val match = exams.firstOrNull {
+            it.title.contains(cleanHint, ignoreCase = true) || cleanHint.contains(it.title, ignoreCase = true)
+        } ?: return ActionCard.ConfirmationCard("Exam Not Found", "No exam matching \"$cleanHint\" found.", "ℹ️")
+        examRepo.deleteExam(match)
+        undoStack.push(UndoAction.DeletedExam(match))
+        return ActionCard.ConfirmationCard(
+            action = "Exam Deleted ✓",
+            detail = "Deleted \"${match.title}\" (${match.examDate}).",
+            icon = "🗑️",
+            canUndo = true
+        )
+    }
+
+    companion object {
+        private fun parseMinutesStatic(timeStr: String): Int? {
+            val parts = timeStr.trim().split(":")
+            val h = parts.getOrNull(0)?.toIntOrNull() ?: return null
+            val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
+            return h * 60 + m
+        }
+
+        private fun formatMinutesStatic(minutes: Int): String = "%02d:%02d".format(minutes / 60, minutes % 60)
+
+        /**
+         * Computes course attendance metrics excluding academic holidays when counting
+         * unmarked past sessions.
+         */
+        fun computeCourseAttendanceRow(
+            course: Course,
+            courseClasses: List<ClassSession>,
+            records: List<Attendance>,
+            holidayDateSet: Set<String>,
+            semStart: LocalDate?,
+            semEnd: LocalDate?,
+            today: LocalDate,
+            nowTime: LocalTime
+        ): ActionCard.AttendanceRow {
+            val deduplicatedRecords = records
+                .sortedByDescending { com.anish18.classflow.core.data.model.parseMarkedAtEpochMillis(it.markedAt) }
+                .let { list ->
+                    val seenClassDate = hashSetOf<Pair<String, String>>()
+                    list.filter { att ->
+                        val cid = att.classId ?: return@filter true
+                        seenClassDate.add(cid to att.date)
+                    }
+                }
+            val presents = deduplicatedRecords.count { AttendanceStatus.isAttended(it.status) }
+            val absents = deduplicatedRecords.count { AttendanceStatus.isAbsent(it.status) }
+
+            val unmarkedCount = if (semStart == null || courseClasses.isEmpty()) {
+                0
+            } else {
+                val startNonNull: LocalDate = semStart
+                val endLimit = if (semEnd != null && semEnd.isBefore(today)) semEnd else today
+                val scheduledPastSessions = mutableListOf<Pair<String, LocalDate>>()
+                var current: LocalDate = startNonNull
+                while (!current.isAfter(endLimit)) {
+                    val currentStr = current.toString()
+                    if (!holidayDateSet.contains(currentStr)) {
+                        courseClasses.forEach { session ->
+                            if (session.isActiveOnDate(current)) {
+                                val hasPassed = when {
+                                    current.isBefore(today) -> true
+                                    current.isEqual(today) -> {
+                                        val start = runCatching { LocalTime.parse(session.startTime) }.getOrNull()
+                                        start == null || nowTime.isAfter(start)
+                                    }
+                                    else -> false
+                                }
+                                if (hasPassed) scheduledPastSessions.add(Pair(session.id, current))
+                            }
+                        }
+                    }
+                    current = current.plusDays(1)
+                }
+                val markedKeys = deduplicatedRecords.mapNotNull { it.classId?.let { cid -> Pair(cid, it.date) } }.toSet()
+                scheduledPastSessions.count { (classId, date) ->
+                    !markedKeys.contains(Pair(classId, date.toString()))
+                }
+            }
+
+            val totalClasses = presents + absents + unmarkedCount
+            val pct = if (totalClasses > 0) ((presents.toFloat() / totalClasses.toFloat()) * 100f) else 100f
+            val targetReq = course.minAttendanceRequirement ?: 75
+            val targetFraction = targetReq / 100f
+
+            val skipCount = if (totalClasses > 0 && pct >= targetReq && targetFraction > 0f) {
+                kotlin.math.floor((presents - targetFraction * totalClasses) / targetFraction).toInt().coerceAtLeast(0)
+            } else 0
+
+            val attendNeeded = if (totalClasses > 0 && pct < targetReq) {
+                if (targetReq >= 100) (totalClasses - presents).coerceAtLeast(0)
+                else {
+                    val denom = (1f - targetFraction).coerceAtLeast(0.01f)
+                    kotlin.math.ceil((targetFraction * totalClasses - presents) / denom).toInt().coerceAtLeast(0)
+                }
+            } else 0
+
+            return ActionCard.AttendanceRow(
+                courseName = course.name,
+                courseColor = course.color,
+                attended = presents,
+                total = totalClasses,
+                percentage = pct,
+                minRequired = targetReq,
+                presents = presents,
+                absents = absents,
+                unmarked = unmarkedCount,
+                skipCount = skipCount,
+                attendNeeded = attendNeeded
+            )
+        }
+
+        /** Scores readiness (5-100) and produces a clear status label for an upcoming exam/course. */
+        fun computeExamReadinessScore(
+            totalTopics: Int,
+            completedTopics: Int,
+            remainingMinutes: Int,
+            daysUntil: Int?,
+            scheduledRevisions: Int,
+            attendancePct: Float,
+            hasUpcomingExam: Boolean
+        ): Pair<Int, String> {
+            val coveragePct = if (totalTopics > 0) (completedTopics * 100f / totalTopics) else 0f
+            val planBonus = if (scheduledRevisions > 0) 15 else 0
+            val urgencyPenalty = when {
+                daysUntil != null && daysUntil <= 3 && totalTopics > 0 && coveragePct < 70f -> -20
+                daysUntil != null && daysUntil <= 7 && totalTopics == 0 -> -15
+                else -> 0
+            }
+            val readinessScore = if (totalTopics == 0) {
+                (55 + planBonus + urgencyPenalty).coerceIn(15, 95)
+            } else {
+                (coveragePct * 0.78f + planBonus + (attendancePct * 0.08f) + urgencyPenalty).toInt().coerceIn(5, 100)
+            }
+            val statusLabel = when {
+                totalTopics == 0 && hasUpcomingExam -> "No syllabus topics yet"
+                readinessScore >= 80 -> "Exam Ready"
+                daysUntil != null && daysUntil <= 5 && coveragePct < 60f -> "Urgent Revision Needed"
+                scheduledRevisions == 0 && remainingMinutes > 0 -> "Needs Study Blocks"
+                else -> "On Track"
+            }
+            return readinessScore to statusLabel
+        }
+
+        private fun matchesAuditWeekday(rawDay: String, dayName: String): Boolean {
+            val trimmed = rawDay.trim()
+            if (trimmed.equals(dayName, ignoreCase = true)) return true
+            return trimmed.length >= 3 && dayName.startsWith(trimmed.take(3), ignoreCase = true)
+        }
+
+        /** Computes weekly class load per day, time clashes, and best daytime study gap. */
+        fun computeWeeklyAudit(
+            sessions: List<ClassSession>,
+            courses: Map<String, Course>
+        ): ActionCard.WeeklyAuditCard {
+            val daysOrder = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+            val clashes = mutableListOf<String>()
+            var longestGapLabel: String? = null
+            var longestGapMinutes = 0
+
+            val loads = daysOrder.map { dayName ->
+                val daySessions = sessions.filter { s ->
+                    val mode = s.repeatMode.lowercase()
+                    val isRecurringWeeklyOrBiweekly = mode == "weekly" || mode == "bi-weekly" || mode == "biweekly"
+                    !s.isExtra && isRecurringWeeklyOrBiweekly && matchesAuditWeekday(s.dayOfWeek, dayName)
+                }.sortedBy { parseMinutesStatic(it.startTime) ?: 0 }
+
+                val intervals = daySessions.mapNotNull { s ->
+                    val start = parseMinutesStatic(s.startTime) ?: return@mapNotNull null
+                    val end = (parseMinutesStatic(s.endTime) ?: (start + 60)).coerceAtLeast(start + 15)
+                    val isBiweekly = s.repeatMode.equals("bi-weekly", ignoreCase = true) ||
+                        s.repeatMode.equals("biweekly", ignoreCase = true)
+                    val weightedMin = if (isBiweekly) (end - start) / 2 else (end - start)
+                    Pair(Triple(start, end, courses[s.courseId]?.shortName ?: "Class"), weightedMin)
+                }
+
+                for (i in intervals.indices) {
+                    for (j in i + 1 until intervals.size) {
+                        val a = intervals[i].first
+                        val b = intervals[j].first
+                        if (maxOf(a.first, b.first) < minOf(a.second, b.second)) {
+                            clashes += "$dayName: ${a.third} (${formatMinutesStatic(a.first)}) overlaps ${b.third} (${formatMinutesStatic(b.first)})"
+                        }
+                    }
+                }
+
+                if (intervals.isNotEmpty()) {
+                    var cursor = 8 * 60
+                    for ((triple, _) in intervals) {
+                        val (start, end, _) = triple
+                        if (start > cursor && (start - cursor) > longestGapMinutes) {
+                            longestGapMinutes = start - cursor
+                            longestGapLabel = "$dayName ${formatMinutesStatic(cursor)}–${formatMinutesStatic(start)} (${longestGapMinutes / 60}h ${longestGapMinutes % 60}m)"
+                        }
+                        cursor = maxOf(cursor, end)
+                    }
+                    if (20 * 60 > cursor && (20 * 60 - cursor) > longestGapMinutes) {
+                        longestGapMinutes = 20 * 60 - cursor
+                        longestGapLabel = "$dayName ${formatMinutesStatic(cursor)}–20:00 (${longestGapMinutes / 60}h ${longestGapMinutes % 60}m)"
+                    }
+                }
+
+                ActionCard.WeeklyDayLoad(
+                    dayName = dayName.take(3),
+                    classCount = intervals.size,
+                    totalMinutes = intervals.sumOf { it.second }
+                )
+            }
+
+            val totalHours = loads.sumOf { it.totalMinutes } / 60f
+            val peakDay = loads.filter { it.totalMinutes > 0 }.maxByOrNull { it.totalMinutes }
+                ?.let { "${it.dayName} (${"%.1f".format(it.totalMinutes / 60f)}h)" }
+            val lightestDay = loads.filter { it.totalMinutes > 0 }.minByOrNull { it.totalMinutes }
+                ?.let { "${it.dayName} (${"%.1f".format(it.totalMinutes / 60f)}h)" }
+
+            return ActionCard.WeeklyAuditCard(
+                days = loads,
+                totalHours = totalHours,
+                peakDay = peakDay,
+                lightestDay = lightestDay,
+                clashes = clashes,
+                bestStudyWindow = longestGapLabel
+            )
+        }
+    }
+
+    // ── Two-Step Confirmation Registry ────────────────────────────────────────
+
+    private val pendingConfirmationsMutex = kotlinx.coroutines.sync.Mutex()
+    private val pendingConfirmations = mutableMapOf<String, suspend () -> ActionCard>()
+
+    suspend fun stageConfirmation(
+        kind: PendingActionKind,
+        title: String,
+        detail: String,
+        warning: String? = null,
+        confirmLabel: String = "Confirm",
+        cancelLabel: String = "Cancel",
+        isDestructive: Boolean = true,
+        action: suspend () -> ActionCard
+    ): ActionCard.PendingConfirmationCard {
+        val card = ActionCard.PendingConfirmationCard(
+            kind = kind,
+            title = title,
+            detail = detail,
+            warning = warning,
+            confirmLabel = confirmLabel,
+            cancelLabel = cancelLabel,
+            isDestructive = isDestructive
+        )
+        pendingConfirmationsMutex.lock()
+        try {
+            if (pendingConfirmations.size >= 25) {
+                val oldestKey = pendingConfirmations.keys.firstOrNull()
+                if (oldestKey != null) pendingConfirmations.remove(oldestKey)
+            }
+            pendingConfirmations[card.confirmationId] = action
+        } finally {
+            pendingConfirmationsMutex.unlock()
+        }
+        return card
+    }
+
+    suspend fun confirmPendingAction(confirmationId: String): ActionCard? {
+        val action = pendingConfirmationsMutex.lock().let {
+            try {
+                pendingConfirmations.remove(confirmationId)
+            } finally {
+                pendingConfirmationsMutex.unlock()
+            }
+        } ?: return null
+        return action()
+    }
+
+    suspend fun cancelPendingAction(confirmationId: String): Boolean {
+        pendingConfirmationsMutex.lock()
+        return try {
+            pendingConfirmations.remove(confirmationId) != null
+        } finally {
+            pendingConfirmationsMutex.unlock()
+        }
+    }
+
+    suspend fun clearPendingConfirmations() {
+        pendingConfirmationsMutex.lock()
+        try {
+            pendingConfirmations.clear()
+        } finally {
+            pendingConfirmationsMutex.unlock()
+        }
     }
 }
