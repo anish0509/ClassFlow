@@ -2,6 +2,8 @@ package com.anish18.classflow
 
 import com.anish18.classflow.core.ai.ActionCard
 import com.anish18.classflow.core.ai.ActionCardJsonCodec
+import com.anish18.classflow.core.ai.GeminiRestClient
+import com.anish18.classflow.core.ai.GeminiTools
 import com.anish18.classflow.core.ai.ActionExecutor
 import com.anish18.classflow.core.ai.IntentParser
 import com.anish18.classflow.core.ai.SemanticCourseMatcher
@@ -217,5 +219,37 @@ class FlowAiTest {
         val cs202 = Course("2", "Applied Computing II", "CS-202", "Dr. Sen", 3, "B2", "#222222", "sem1")
         val res = SemanticCourseMatcher().findBestCourse(listOf(cs201, cs202), "Applied Computing")
         assertTrue(res is SemanticCourseMatcher.MatchResult.Ambiguous)
+    }
+
+    @Test
+    fun `gemini rest tools expose all 36 declarations and parse function calls preserving signatures`() {
+        val decls = GeminiTools.functionDeclarationsJson
+        assertEquals(36, decls.length())
+        val names = (0 until decls.length()).map { decls.getJSONObject(it).getString("name") }.toSet()
+        assertTrue("deleteClasses" in names)
+        assertTrue("batchImportTimetable" in names)
+        assertTrue("getTodaySchedule" in names)
+
+        val sample = """
+            {
+              "candidates": [{
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {"text": "internal thought", "thought": true},
+                    {"text": "Checking your schedule."},
+                    {"functionCall": {"name": "deleteClasses", "args": {"courseName": "CS-305", "scope": "today"}}, "thoughtSignature": "sig123"}
+                  ]
+                }
+              }]
+            }
+        """.trimIndent()
+        val parsed = GeminiRestClient.parseResponse(sample)
+        assertEquals("Checking your schedule.", parsed.text)
+        assertEquals(1, parsed.functionCalls.size)
+        assertEquals("deleteClasses", parsed.functionCalls[0].name)
+        assertEquals("CS-305", parsed.functionCalls[0].args["courseName"])
+        assertEquals("today", parsed.functionCalls[0].args["scope"])
+        assertEquals("sig123", parsed.modelContent!!.getJSONArray("parts").getJSONObject(2).getString("thoughtSignature"))
     }
 }

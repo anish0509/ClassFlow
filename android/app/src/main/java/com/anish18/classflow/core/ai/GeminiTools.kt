@@ -1,8 +1,50 @@
 package com.anish18.classflow.core.ai
 
-import com.google.ai.client.generativeai.type.Schema
-import com.google.ai.client.generativeai.type.Tool
-import com.google.ai.client.generativeai.type.defineFunction
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal data class ToolParamSpec(
+    val name: String,
+    val type: String,
+    val description: String
+)
+
+private object Schema {
+    fun str(name: String, description: String) = ToolParamSpec(name, "STRING", description)
+    fun int(name: String, description: String) = ToolParamSpec(name, "INTEGER", description)
+}
+
+private fun defineFunction(
+    name: String,
+    description: String,
+    parameters: List<ToolParamSpec>,
+    requiredParameters: List<String> = emptyList()
+): JSONObject = JSONObject().apply {
+    put("name", name)
+    put("description", description)
+    if (parameters.isNotEmpty()) {
+        val props = JSONObject()
+        parameters.forEach { param ->
+            props.put(
+                param.name,
+                JSONObject()
+                    .put("type", param.type)
+                    .put("description", param.description)
+            )
+        }
+        put(
+            "parameters",
+            JSONObject()
+                .put("type", "OBJECT")
+                .put("properties", props)
+                .apply {
+                    if (requiredParameters.isNotEmpty()) {
+                        put("required", JSONArray(requiredParameters))
+                    }
+                }
+        )
+    }
+}
 
 /**
  * Native Gemini Function Declarations for ClassFlow academic operations.
@@ -352,8 +394,7 @@ object GeminiTools {
         requiredParameters = listOf("titleHint")
     )
 
-    val allTools: Tool = Tool(
-        listOf(
+    val allToolDeclarations: List<JSONObject> = listOf(
             addClass,
             batchImportTimetable,
             addCourse,
@@ -391,5 +432,8 @@ object GeminiTools {
             getSyllabusStatus,
             toggleSyllabusTopic
         )
-    )
+
+    val functionDeclarationsJson: JSONArray by lazy {
+        JSONArray().apply { allToolDeclarations.forEach { put(it) } }
+    }
 }

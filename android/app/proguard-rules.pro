@@ -30,11 +30,6 @@
 -keep class * extends dagger.hilt.android.internal.lifecycle.HiltViewModelFactory { *; }
 -keep @dagger.hilt.android.AndroidEntryPoint class * { *; }
 
-# ─── Kotlin / kotlinx.serialization Metadata (R8 full mode) ──────────────────
+# ─── Kotlin Metadata (R8 full mode) ───────────────────────────────────────────
 -keepattributes RuntimeVisibleAnnotations
 -keep class kotlin.Metadata { *; }
-
-# ─── Google Gemini SDK (kotlinx.serialization / reflection internals) ────────
--keep class com.google.ai.client.generativeai.type.** { *; }
--keepclassmembers class com.google.ai.client.generativeai.type.** { *; }
--dontwarn com.google.ai.client.generativeai.**

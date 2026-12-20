@@ -1832,7 +1832,7 @@ fun SettingsScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "• Jetpack Compose & Material 3 (Apache 2.0)\n• Kotlin Coroutines & Flow (Apache 2.0)\n• Dagger Hilt Dependency Injection (Apache 2.0)\n• AndroidX Room & SQLite Engine (Apache 2.0)\n• AndroidX Glance Home Screen Widgets (Apache 2.0)\n• ZXing QR Code & ML Kit Scanning (Apache 2.0)\n• Google Generative AI SDK for Gemini (Apache 2.0)\n• Liquid Glass AGSL Engine & RFC 5545 (.ics) Export",
+                                        text = "• Jetpack Compose & Material 3 (Apache 2.0)\n• Kotlin Coroutines & Flow (Apache 2.0)\n• Dagger Hilt Dependency Injection (Apache 2.0)\n• AndroidX Room & SQLite Engine (Apache 2.0)\n• AndroidX Glance Home Screen Widgets (Apache 2.0)\n• ZXing QR Code & ML Kit Scanning (Apache 2.0)\n• Gemini REST v1beta API Integration\n• Liquid Glass AGSL Engine & RFC 5545 (.ics) Export",
                                         color = TextSecondary,
                                         fontSize = 13.5.sp,
                                         lineHeight = 20.sp

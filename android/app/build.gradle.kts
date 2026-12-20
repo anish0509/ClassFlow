@@ -144,9 +144,6 @@ dependencies {
     // JSON Serialization
     implementation("com.google.code.gson:gson:2.10.1")
 
-    // Google Gemini Generative AI SDK for Android
-    implementation("com.google.ai.client.generativeai:generativeai:0.9.0")
-
     // QR Code generation and decoding
     implementation("com.google.zxing:core:3.5.3")
 

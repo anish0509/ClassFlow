@@ -1,17 +1,14 @@
 package com.anish18.classflow.core.ai
 
 import android.graphics.Bitmap
+import android.util.Base64
 import android.util.Log
 import com.anish18.classflow.core.data.model.AttendanceStatus
 import com.anish18.classflow.core.data.repository.AppSettings
-import com.google.ai.client.generativeai.GenerativeModel
 import kotlinx.coroutines.withTimeout
-import com.google.ai.client.generativeai.type.Content
-import com.google.ai.client.generativeai.type.FunctionResponsePart
-import com.google.ai.client.generativeai.type.TextPart
-import com.google.ai.client.generativeai.type.content
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -42,8 +39,17 @@ class GeminiAssistantClient @Inject constructor(
         } else model
         return try {
             val responseText = withTimeout(15_000L) {
-                val client = GenerativeModel(modelName = resolvedModel, apiKey = trimmedKey)
-                client.generateContent("Reply with only the single word: Connected").text?.trim().orEmpty()
+                val contents = JSONArray().put(
+                    JSONObject()
+                        .put("role", "user")
+                        .put("parts", JSONArray().put(JSONObject().put("text", "Reply with only the single word: Connected")))
+                )
+                GeminiRestClient.generateContent(
+                    apiKey = trimmedKey,
+                    modelName = resolvedModel,
+                    contents = contents,
+                    readTimeoutMs = 15_000
+                ).text?.trim().orEmpty()
             }
             if (responseText.isNotEmpty()) {
                 Result.success("Connected to $resolvedModel")
@@ -258,15 +264,8 @@ class GeminiAssistantClient @Inject constructor(
             |   • NEVER output raw JSON, internal function names, or code blocks to the student unless they explicitly ask for code.
         """.trimMargin()
 
-        val model = GenerativeModel(
-            modelName = modelName,
-            apiKey = apiKey,
-            tools = listOf(GeminiTools.allTools),
-            systemInstruction = Content(parts = listOf(TextPart(systemInstruction)))
-        )
-
         // ── 2. Build Bounded Multi-Turn History with Strict Role Alternation ──
-        val chatHistory = mutableListOf<Content>()
+        val contents = JSONArray()
         val pastMessages = history.filter { it.text.isNotBlank() }
             .let { list ->
                 if (list.isNotEmpty() && list.last().role == ChatMessage.Role.USER && list.last().text.trim() == userText.trim()) {
@@ -283,7 +282,11 @@ class GeminiAssistantClient @Inject constructor(
                 val r = lastRole ?: return
                 val text = buffer.toString().trim()
                 if (text.isNotEmpty()) {
-                    chatHistory.add(Content(role = r, parts = listOf(TextPart(text))))
+                    contents.put(
+                        JSONObject()
+                            .put("role", r)
+                            .put("parts", JSONArray().put(JSONObject().put("text", text)))
+                    )
                 }
                 buffer.setLength(0)
             }
@@ -300,33 +303,54 @@ class GeminiAssistantClient @Inject constructor(
                 }
             }
             flushBufferedTurn()
-            if (chatHistory.lastOrNull()?.role == "user") {
-                chatHistory.removeAt(chatHistory.lastIndex)
+            if (contents.length() > 0 && contents.optJSONObject(contents.length() - 1)?.optString("role") == "user") {
+                contents.remove(contents.length() - 1)
             }
         }
-
-        val chat = model.startChat(chatHistory)
 
         // ── 3. Send User Message & Handle Multi-Step / Batched Function Calling
         val allBitmaps = buildList {
             if (imageBitmap != null) add(imageBitmap)
             addAll(extraImages.take(5))
         }
-        var activeResponse = withTimeout(45_000L) {
-            if (allBitmaps.isNotEmpty()) {
-                val defaultPrompt = if (!documentName.isNullOrBlank()) {
-                    "Analyze this syllabus/schedule document ($documentName). Extract syllabus units & topics or classes and save them for the relevant course."
-                } else {
-                    "Here is an image of my timetable or syllabus. Please analyze and help extract or schedule it."
-                }
-                val userContent = content(role = "user") {
-                    allBitmaps.forEach { image(it) }
-                    text(userText.ifBlank { defaultPrompt })
-                }
-                chat.sendMessage(userContent)
-            } else {
-                chat.sendMessage(userText)
+        val userParts = JSONArray()
+        if (allBitmaps.isNotEmpty()) {
+            allBitmaps.forEach { bmp ->
+                val baos = ByteArrayOutputStream()
+                bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos)
+                val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                userParts.put(
+                    JSONObject().put(
+                        "inlineData",
+                        JSONObject()
+                            .put("mimeType", "image/jpeg")
+                            .put("data", b64)
+                    )
+                )
             }
+            val defaultPrompt = if (!documentName.isNullOrBlank()) {
+                "Analyze this syllabus/schedule document ($documentName). Extract syllabus units & topics or classes and save them for the relevant course."
+            } else {
+                "Here is an image of my timetable or syllabus. Please analyze and help extract or schedule it."
+            }
+            userParts.put(JSONObject().put("text", userText.ifBlank { defaultPrompt }))
+        } else {
+            userParts.put(JSONObject().put("text", userText))
+        }
+        contents.put(
+            JSONObject()
+                .put("role", "user")
+                .put("parts", userParts)
+        )
+
+        var activeResponse = withTimeout(45_000L) {
+            GeminiRestClient.generateContent(
+                apiKey = apiKey,
+                modelName = modelName,
+                contents = contents,
+                systemInstruction = systemInstruction,
+                functionDeclarations = GeminiTools.functionDeclarationsJson
+            )
         }
 
         var primaryCard: ActionCard? = null
@@ -337,7 +361,11 @@ class GeminiAssistantClient @Inject constructor(
             val functionCalls = activeResponse.functionCalls
             if (functionCalls.isEmpty()) break
 
-            val responseParts = mutableListOf<FunctionResponsePart>()
+            activeResponse.modelContent?.let { modelMsg ->
+                contents.put(modelMsg)
+            }
+
+            val responseParts = JSONArray()
             for (call in functionCalls) {
                 val toolExec = executeTool(call.name, call.args, dayOfWeek)
                 lastToolName = call.name
@@ -349,12 +377,31 @@ class GeminiAssistantClient @Inject constructor(
                     }
                 }
                 fallbackLines += toolExec.fallbackText
-                responseParts += FunctionResponsePart(call.name, toolExec.resultJson)
+                responseParts.put(
+                    JSONObject().put(
+                        "functionResponse",
+                        JSONObject()
+                            .put("name", call.name)
+                            .put("response", toolExec.resultJson)
+                    )
+                )
             }
+
+            contents.put(
+                JSONObject()
+                    .put("role", "user")
+                    .put("parts", responseParts)
+            )
 
             val nextTurn = try {
                 withTimeout(45_000L) {
-                    chat.sendMessage(Content(role = "function", parts = responseParts))
+                    GeminiRestClient.generateContent(
+                        apiKey = apiKey,
+                        modelName = modelName,
+                        contents = contents,
+                        systemInstruction = systemInstruction,
+                        functionDeclarations = GeminiTools.functionDeclarationsJson
+                    )
                 }
             } catch (e: Exception) {
                 Log.w("GeminiAssistantClient", "Tool response synthesis fallback used: ${e.message}")
