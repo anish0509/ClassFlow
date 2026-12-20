@@ -10,7 +10,7 @@ ClassFlow iOS is a local-first academic timetable, attendance tracker, task/exam
 - **Today Schedule (`HomeView`)**: Daily chronological timeline with 7-day strip, holiday indicators, shifted classes, and quick attendance marking.
 - **Calendar Views (`WeekView` & `MonthViewGrid`)**: 1-Day, 3-Day, Week (24-hour overlap-lane grid), and Month views with class shifting and task/exam markers.
 - **Courses & Attendance (`ClassesView` & `CourseDetailView`)**: Attendance rings, per-course target goals (`60%–100%`), safe bunk/required-class forecasting, attachments, syllabus unit checklists, and revision planning.
-- **Tasks & Exams (`TasksView`)**: Segmented pending/completed tasks and exams with reminders and swipe actions.
+- **Tasks & Exams (inline on `HomeView` & `CourseDetailView`)**: Due tasks and exams appear directly on the daily timeline and per-course detail views, matching Android (with `classflow://tasks` routing to Home).
 - **Flow AI (`FlowAiView`)**: Offline deterministic assistant plus optional Bring-Your-Own-Key Gemini REST integration (key stored in iOS Keychain) with confirmation gating for destructive/batch actions.
 - **Widgets & Live Activities (`ClassFlowWidget`)**: Home/Lock Screen widgets for Today's Classes and Pending Tasks (App Group timeline snapshots) and Dynamic Island ongoing-class countdowns.
 - **Local Backups & Calendar Export**: Unified `.json` / `.cf1` (gzip + SHA-256 checksum) backups, rotating local auto-backups (`AutoBackupManager`), QR import/export, and RFC 5545 `.ics` export. Strictly local-first — no cloud accounts, no analytics, and no LAN sync server.

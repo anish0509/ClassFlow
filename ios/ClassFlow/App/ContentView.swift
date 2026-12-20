@@ -144,8 +144,6 @@ public struct ContentView: View {
                     FlowAiView()
                 case .courseDetail(let course):
                     CourseDetailView(course: course)
-                case .tasks:
-                    TasksView()
                 }
             }
             .preferredColorScheme(theme.isDarkMode ? .dark : .light)

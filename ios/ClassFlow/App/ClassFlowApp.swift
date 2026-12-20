@@ -23,7 +23,9 @@ public func handleIncomingURL(_ url: URL) {
         nav.isSettingsSearchOpen = true
         nav.settingsSearchQuery = query
     } else if host == "tasks" {
-        nav.activeSheet = .tasks
+        // Match Android: tasks & exams live inline on the Home timeline
+        nav.activeSheet = nil
+        nav.selectTab(0)
     } else if host == "ai" {
         nav.activeSheet = .ai
     } else if host == "course" {

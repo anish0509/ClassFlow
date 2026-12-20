@@ -31,7 +31,6 @@
 		9937F79830E94AC7841AC8C1 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B18826FBEC034E228E14C143 /* ContentView.swift */; };
 		B11E48301548483B89912001 /* AppleGlassSDK.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E48301548483B89912001 /* AppleGlassSDK.swift */; };
 		B22E48301548483B89912002 /* NavigationCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A22E48301548483B89912002 /* NavigationCoordinator.swift */; };
-		B46C28A554674695933E292C /* TasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71F05825E2E9400ABF7A05D2 /* TasksView.swift */; };
 		C11E48301548483B89912002 /* AddExamDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912002 /* AddExamDialog.swift */; };
 		C11E48301548483B89912003 /* AddSemesterDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912003 /* AddSemesterDialog.swift */; };
 		C11E48301548483B89912004 /* AddHolidayDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912004 /* AddHolidayDialog.swift */; };
@@ -139,7 +138,6 @@
 		62E1C9BBF4BA446AB7329AED /* ThemeManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeManager.swift; sourceTree = "<group>"; };
 		6898783535C2444CA144FC73 /* AddTaskDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddTaskDialog.swift; sourceTree = "<group>"; };
 		68C930C63EA14739B64A69DC /* ClassFlow.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ClassFlow.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		71F05825E2E9400ABF7A05D2 /* TasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksView.swift; sourceTree = "<group>"; };
 		7CAE5FD82D014C8784B1EAD0 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		7DED6DA16B4D4D9291BC962F /* LiquidGlassModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidGlassModifier.swift; sourceTree = "<group>"; };
 		8EC555992A264F7C8203DD5A /* FlowAiView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiView.swift; sourceTree = "<group>"; };
@@ -291,7 +289,6 @@
 		6936C37EC43B431F9A00634C /* Tasks */ = {
 			isa = PBXGroup;
 			children = (
-				71F05825E2E9400ABF7A05D2 /* TasksView.swift */,
 			);
 			path = Tasks;
 			sourceTree = "<group>";
@@ -669,7 +666,6 @@
 				01AFF62D9E7941ACA52912AC /* WeekView.swift in Sources */,
 				C6DE19C906CC46DBA008D939 /* ClassesView.swift in Sources */,
 				D50E452595374B07BCF2A7CE /* CourseDetailView.swift in Sources */,
-				B46C28A554674695933E292C /* TasksView.swift in Sources */,
 				C791AC8DF1934B83BE9C5282 /* SettingsView.swift in Sources */,
 				14BC5092FF204B3C957C4021 /* TimetableQR.swift in Sources */,
 				80DF15F27BBB4FE0AF23523D /* FlowAiView.swift in Sources */,

@@ -11,7 +11,6 @@ public enum ActiveSheet: Identifiable, Equatable {
     case editExam(ExamItem)
     case addSemester
     case addHoliday
-    case tasks
     case ai
     case courseDetail(Course)
     
@@ -27,7 +26,6 @@ public enum ActiveSheet: Identifiable, Equatable {
         case .editExam(let e): return "editExam_\(e.id)"
         case .addSemester: return "addSemester"
         case .addHoliday: return "addHoliday"
-        case .tasks: return "tasks"
         case .ai: return "ai"
         case .courseDetail(let c): return "course_\(c.id)"
         }
