@@ -262,8 +262,12 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
         val prt = portal
         if (warp && prt != null) {
             prt.setFloatUniform("nodeOrigin", foregroundRect.left.toFloat(), foregroundRect.top.toFloat())
-            prt.setFloatUniform("height", state.lensHeight)
-            prt.setFloatUniform("amount", state.lensAmount * state.config.refraction)
+            val portalFade = state.surfaceOpacity.coerceIn(0f, 1f)
+            val portalHeight = min(state.lensHeight, 24f * density)
+            val portalAmount = (state.lensAmount * 0.28f * state.config.refraction * portalFade)
+                .coerceIn(-14f * density, 14f * density)
+            prt.setFloatUniform("height", portalHeight)
+            prt.setFloatUniform("amount", portalAmount)
             val bend = RenderEffect.createRuntimeShaderEffect(prt, "content")
             foregroundNode.setRenderEffect(
                 if (portalBlur > 0.01f) {

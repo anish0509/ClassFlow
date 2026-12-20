@@ -1486,69 +1486,71 @@ fun WeekViewScreen(
         }
         val menuSessionTime = menuSession?.let { "${it.startTime.take(5)}–${it.endTime.take(5)}" } ?: ""
 
-        AttendanceDialog(
-            currentStatus = menuAttendanceRecord?.status,
-            isFuture = menuDate.isAfter(LocalDate.now()),
-            visible = showAttendanceMenu && menuSession != null,
-            anchorBounds = selectedBlockBounds,
-            courseName = menuCourse?.shortName?.ifBlank { menuCourse.name } ?: menuCourse?.name,
-            courseColorHex = menuCourse?.color,
-            sessionTime = menuSessionTime,
-            sessionRoom = menuSession?.room,
-            isExtraClass = menuSession != null && (menuSession.isExtra || menuSession.repeatMode == "once"),
-            isShiftedIn = menuShiftedInRecord != null,
-            showAnchorContent = selectedBlockShowAnchorSeed,
-            onDeleteExtraClass = {
-                showAttendanceMenu = false
-                if (menuSession != null) pendingDeleteClass = menuSession
-            },
-            backdrop = combinedBackdrop,
-            modifier = Modifier.zIndex(9999f),
-            onDismissRequest = {
-                showAttendanceMenu = false
-            },
-            onOriginVisibilityChanged = { hidden ->
-                isAttendanceOriginHidden = hidden
-            },
-            onDismissFinished = {
-                isAttendanceOriginHidden = false
-                activeBlockKey = null
-                selectedClassForMenu = null
-                selectedBlockBounds = null
-            },
-            onMarkAttendance = { status ->
-                if (menuSession != null) {
-                    viewModel.markAttendance(menuSession, menuDateStr, status)
+        androidx.compose.runtime.key(activeBlockKey) {
+            AttendanceDialog(
+                currentStatus = menuAttendanceRecord?.status,
+                isFuture = menuDate.isAfter(LocalDate.now()),
+                visible = showAttendanceMenu && menuSession != null,
+                anchorBounds = selectedBlockBounds,
+                courseName = menuCourse?.shortName?.ifBlank { menuCourse.name } ?: menuCourse?.name,
+                courseColorHex = menuCourse?.color,
+                sessionTime = menuSessionTime,
+                sessionRoom = menuSession?.room,
+                isExtraClass = menuSession != null && (menuSession.isExtra || menuSession.repeatMode == "once"),
+                isShiftedIn = menuShiftedInRecord != null,
+                showAnchorContent = selectedBlockShowAnchorSeed,
+                onDeleteExtraClass = {
                     showAttendanceMenu = false
-                }
-            },
-            onClearAttendance = {
-                if (menuSession != null) {
-                    viewModel.removeAttendance(menuSession.id, menuDateStr)
+                    if (menuSession != null) pendingDeleteClass = menuSession
+                },
+                backdrop = combinedBackdrop,
+                modifier = Modifier.zIndex(9999f),
+                onDismissRequest = {
                     showAttendanceMenu = false
-                }
-            },
-            onShiftClick = {
-                if (menuSession != null) {
-                    selectedClassForShift = menuSession to menuDate
-                    showShiftModal = true
+                },
+                onOriginVisibilityChanged = { hidden ->
+                    isAttendanceOriginHidden = hidden
+                },
+                onDismissFinished = {
+                    isAttendanceOriginHidden = false
+                    activeBlockKey = null
+                    selectedClassForMenu = null
+                    selectedBlockBounds = null
+                },
+                onMarkAttendance = { status ->
+                    if (menuSession != null) {
+                        viewModel.markAttendance(menuSession, menuDateStr, status)
+                        showAttendanceMenu = false
+                    }
+                },
+                onClearAttendance = {
+                    if (menuSession != null) {
+                        viewModel.removeAttendance(menuSession.id, menuDateStr)
+                        showAttendanceMenu = false
+                    }
+                },
+                onShiftClick = {
+                    if (menuSession != null) {
+                        selectedClassForShift = menuSession to menuDate
+                        showShiftModal = true
+                        showAttendanceMenu = false
+                    }
+                },
+                onRestoreShift = {
+                    if (menuSession != null) {
+                        viewModel.restoreShiftClassSession(menuSession, menuDate)
+                        showAttendanceMenu = false
+                    }
+                },
+                onCourseDetailsClick = {
+                    val cId = menuSession?.courseId
                     showAttendanceMenu = false
+                    if (!cId.isNullOrBlank()) {
+                        onCourseClick(cId)
+                    }
                 }
-            },
-            onRestoreShift = {
-                if (menuSession != null) {
-                    viewModel.restoreShiftClassSession(menuSession, menuDate)
-                    showAttendanceMenu = false
-                }
-            },
-            onCourseDetailsClick = {
-                val cId = menuSession?.courseId
-                showAttendanceMenu = false
-                if (!cId.isNullOrBlank()) {
-                    onCourseClick(cId)
-                }
-            }
-        )
+            )
+        }
 
         val shiftPair = selectedClassForShift
         val shiftSession = shiftPair?.first

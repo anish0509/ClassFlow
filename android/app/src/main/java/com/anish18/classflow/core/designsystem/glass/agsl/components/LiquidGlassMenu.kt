@@ -332,6 +332,7 @@ fun LiquidGlassMenu(
     val latestContent by rememberUpdatedState(content)
 
     val finishCallback: () -> Unit = {
+        activeMenuHost?.remove(menuKey)
         sessionAlive = false
         latestOnOriginVisibilityChanged?.invoke(false)
         latestOnCollapseFinished?.invoke()
@@ -715,9 +716,12 @@ private fun LiquidGlassMenuOverlaySurface(
                     plateHeight.advance(seconds)
                     plateAlpha.advance(seconds)
                     jelly.advance(seconds * speed)
-                    frameTick++
 
-                    !expanded && motionDone && plateAlpha.isSettled && plateTop.isSettled && plateHeight.isSettled && jelly.isSettled
+                    val isFinished = !expanded && motionDone && plateAlpha.isSettled && plateTop.isSettled && plateHeight.isSettled && jelly.isSettled
+                    if (!isFinished) {
+                        frameTick++
+                    }
+                    isFinished
                 }
                 if (finished) {
                     latestSettledCallback()
@@ -787,9 +791,16 @@ private fun LiquidGlassMenuOverlaySurface(
                                         )
                                     }
                                     if (anchorBorderColor.isSpecified) {
+                                        val halfStroke = strokePx / 2f
+                                        val borderRadius = (anchorRadiusPx - halfStroke).coerceAtLeast(0f)
                                         drawRoundRect(
                                             color = anchorBorderColor,
-                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(anchorRadiusPx, anchorRadiusPx),
+                                            topLeft = Offset(halfStroke, halfStroke),
+                                            size = Size(
+                                                (size.width - strokePx).coerceAtLeast(0f),
+                                                (size.height - strokePx).coerceAtLeast(0f),
+                                            ),
+                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(borderRadius, borderRadius),
                                             style = Stroke(width = strokePx),
                                         )
                                     }
@@ -1018,13 +1029,15 @@ private fun LiquidGlassMenuOverlaySurface(
                 surfaceState.smoothing = frame.smoothing
                 surfaceState.lensHeight = frame.lensHeight
                 surfaceState.lensAmount = frame.lensAmount
-                surfaceState.materialProgress = frame.contentProgress
-                surfaceState.surfaceOpacity = if (popoverMode) frame.surfaceOpacity else if (hasTrigger) 1f else frame.contentProgress
+                val progress = frame.contentProgress
+                val glassFadeT = (progress / 0.18f).coerceIn(0f, 1f)
+                val glassFade = glassFadeT * glassFadeT * (3f - 2f * glassFadeT)
+                surfaceState.materialProgress = progress
+                surfaceState.surfaceOpacity = if (popoverMode) frame.surfaceOpacity else if (hasTrigger) glassFade else progress
                 surfaceState.dark = isDark
                 surfaceState.config = effectiveConfig
                 surfaceState.trigger = triggerConfig
 
-                val progress = frame.contentProgress
                 val glow = jelly.glowValue * effectiveConfig.shine * progress
                 if (glow > 0.001f) {
                     surfaceState.pressX = jelly.lightPositionX
@@ -1034,7 +1047,7 @@ private fun LiquidGlassMenuOverlaySurface(
                     surfaceState.pressLift = MenuLift * glow
                     surfaceState.rimLift = MenuRimLift * glow
                 } else {
-                    val tGlow = if (popoverMode) (1f - frame.rowsOpacity) * 0.55f * triggerConfig.shine else (1f - progress) * triggerConfig.shine
+                    val tGlow = if (popoverMode) (1f - frame.rowsOpacity) * 0.55f * triggerConfig.shine else (1f - progress) * glassFade * triggerConfig.shine
                     surfaceState.pressX = if (popoverMode) shownBounds.centerX() else localSource.centerX()
                     surfaceState.pressY = if (popoverMode) shownBounds.centerY() else localSource.centerY()
                     surfaceState.pressRadius = TriggerLightRadiusDp * composeDensity.density
@@ -1162,7 +1175,7 @@ private fun LiquidGlassMenuOverlaySurface(
                 renderer.drawForeground(
                     canvas = nativeCanvas,
                     state = surfaceState,
-                    warp = animating,
+                    warp = animating && (!hasTrigger || glassFade > 0.02f),
                     portalBlur = frame.portalBlur * effectiveConfig.morphBlur,
                 ) { recording ->
                     if (hasTrigger && frame.sourceOpacity > 0.001f) recording.drawRenderNode(tNode)

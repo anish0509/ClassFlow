@@ -849,77 +849,79 @@ fun HomeScreen(
         }
         val currentCourse = remember(courses, currentCourseId) { courses.find { it.id == currentCourseId } }
 
-        AttendanceDialog(
-            currentStatus = currentStatus,
-            isFuture = isFuture,
-            visible = showOptionsDialog && classSession != null,
-            anchorBounds = selectedBadgeBounds ?: selectedCardBounds,
-            courseName = currentCourse?.shortName?.ifBlank { currentCourse.name } ?: currentCourse?.name,
-            courseColorHex = currentCourse?.color,
-            sessionTime = sessionTime,
-            sessionRoom = classSession?.room,
-            isExtraClass = classSession?.isExtra ?: false,
-            isShiftedIn = shiftedInRecord != null,
-            onDeleteExtraClass = {
-                showOptionsDialog = false
-                if (classSession != null) pendingDeleteExtraClass = classSession
-            },
-            backdrop = combinedAttendanceBackdrop,
-            modifier = Modifier.zIndex(9999f),
-            onDismissRequest = {
-                autoDismissJob?.cancel()
-                showOptionsDialog = false
-            },
-            onOriginVisibilityChanged = { hidden ->
-                isAttendanceOriginHidden = hidden
-            },
-            onDismissFinished = {
-                isAttendanceOriginHidden = false
-                activeAttendanceCardKey = null
-                selectedClassForOptions = null
-            },
-            onMarkAttendance = { status ->
-                if (classSession != null) {
-                    viewModel.markAttendance(classSession.id, classSession.courseId, dateStr, status)
+        androidx.compose.runtime.key(activeAttendanceCardKey) {
+            AttendanceDialog(
+                currentStatus = currentStatus,
+                isFuture = isFuture,
+                visible = showOptionsDialog && classSession != null,
+                anchorBounds = selectedBadgeBounds ?: selectedCardBounds,
+                courseName = currentCourse?.shortName?.ifBlank { currentCourse.name } ?: currentCourse?.name,
+                courseColorHex = currentCourse?.color,
+                sessionTime = sessionTime,
+                sessionRoom = classSession?.room,
+                isExtraClass = classSession?.isExtra ?: false,
+                isShiftedIn = shiftedInRecord != null,
+                onDeleteExtraClass = {
+                    showOptionsDialog = false
+                    if (classSession != null) pendingDeleteExtraClass = classSession
+                },
+                backdrop = combinedAttendanceBackdrop,
+                modifier = Modifier.zIndex(9999f),
+                onDismissRequest = {
                     autoDismissJob?.cancel()
                     showOptionsDialog = false
-                }
-            },
-            onClearAttendance = {
-                if (classSession != null) {
-                    viewModel.removeAttendance(classSession.id, dateStr)
-                    autoDismissJob?.cancel()
+                },
+                onOriginVisibilityChanged = { hidden ->
+                    isAttendanceOriginHidden = hidden
+                },
+                onDismissFinished = {
+                    isAttendanceOriginHidden = false
+                    activeAttendanceCardKey = null
+                    selectedClassForOptions = null
+                },
+                onMarkAttendance = { status ->
+                    if (classSession != null) {
+                        viewModel.markAttendance(classSession.id, classSession.courseId, dateStr, status)
+                        autoDismissJob?.cancel()
+                        showOptionsDialog = false
+                    }
+                },
+                onClearAttendance = {
+                    if (classSession != null) {
+                        viewModel.removeAttendance(classSession.id, dateStr)
+                        autoDismissJob?.cancel()
+                        showOptionsDialog = false
+                    }
+                },
+                onShiftClick = {
+                    if (classSession != null) {
+                        selectedClassForShift = classSession
+                        showShiftModal = true
+                        showOptionsDialog = false
+                    }
+                },
+                onRestoreShift = {
+                    if (classSession != null) {
+                        viewModel.restoreShiftClassSession(classSession, selectedDate)
+                        showOptionsDialog = false
+                    }
+                },
+                onCourseDetailsClick = {
+                    val courseId = classSession?.courseId
                     showOptionsDialog = false
-                }
-            },
-            onShiftClick = {
-                if (classSession != null) {
-                    selectedClassForShift = classSession
-                    showShiftModal = true
-                    showOptionsDialog = false
-                }
-            },
-            onRestoreShift = {
-                if (classSession != null) {
-                    viewModel.restoreShiftClassSession(classSession, selectedDate)
-                    showOptionsDialog = false
-                }
-            },
-            onCourseDetailsClick = {
-                val courseId = classSession?.courseId
-                showOptionsDialog = false
-                if (!courseId.isNullOrBlank()) {
-                    onCourseClick(courseId)
-                }
-            },
-            attachments = sessionAttachments,
-            onAddAttachment = { uri ->
-                if (classSession != null) {
-                    viewModel.addAttachmentForSession(classSession.courseId, uri, context, dateStr, sessionTime)
-                }
-            },
-            onDeleteAttachment = { att -> viewModel.deleteAttachment(att) }
-        )
+                    if (!courseId.isNullOrBlank()) {
+                        onCourseClick(courseId)
+                    }
+                },
+                attachments = sessionAttachments,
+                onAddAttachment = { uri ->
+                    if (classSession != null) {
+                        viewModel.addAttachmentForSession(classSession.courseId, uri, context, dateStr, sessionTime)
+                    }
+                },
+                onDeleteAttachment = { att -> viewModel.deleteAttachment(att) }
+            )
+        }
 
         val shiftSession = selectedClassForShift
         val shiftCourse = remember(courses, shiftSession?.courseId) {

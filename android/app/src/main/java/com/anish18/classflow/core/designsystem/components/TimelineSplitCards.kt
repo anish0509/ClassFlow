@@ -337,7 +337,7 @@ fun TimelineActionPillContent(
 ) {
     val labelTextColor = if (isEmphasized) tint else TextPrimary
     Row(
-        modifier = modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+        modifier = modifier.padding(horizontal = 9.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -345,11 +345,12 @@ fun TimelineActionPillContent(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(12.dp)
+            modifier = Modifier.size(11.5.dp)
         )
         Text(
             text = text,
-            fontSize = 11.5.sp,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = InterFontFamily,
             color = labelTextColor,
@@ -360,7 +361,7 @@ fun TimelineActionPillContent(
                 imageVector = Icons.Default.KeyboardArrowDown,
                 contentDescription = null,
                 tint = (if (isEmphasized) tint else TextSecondary).copy(alpha = 0.85f),
-                modifier = Modifier.size(11.5.dp)
+                modifier = Modifier.size(11.dp)
             )
         }
     }
@@ -387,7 +388,6 @@ fun TimelineActionPillLabel(
     )
     val pillModifier = modifier
         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-        .then(if (onPillBounds != null) Modifier.onGloballyPositioned { if (it.isAttached) onPillBounds(it.boundsInWindow()) } else Modifier)
         .graphicsLayer {
             with(pillMotion) { applyTransform() }
             if (isHidden) alpha = 0f
@@ -410,6 +410,13 @@ fun TimelineActionPillLabel(
     ) {
         Surface(
             modifier = Modifier
+                .then(
+                    if (onPillBounds != null) {
+                        Modifier.onGloballyPositioned {
+                            if (it.isAttached) onPillBounds(it.boundsInWindow())
+                        }
+                    } else Modifier
+                )
                 .clip(CircleShape)
                 .then(pillMotion.highlightModifier { CircleShape }),
             shape = CircleShape,
@@ -696,7 +703,7 @@ fun ClassSessionGlassCard(
                         color = TextPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(end = 4.dp)
+                        modifier = Modifier.padding(top = 1.dp, end = 4.dp)
                     )
 
                     if (professor != null) {
@@ -791,7 +798,7 @@ fun ClassSessionGlassCard(
                         onClick = onActionPillClick,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .offset(y = (-13).dp)
+                            .offset(y = (-12).dp)
                     )
                 }
             }

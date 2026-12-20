@@ -111,8 +111,8 @@ fun AttendanceDialog(
         backdrop = liquidBackdrop,
         width = 216.dp,
         cornerRadius = 34.dp,
-        anchorSurfaceColor = pillStyle.tint.copy(alpha = if (pillStyle.isEmphasized) 0.16f else 0.12f),
-        anchorBorderColor = pillStyle.tint.copy(alpha = 0.32f),
+        anchorSurfaceColor = pillStyle.tint.copy(alpha = if (pillStyle.isEmphasized) 0.17f else 0.14f),
+        anchorBorderColor = pillStyle.tint.copy(alpha = 0.34f),
         anchorContent = if (showAnchorContent) {
             {
                 TimelineActionPillContent(
@@ -146,7 +146,7 @@ fun AttendanceDialog(
                 maxLines = 2,
                 modifier = Modifier
                     .liquidMenuItemReveal(rowIndex++)
-                    .padding(start = 48.dp, end = 18.dp, top = 8.dp, bottom = 8.dp)
+                    .padding(start = 48.dp, end = 18.dp, top = 10.dp, bottom = 8.dp)
             )
         }
 

@@ -308,16 +308,16 @@ internal class GlassMotion {
 
     private fun visuallyCollapsed(): Boolean {
         val shell = frame.sourceLobe
-        val epsilon = density * 0.5f
+        val epsilon = density * 0.75f
         if (abs(shell.left - source.left) > epsilon || abs(shell.top - source.top) > epsilon ||
             abs(shell.right - source.right) > epsilon || abs(shell.bottom - source.bottom) > epsilon
         ) return false
         val incoming = frame.bounds
         return incoming.left >= source.left - epsilon && incoming.top >= source.top - epsilon &&
             incoming.right <= source.right + epsilon && incoming.bottom <= source.bottom + epsilon &&
-            frame.contentProgress < 0.02f && frame.sourceOpacity > 0.98f &&
+            frame.contentProgress < 0.03f && frame.sourceOpacity > 0.93f &&
             abs(kick.value) < epsilon && abs(sourceKick.value) < epsilon &&
-            frame.smoothing < epsilon && lens.value < 0.02f
+            frame.smoothing < density * 1.5f && lens.value < 0.08f
     }
 
     private fun pressedCenterX(): Float =
@@ -378,7 +378,8 @@ internal class GlassMotion {
         frame.sourceRadius = min(sw, sh) / 2f
         frame.smoothing = max(smoothing.value, 0f)
         frame.sourceOpacity = sourceValue
-        frame.sourceBlur = 4f * density * (1f - sourceValue)
+        val srcBlurFactor = ((0.92f - sourceValue) / 0.92f).coerceIn(0f, 1f)
+        frame.sourceBlur = 4f * density * srcBlurFactor
         frame.sourceZoom = zoom
         val reveal = rowsReveal.value.coerceIn(0f, 1f)
         frame.rowsOpacity = reveal
@@ -496,8 +497,8 @@ internal class GlassMotion {
         const val PortalBlur = 6f
         const val CorrectionDelay = 0.1f * GeometrySpeed
         const val SmoothingReleaseDelay = 0.3f * GeometrySpeed
-        const val EjectOpticalReleaseDelay = 0.12f * GeometrySpeed
-        const val AbsorbOpticalReleaseDelay = 0.1f * GeometrySpeed
+        const val EjectOpticalReleaseDelay = 0.08f * GeometrySpeed
+        const val AbsorbOpticalReleaseDelay = 0.08f * GeometrySpeed
         const val AbsorbEjecteeUnkickDelay = 0.1f * GeometrySpeed
         const val AbsorbSourceUnkickDelay = 0.15f * GeometrySpeed
         const val AbsorbSmoothingReleaseDelay = 0.1f * GeometrySpeed
@@ -508,8 +509,8 @@ internal class GlassMotion {
         val BlurInSpring = GlassSpringSpec(1f, 0.3f * GeometrySpeed)
         val BlurOutSpring = GlassSpringSpec(0.8f, 0.45f * GeometrySpeed)
         val LensOnSpring = GlassSpringSpec(1f, 0.2f * GeometrySpeed)
-        val EjectLensOffSpring = GlassSpringSpec(1f, 0.6f * GeometrySpeed)
-        val AbsorbLensOffSpring = GlassSpringSpec(1f, 0.4f * GeometrySpeed)
+        val EjectLensOffSpring = GlassSpringSpec(1f, 0.32f * GeometrySpeed)
+        val AbsorbLensOffSpring = GlassSpringSpec(1f, 0.28f * GeometrySpeed)
         val AbsorbContentSpring = GlassSpringSpec(1f, 0.15f)
         val RowsRevealSpring = GlassSpringSpec(1f, 0.3f)
         val AbsorbSmoothingSpring = GlassSpringSpec(1f, 0.1f * GeometrySpeed)
