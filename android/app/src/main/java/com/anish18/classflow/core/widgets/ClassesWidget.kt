@@ -78,8 +78,9 @@ class ClassesWidget : GlanceAppWidget() {
                     val sessionById = allSessions.associateBy { it.id }
                     val todayAttendances = db.attendanceDao().getAttendanceForDateOrShiftedTo(todayDateStr)
                     val attByClassToday = todayAttendances
-                        .filter { it.date == todayDateStr && it.classId != null }
-                        .associateBy { it.classId!! }
+                        .filter { it.date == todayDateStr }
+                        .mapNotNull { att -> att.classId?.let { it to att } }
+                        .toMap()
 
                     val resolvedClasses = mutableListOf<ClassSession>()
                     val attMap = mutableMapOf<String, String>()

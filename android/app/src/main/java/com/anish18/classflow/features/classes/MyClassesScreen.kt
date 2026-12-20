@@ -87,8 +87,11 @@ internal fun computeCourseAttendanceStats(
         val manualLogs = courseAttendanceLogs.filter { it.classId.isNullOrBlank() }
         addAll(manualLogs)
         val byClassAndDate = courseAttendanceLogs
-            .filter { !it.classId.isNullOrBlank() }
-            .groupBy { it.classId!! to it.date.trim() }
+            .mapNotNull { att ->
+                val classId = att.classId?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                (classId to att.date.trim()) to att
+            }
+            .groupBy({ it.first }, { it.second })
         byClassAndDate.values.forEach { records ->
             records.maxByOrNull { parseMarkedAtEpochMillis(it.markedAt) }?.let { add(it) }
         }
@@ -116,8 +119,10 @@ internal fun computeCourseAttendanceStats(
                 .map { it.date.trim() }
                 .toSet()
             val markedKeys = dedupedLogs
-                .filter { !it.classId.isNullOrBlank() }
-                .map { it.classId!! to it.date.trim() }
+                .mapNotNull { att ->
+                    val classId = att.classId?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    classId to att.date.trim()
+                }
                 .toSet()
             val nowMinutes = nowTime.hour * 60 + nowTime.minute
 

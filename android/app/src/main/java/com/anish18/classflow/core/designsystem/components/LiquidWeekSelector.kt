@@ -123,7 +123,8 @@ fun LiquidWeekSelector(
                     prevTimeNs = nowNs
                     if (rawPos != null) {
                         val clamped = rawPos.coerceIn(0f, (weekDays.size - 1).coerceAtLeast(0).toFloat())
-                        val instantVel = if (prevPos != null) (clamped - prevPos!!) / dt else 0f
+                        val lastPos = prevPos
+                        val instantVel = if (lastPos != null) (clamped - lastPos) / dt else 0f
                         prevPos = clamped
                         currentPosAnim.snapTo(clamped)
                         decayJob?.cancel()

@@ -750,7 +750,8 @@ fun WeekViewScreen(
                                                     }
                                                 }
                                                 dayTimedTasks.forEach { task ->
-                                                    val sMin = timeToMinutes(task.dueTime!!)
+                                                    val due = task.dueTime ?: return@forEach
+                                                    val sMin = timeToMinutes(due)
                                                     if (sMin >= 0) {
                                                         add(WeekGridItem.TaskItem(task, "task_${task.id}", sMin, sMin + 30))
                                                     }

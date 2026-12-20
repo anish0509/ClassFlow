@@ -842,7 +842,7 @@ fun WheelOptionPickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit
 ) {
-    var selectedIndex by remember { mutableStateOf(initialIndex) }
+    var selectedIndex by remember { mutableIntStateOf(initialIndex) }
     
     // Reset selectedIndex when picker becomes visible
     LaunchedEffect(visible) {

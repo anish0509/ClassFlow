@@ -45,9 +45,14 @@ public struct ClassesView: View {
                             ForEach(Array(store.courses.enumerated()), id: \.element.id) { index, course in
                                 let percentage = store.attendancePercentage(for: course.id)
                                 let goal = course.minAttendanceRequirement ?? store.minAttendanceGoal
-                                let statusColor = ringColor(for: percentage, target: goal)
                                 let forecast = store.bunkForecast(for: course.id)
                                 let breakdown = store.attendanceBreakdown(for: course.id)
+                                let hasHeldClasses = breakdown.totalHeld > 0
+                                let ringPercentage = hasHeldClasses ? percentage : 0
+                                let statusColor = hasHeldClasses
+                                    ? ringColor(for: percentage, target: goal)
+                                    : Color(red: 0.56, green: 0.56, blue: 0.58)
+                                let a11yPct = hasHeldClasses ? "\(Int(round(percentage))) percent attendance" : "no classes held yet"
 
                                 Button(action: {
                                     ThemeManager.shared.triggerHaptic()
@@ -55,7 +60,7 @@ public struct ClassesView: View {
                                 }) {
                                     CourseAttendanceGlassCard(
                                         course: course,
-                                        percentage: percentage,
+                                        percentage: ringPercentage,
                                         goal: goal,
                                         statusColor: statusColor,
                                         forecast: forecast,
@@ -65,7 +70,7 @@ public struct ClassesView: View {
                                 }
                                 .buttonStyle(CourseCardPressStyle())
                                 .suppressFocusRing()
-                                .accessibilityLabel("\(course.name), \(Int(round(percentage))) percent attendance, \(statusBadgeLabel(for: forecast, breakdown: breakdown, goal: goal))")
+                                .accessibilityLabel("\(course.name), \(a11yPct), \(statusBadgeLabel(for: forecast, breakdown: breakdown, goal: goal))")
                                 .accessibilityHint("Opens course details")
                             }
                         }

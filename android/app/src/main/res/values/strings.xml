@@ -2,4 +2,8 @@
   <string name="app_name">ClassFlow</string>
   <string name="widget_timetablewidget_description" translatable="false">Shows your next class and today\'s schedule</string>
   <string name="widget_tasks_description" translatable="false">Shows your pending tasks and deadlines</string>
+  <string name="widget_classes_title" translatable="false">TODAY\'S CLASSES</string>
+  <string name="widget_classes_empty" translatable="false">You\'re all clear! ✨</string>
+  <string name="widget_tasks_title" translatable="false">PENDING TASKS</string>
+  <string name="widget_tasks_empty" translatable="false">All tasks completed! 🎉</string>
 </resources>

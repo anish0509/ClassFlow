@@ -675,8 +675,9 @@ object AlarmScheduler {
             .sortedBy { parseMarkedAtEpochMillis(it.markedAt) }
             .associateBy { "${it.classId}|${it.date.trim()}" }
         val shiftedByDestDate = attendances
-            .filter { AttendanceStatus.isShifted(it.status) && !it.shiftedToDate.isNullOrBlank() }
-            .groupBy { it.shiftedToDate!!.trim() }
+            .filter { AttendanceStatus.isShifted(it.status) }
+            .mapNotNull { att -> att.shiftedToDate?.trim()?.takeIf { it.isNotEmpty() }?.let { it to att } }
+            .groupBy({ it.first }, { it.second })
 
         fun activeRangesForDate(date: LocalDate): List<ClassTimeRange> {
             if (!isDateWithinSemester(date, activeSemester)) return emptyList()
@@ -725,7 +726,7 @@ object AlarmScheduler {
         val anyClassActiveNow = activeToday || activeTomorrowPreBuffer || activeFromYesterday
 
         val triggers = mutableListOf<StudyModeBlockTrigger>()
-        val scheduledSlotsPerDay = IntArray(8) { 0 }
+        val scheduledSlotsPerDay = IntArray(8)
         val maxHorizonEnd = minOf(scanLimit, scanStart.plusDays(14))
         var cursor = scanStart
         while (!cursor.isAfter(maxHorizonEnd) && triggers.size < 40) {

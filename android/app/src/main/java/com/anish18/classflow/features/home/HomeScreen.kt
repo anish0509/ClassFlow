@@ -349,9 +349,10 @@ fun HomeScreen(
                 }
 
                 val classesForTargetDate = remember(targetDate, classes, attendance, activeSemester) {
-                    if (activeSemester != null) {
+                    val semester = activeSemester
+                    if (semester != null) {
                         val dateStr = targetDate.toString()
-                        if (dateStr < activeSemester!!.startDate || dateStr > activeSemester!!.endDate) {
+                        if (dateStr < semester.startDate || dateStr > semester.endDate) {
                             return@remember emptyList<ClassSession>()
                         }
                         val activeClasses = classes.filter { it.isActiveOnDate(targetDate) }

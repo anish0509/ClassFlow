@@ -151,8 +151,11 @@ object AttendanceCalculator {
             .toHashSet()
 
         val markedByClassDate = deduped
-            .filter { !it.classId.isNullOrBlank() }
-            .associateBy { it.classId!! to it.date.trim() }
+            .mapNotNull { att ->
+                val classId = att.classId?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                (classId to att.date.trim()) to att
+            }
+            .toMap()
 
         var attended = 0
         var absent = 0

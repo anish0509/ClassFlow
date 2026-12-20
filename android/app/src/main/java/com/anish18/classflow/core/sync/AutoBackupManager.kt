@@ -374,7 +374,8 @@ object AutoBackupManager {
                 out.flush()
             }
 
-            if (existingDocUri == null) {
+            val existingUri = existingDocUri
+            if (existingUri == null) {
                 val renamed = DocumentsContract.renameDocument(resolver, tempDocUri, fileName)
                 return renamed != null
             }
@@ -382,7 +383,7 @@ object AutoBackupManager {
             // Preserve the old valid snapshot until the new file is safely in place
             prevDocUri?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) } }
             val rotatedOld = runCatching {
-                DocumentsContract.renameDocument(resolver, existingDocUri!!, prevName)
+                DocumentsContract.renameDocument(resolver, existingUri, prevName)
             }.getOrNull()
             if (rotatedOld == null) {
                 // Provider refused renaming existing file; abort without deleting or truncating it

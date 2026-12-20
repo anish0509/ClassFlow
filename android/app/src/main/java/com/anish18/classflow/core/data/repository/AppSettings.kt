@@ -2,6 +2,7 @@ package com.anish18.classflow.core.data.repository
 
 import android.content.Context
 import android.util.Log
+import androidx.core.content.edit
 import com.anish18.classflow.core.auth.GeminiKeyCrypto
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -36,7 +37,7 @@ class AppSettings @Inject constructor(
             val decrypted = result.getOrNull()?.trim()?.ifBlank { null }
             if (decrypted != null) {
                 if (prefs.contains("gemini_api_key")) {
-                    prefs.edit().remove("gemini_api_key").apply()
+                    prefs.edit { remove("gemini_api_key") }
                 }
                 _keyStoreError.value = null
                 return decrypted
@@ -51,10 +52,10 @@ class AppSettings @Inject constructor(
             val encResult = GeminiKeyCrypto.encryptWithError(legacy)
             val newlyEncrypted = encResult.getOrNull()
             if (newlyEncrypted != null) {
-                prefs.edit()
-                    .putString("gemini_api_key_enc", newlyEncrypted)
-                    .remove("gemini_api_key")
-                    .apply()
+                prefs.edit {
+                    putString("gemini_api_key_enc", newlyEncrypted)
+                    remove("gemini_api_key")
+                }
                 _keyStoreError.value = null
             } else {
                 // Keep legacy entry intact until encryption succeeds instead of deleting it.
@@ -109,72 +110,72 @@ class AppSettings @Inject constructor(
     val liveClassNotificationEnabled: StateFlow<Boolean> = _liveClassNotificationEnabled.asStateFlow()
 
     fun setLiveClassNotificationEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean("live_class_notification_enabled", enabled).apply()
+        prefs.edit { putBoolean("live_class_notification_enabled", enabled) }
         _liveClassNotificationEnabled.value = enabled
     }
 
     fun setBackgroundStyle(style: String) {
-        prefs.edit().putString("background_style", style).apply()
+        prefs.edit { putString("background_style", style) }
         _backgroundStyle.value = style
     }
 
 
     fun setWallpaperType(type: String) {
-        prefs.edit().putString("wallpaper_type", type).apply()
+        prefs.edit { putString("wallpaper_type", type) }
         _wallpaperType.value = type
     }
 
     fun setWallpaperColorHex(hex: String) {
-        prefs.edit().putString("wallpaper_color_hex", hex).apply()
+        prefs.edit { putString("wallpaper_color_hex", hex) }
         _wallpaperColorHex.value = hex
     }
 
     fun setWallpaperGradientId(id: String) {
-        prefs.edit().putString("wallpaper_gradient_id", id).apply()
+        prefs.edit { putString("wallpaper_gradient_id", id) }
         _wallpaperGradientId.value = id
     }
 
     fun setWallpaperImageUri(uriStr: String?) {
         if (uriStr == null) {
-            prefs.edit().remove("wallpaper_image_uri").apply()
+            prefs.edit { remove("wallpaper_image_uri") }
         } else {
-            prefs.edit().putString("wallpaper_image_uri", uriStr).apply()
+            prefs.edit { putString("wallpaper_image_uri", uriStr) }
         }
         _wallpaperImageUri.value = uriStr
     }
 
     fun setWallpaperDimLevel(level: Float) {
-        prefs.edit().putFloat("wallpaper_dim_level", level).apply()
+        prefs.edit { putFloat("wallpaper_dim_level", level) }
         _wallpaperDimLevel.value = level
     }
 
     fun setShowTasksOnTimetable(show: Boolean) {
-        prefs.edit().putBoolean("show_tasks_on_timetable", show).apply()
+        prefs.edit { putBoolean("show_tasks_on_timetable", show) }
         _showTasksOnTimetable.value = show
     }
 
     fun setNotificationsEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean("notifications_enabled", enabled).apply()
+        prefs.edit { putBoolean("notifications_enabled", enabled) }
         _notificationsEnabled.value = enabled
     }
 
     fun setClassReminderBuffer(buffer: Int) {
-        prefs.edit().putInt("class_reminder_buffer", buffer).apply()
+        prefs.edit { putInt("class_reminder_buffer", buffer) }
         _classReminderBuffer.value = buffer
     }
 
     fun setTaskReminderEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean("task_reminder_enabled", enabled).apply()
+        prefs.edit { putBoolean("task_reminder_enabled", enabled) }
         _taskReminderEnabled.value = enabled
     }
 
     fun setTaskReminderBuffer(buffer: Int) {
-        prefs.edit().putInt("task_reminder_buffer", buffer).apply()
+        prefs.edit { putInt("task_reminder_buffer", buffer) }
         _taskReminderBuffer.value = buffer
     }
 
     fun setExamReminderEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean("exam_reminder_enabled", enabled).apply()
+        prefs.edit { putBoolean("exam_reminder_enabled", enabled) }
         _examReminderEnabled.value = enabled
     }
 
@@ -182,7 +183,7 @@ class AppSettings @Inject constructor(
     val studyModeEnabled: StateFlow<Boolean> = _studyModeEnabled.asStateFlow()
 
     fun setStudyModeEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean("study_mode_enabled", enabled).apply()
+        prefs.edit { putBoolean("study_mode_enabled", enabled) }
         _studyModeEnabled.value = enabled
     }
 
@@ -190,7 +191,7 @@ class AppSettings @Inject constructor(
     val studyModeType: StateFlow<String> = _studyModeType.asStateFlow()
 
     fun setStudyModeType(type: String) {
-        prefs.edit().putString("study_mode_type", type).apply()
+        prefs.edit { putString("study_mode_type", type) }
         _studyModeType.value = type
     }
 
@@ -209,7 +210,7 @@ class AppSettings @Inject constructor(
     val morningDigestTime: StateFlow<String> = _morningDigestTime.asStateFlow()
 
     fun setMorningDigestTime(time: String) {
-        prefs.edit().putString("morning_digest_time", time).apply()
+        prefs.edit { putString("morning_digest_time", time) }
         _morningDigestTime.value = time
     }
 
@@ -218,7 +219,7 @@ class AppSettings @Inject constructor(
     val dndBufferMinutes: StateFlow<Int> = _dndBufferMinutes.asStateFlow()
 
     fun setDndBufferMinutes(minutes: Int) {
-        prefs.edit().putInt("dnd_buffer_minutes", minutes).apply()
+        prefs.edit { putInt("dnd_buffer_minutes", minutes) }
         _dndBufferMinutes.value = minutes
     }
 
@@ -227,7 +228,7 @@ class AppSettings @Inject constructor(
     }
 
     fun saveRingerMode(mode: Int) {
-        prefs.edit().putInt("saved_ringer_mode", mode).apply()
+        prefs.edit { putInt("saved_ringer_mode", mode) }
     }
 
 
@@ -264,7 +265,7 @@ class AppSettings @Inject constructor(
             val updated = (listOf(trimmed) + _recentRooms.value.filter { it != trimmed })
                 .take(MAX_RECENT_ROOMS)
             val json = JSONArray(updated).toString()
-            prefs.edit().putString(RECENT_ROOMS_KEY, json).apply()
+            prefs.edit { putString(RECENT_ROOMS_KEY, json) }
             _recentRooms.value = updated
         }
     }
@@ -274,7 +275,7 @@ class AppSettings @Inject constructor(
     val hasSeenOnboarding: StateFlow<Boolean> = _hasSeenOnboarding.asStateFlow()
 
     fun setHasSeenOnboarding(seen: Boolean) {
-        prefs.edit().putBoolean("has_seen_onboarding", seen).apply()
+        prefs.edit { putBoolean("has_seen_onboarding", seen) }
         _hasSeenOnboarding.value = seen
     }
 
@@ -282,16 +283,16 @@ class AppSettings @Inject constructor(
     val hasSeenTutorial: StateFlow<Boolean> = _hasSeenTutorial.asStateFlow()
 
     fun setHasSeenTutorial(seen: Boolean) {
-        prefs.edit().putBoolean("has_seen_tutorial", seen).apply()
+        prefs.edit { putBoolean("has_seen_tutorial", seen) }
         _hasSeenTutorial.value = seen
     }
 
     // ─── Daily Digest ─────────────────────────────────────────────────────────────
     fun setDailyDigestEnabled(enabled: Boolean) {
-        prefs.edit()
-            .putBoolean("daily_digest_enabled", enabled)
-            .putBoolean("morning_digest_enabled", enabled)
-            .apply()
+        prefs.edit {
+            putBoolean("daily_digest_enabled", enabled)
+            putBoolean("morning_digest_enabled", enabled)
+        }
         _digestEnabled.value = enabled
     }
 
@@ -303,7 +304,7 @@ class AppSettings @Inject constructor(
         val saved = prefs.getString("gemini_model", DEFAULT_GEMINI_MODEL) ?: DEFAULT_GEMINI_MODEL
         val active = normalizeGeminiModel(saved)
         if (active != saved) {
-            prefs.edit().putString("gemini_model", active).apply()
+            prefs.edit { putString("gemini_model", active) }
         }
         MutableStateFlow(active)
     }
@@ -333,10 +334,10 @@ class AppSettings @Inject constructor(
         synchronized(geminiKeyLock) {
             geminiKeyModifiedByUser = true
             if (clean == null) {
-                prefs.edit()
-                    .remove("gemini_api_key_enc")
-                    .remove("gemini_api_key")
-                    .apply()
+                prefs.edit {
+                    remove("gemini_api_key_enc")
+                    remove("gemini_api_key")
+                }
                 _keyStoreError.value = null
                 _geminiApiKey.value = null
                 return true
@@ -344,10 +345,10 @@ class AppSettings @Inject constructor(
             val encResult = GeminiKeyCrypto.encryptWithError(clean)
             val encrypted = encResult.getOrNull()
             return if (encrypted != null) {
-                prefs.edit()
-                    .putString("gemini_api_key_enc", encrypted)
-                    .remove("gemini_api_key")
-                    .apply()
+                prefs.edit {
+                    putString("gemini_api_key_enc", encrypted)
+                    remove("gemini_api_key")
+                }
                 _keyStoreError.value = null
                 _geminiApiKey.value = clean
                 true
@@ -365,7 +366,7 @@ class AppSettings @Inject constructor(
 
     fun setGeminiModel(model: String) {
         val clean = normalizeGeminiModel(model)
-        prefs.edit().putString("gemini_model", clean).apply()
+        prefs.edit { putString("gemini_model", clean) }
         _geminiModel.value = clean
     }
 
@@ -389,37 +390,37 @@ class AppSettings @Inject constructor(
     val lastSafAutoBackupFailureAt: StateFlow<Long> = _lastSafAutoBackupFailureAt.asStateFlow()
 
     fun setAutoBackupEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean("auto_backup_enabled", enabled).apply()
+        prefs.edit { putBoolean("auto_backup_enabled", enabled) }
         _autoBackupEnabled.value = enabled
     }
 
     fun setAutoBackupFolderUri(uri: String?) {
         if (uri.isNullOrBlank()) {
-            prefs.edit().remove("auto_backup_folder_uri").apply()
+            prefs.edit { remove("auto_backup_folder_uri") }
             _autoBackupFolderUri.value = null
         } else {
-            prefs.edit().putString("auto_backup_folder_uri", uri).apply()
+            prefs.edit { putString("auto_backup_folder_uri", uri) }
             _autoBackupFolderUri.value = uri
         }
     }
 
     fun setLastAutoBackupAt(timestampMillis: Long) {
-        prefs.edit().putLong("last_auto_backup_at", timestampMillis).apply()
+        prefs.edit { putLong("last_auto_backup_at", timestampMillis) }
         _lastAutoBackupAt.value = timestampMillis
     }
 
     fun setLastLocalAutoBackupFailureAt(timestampMillis: Long) {
-        prefs.edit().putLong("last_local_auto_backup_failure_at", timestampMillis).apply()
+        prefs.edit { putLong("last_local_auto_backup_failure_at", timestampMillis) }
         _lastLocalAutoBackupFailureAt.value = timestampMillis
     }
 
     fun setLastSafAutoBackupAt(timestampMillis: Long) {
-        prefs.edit().putLong("last_saf_auto_backup_at", timestampMillis).apply()
+        prefs.edit { putLong("last_saf_auto_backup_at", timestampMillis) }
         _lastSafAutoBackupAt.value = timestampMillis
     }
 
     fun setLastSafAutoBackupFailureAt(timestampMillis: Long) {
-        prefs.edit().putLong("last_saf_auto_backup_failure_at", timestampMillis).apply()
+        prefs.edit { putLong("last_saf_auto_backup_failure_at", timestampMillis) }
         _lastSafAutoBackupFailureAt.value = timestampMillis
     }
 
@@ -428,9 +429,9 @@ class AppSettings @Inject constructor(
 
     fun setFlowAiChatHistoryJson(json: String?) {
         if (json.isNullOrBlank()) {
-            prefs.edit().remove("flow_ai_chat_history_v1").apply()
+            prefs.edit { remove("flow_ai_chat_history_v1") }
         } else {
-            prefs.edit().putString("flow_ai_chat_history_v1", json).apply()
+            prefs.edit { putString("flow_ai_chat_history_v1", json) }
         }
     }
 

@@ -21,16 +21,16 @@
             android:layout_width="7dp"
             android:layout_height="7dp"
             android:background="@drawable/widget_dot_purple"
-            android:layout_marginRight="7dp" />
+            android:layout_marginEnd="7dp" />
 
         <TextView
             android:id="@+id/widget_title"
             android:layout_width="0dp"
             android:layout_weight="1"
             android:layout_height="wrap_content"
-            android:text="PENDING TASKS"
+            android:text="@string/widget_tasks_title"
             android:textColor="@color/widget_purple_tint"
-            android:textSize="10sp"
+            android:textSize="11sp"
             android:textStyle="bold"
             android:letterSpacing="0.14" />
 
@@ -39,7 +39,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textColor="@color/widget_purple_tint"
-            android:textSize="10sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -56,8 +56,8 @@
         android:id="@+id/empty_state"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:gravity="left|center_vertical"
-        android:text="All tasks completed! 🎉"
+        android:gravity="start|center_vertical"
+        android:text="@string/widget_tasks_empty"
         android:textColor="@color/widget_text_muted"
         android:textSize="13sp"
         android:visibility="gone" />

@@ -173,8 +173,9 @@ class NotificationReceiver : BroadcastReceiver() {
                             val coursesById = db.courseDao().getCoursesBySemester(activeSemester.id).associateBy { it.id }
                             val todayAtts = db.attendanceDao().getAttendanceForDateOrShiftedTo(todayStr)
                             val attByClassToday = todayAtts
-                                .filter { it.date == todayStr && it.classId != null }
-                                .associateBy { it.classId!! }
+                                .filter { it.date == todayStr }
+                                .mapNotNull { att -> att.classId?.let { it to att } }
+                                .toMap()
 
                             val activeClassesToday = buildList {
                                 classes.forEach { s ->

@@ -114,13 +114,15 @@ object LiveClassNotificationUpdater {
         val courseById = courses.associateBy { it.id }
         val sessionById = classes.associateBy { it.id }
         val attendanceByClassToday = todayAttendances
-            .filter { it.date.trim() == todayStr && it.classId != null }
+            .filter { it.date.trim() == todayStr }
             .sortedBy { parseMarkedAtEpochMillis(it.markedAt) }
-            .associateBy { it.classId!! }
+            .mapNotNull { att -> att.classId?.let { it to att } }
+            .toMap()
         val attendanceByClassYesterday = todayAttendances
-            .filter { it.date.trim() == yesterdayStr && it.classId != null }
+            .filter { it.date.trim() == yesterdayStr }
             .sortedBy { parseMarkedAtEpochMillis(it.markedAt) }
-            .associateBy { it.classId!! }
+            .mapNotNull { att -> att.classId?.let { it to att } }
+            .toMap()
 
         data class Occurrence(
             val classId: String,

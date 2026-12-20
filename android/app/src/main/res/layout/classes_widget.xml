@@ -21,16 +21,16 @@
             android:layout_width="7dp"
             android:layout_height="7dp"
             android:background="@drawable/widget_dot_teal"
-            android:layout_marginRight="7dp" />
+            android:layout_marginEnd="7dp" />
 
         <TextView
             android:id="@+id/widget_title"
             android:layout_width="0dp"
             android:layout_weight="1"
             android:layout_height="wrap_content"
-            android:text="TODAY'S CLASSES"
+            android:text="@string/widget_classes_title"
             android:textColor="@color/widget_cyan_tint"
-            android:textSize="10sp"
+            android:textSize="11sp"
             android:textStyle="bold"
             android:letterSpacing="0.14" />
 
@@ -39,9 +39,9 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textColor="@color/widget_cyan_tint"
-            android:textSize="10sp"
+            android:textSize="11sp"
             android:textStyle="bold"
-            android:layout_marginRight="8dp" />
+            android:layout_marginEnd="8dp" />
 
         <!-- Date badge -->
         <TextView
@@ -49,7 +49,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textColor="@color/widget_text_muted"
-            android:textSize="10sp"
+            android:textSize="11sp"
             android:letterSpacing="0.04" />
     </LinearLayout>
 
@@ -66,8 +66,8 @@
         android:id="@+id/empty_state"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:gravity="left|center_vertical"
-        android:text="You're all clear! ✨"
+        android:gravity="start|center_vertical"
+        android:text="@string/widget_classes_empty"
         android:textColor="@color/widget_text_muted"
         android:textSize="13sp"
         android:visibility="gone" />

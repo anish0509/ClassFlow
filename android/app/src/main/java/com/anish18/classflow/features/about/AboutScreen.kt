@@ -102,7 +102,7 @@ fun AboutScreen(
         }
     }
 
-    var logoTapCount by remember { mutableStateOf(0) }
+    var logoTapCount by remember { mutableIntStateOf(0) }
     var toastMessage by remember { mutableStateOf<String?>(null) }
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val scrollState = rememberScrollState()

@@ -131,8 +131,9 @@ object RevisionPlanScheduler {
 
             val busy = mutableListOf<TimeBlock>()
             val todayAtt = allAttendance
-                .filter { it.date.trim() == dateStr && it.classId != null }
-                .associateBy { it.classId!! }
+                .filter { it.date.trim() == dateStr }
+                .mapNotNull { att -> att.classId?.let { it to att } }
+                .toMap()
 
             for (session in allClasses) {
                 if (!session.isActiveOnDate(date)) continue

@@ -101,7 +101,7 @@ class LiquidGlassLayer internal constructor(
                         if (!coordinates.isAttached || !layerCoordinates.isAttached) {
                             androidx.compose.ui.geometry.Offset.Zero
                         } else {
-                            // TODO: outer transformations lead to wrong position calculation
+                            // Fallback when coordinates span disconnected roots; window deltas omit outer transforms.
                             coordinates.positionInWindow() - layerCoordinates.positionInWindow()
                         }
                     }

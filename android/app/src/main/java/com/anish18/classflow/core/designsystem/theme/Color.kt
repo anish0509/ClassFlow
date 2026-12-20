@@ -1,6 +1,8 @@
 package com.anish18.classflow.core.designsystem.theme
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,7 +10,7 @@ import androidx.compose.ui.graphics.Color
 
 object ThemeState {
     var isDark by mutableStateOf(false)
-    private var openDialogCount by mutableStateOf(0)
+    private var openDialogCount by mutableIntStateOf(0)
     var isDialogOpen by mutableStateOf(false)
     private val sheetProgressByToken = mutableStateMapOf<Any, Pair<Int, Float>>()
 
@@ -51,7 +53,7 @@ object ThemeState {
     var wallpaperColorHex by mutableStateOf("#000000")
     var wallpaperGradientId by mutableStateOf("aurora")
     var wallpaperImageUri by mutableStateOf<String?>(null)
-    var wallpaperDimLevel by mutableStateOf(0.35f)
+    var wallpaperDimLevel by mutableFloatStateOf(0.35f)
 }
 
 val DarkBackground: Color

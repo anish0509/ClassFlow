@@ -213,9 +213,9 @@ fun WheelTimePickerContent(
     val safeMinute = initialMinute.coerceIn(0, 59)
 
     val initialIsPm = safeHour >= 12
-    var selectedHourIndex   by remember(safeHour) { mutableStateOf(safeHour % 12) }
-    var selectedMinuteIndex by remember(safeMinute) { mutableStateOf(safeMinute) }
-    var selectedAmPmIndex   by remember(safeHour) { mutableStateOf(if (initialIsPm) 1 else 0) }
+    var selectedHourIndex   by remember(safeHour) { mutableIntStateOf(safeHour % 12) }
+    var selectedMinuteIndex by remember(safeMinute) { mutableIntStateOf(safeMinute) }
+    var selectedAmPmIndex   by remember(safeHour) { mutableIntStateOf(if (initialIsPm) 1 else 0) }
 
     Column(
         modifier = Modifier
@@ -355,9 +355,9 @@ fun WheelDatePickerContent(
     val isDark = ThemeState.isDark
     val years = remember(initialDate.year) { buildYearRange(initialDate.year) }
 
-    var selectedMonthIndex by remember(initialDate) { mutableStateOf(initialDate.monthValue - 1) }
-    var selectedDayIndex   by remember(initialDate) { mutableStateOf(initialDate.dayOfMonth - 1) }
-    var selectedYearIndex  by remember(initialDate, years) { mutableStateOf(years.indexOf(initialDate.year.toString()).coerceAtLeast(0)) }
+    var selectedMonthIndex by remember(initialDate) { mutableIntStateOf(initialDate.monthValue - 1) }
+    var selectedDayIndex   by remember(initialDate) { mutableIntStateOf(initialDate.dayOfMonth - 1) }
+    var selectedYearIndex  by remember(initialDate, years) { mutableIntStateOf(years.indexOf(initialDate.year.toString()).coerceAtLeast(0)) }
 
     Column(
         modifier = Modifier
@@ -543,9 +543,9 @@ fun WheelDatePickerInline(
 ) {
     val years = remember(initialDate.year) { buildYearRange(initialDate.year) }
 
-    var selectedMonthIndex by remember { mutableStateOf(initialDate.monthValue - 1) }
-    var selectedDayIndex   by remember { mutableStateOf(initialDate.dayOfMonth - 1) }
-    var selectedYearIndex  by remember(years) { mutableStateOf(years.indexOf(initialDate.year.toString()).coerceAtLeast(0)) }
+    var selectedMonthIndex by remember { mutableIntStateOf(initialDate.monthValue - 1) }
+    var selectedDayIndex   by remember { mutableIntStateOf(initialDate.dayOfMonth - 1) }
+    var selectedYearIndex  by remember(years) { mutableIntStateOf(years.indexOf(initialDate.year.toString()).coerceAtLeast(0)) }
 
     LaunchedEffect(initialDate, years) {
         val targetYearIdx = years.indexOf(initialDate.year.toString()).coerceAtLeast(0)
@@ -623,9 +623,9 @@ fun WheelTimePickerInline(
     val safeHour = initialHour.coerceIn(0, 23)
     val safeMinute = initialMinute.coerceIn(0, 59)
     val initialIsPm = safeHour >= 12
-    var selectedHourIndex   by remember { mutableStateOf(safeHour % 12) }
-    var selectedMinuteIndex by remember { mutableStateOf(safeMinute) }
-    var selectedAmPmIndex   by remember { mutableStateOf(if (initialIsPm) 1 else 0) }
+    var selectedHourIndex   by remember { mutableIntStateOf(safeHour % 12) }
+    var selectedMinuteIndex by remember { mutableIntStateOf(safeMinute) }
+    var selectedAmPmIndex   by remember { mutableIntStateOf(if (initialIsPm) 1 else 0) }
 
     LaunchedEffect(safeHour, safeMinute) {
         val targetH = safeHour % 12

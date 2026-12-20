@@ -959,6 +959,7 @@ fun TaskTimelineGlassCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 } else if (!course?.name.isNullOrBlank()) {
+                    val linkedCourseName = course?.name.orEmpty()
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -970,7 +971,7 @@ fun TaskTimelineGlassCard(
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
-                            text = course!!.name,
+                            text = linkedCourseName,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             fontFamily = InterFontFamily,
