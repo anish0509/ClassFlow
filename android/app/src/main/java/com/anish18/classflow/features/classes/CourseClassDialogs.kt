@@ -450,6 +450,14 @@ fun AddClassLiquidDialog(
             showStartTimePicker = false
             showEndTimePicker = false
             showDeleteConfirm = false
+        } else {
+            showCourseDropdown = false
+            showRepeatMenu = false
+            showDayMenu = false
+            showDatePicker = false
+            showStartTimePicker = false
+            showEndTimePicker = false
+            showDeleteConfirm = false
         }
     }
 

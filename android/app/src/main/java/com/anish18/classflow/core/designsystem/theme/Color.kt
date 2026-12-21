@@ -27,9 +27,14 @@ object ThemeState {
     fun updateSheetProgress(token: Any, depth: Int, progress: Float) {
         val clamped = progress.coerceIn(0f, 1f)
         if (clamped <= 0.001f) {
-            sheetProgressByToken.remove(token)
+            if (sheetProgressByToken.containsKey(token)) {
+                sheetProgressByToken.remove(token)
+            }
         } else {
-            sheetProgressByToken[token] = depth to clamped
+            val existing = sheetProgressByToken[token]
+            if (existing == null || existing.first != depth || kotlin.math.abs(existing.second - clamped) > 0.0005f) {
+                sheetProgressByToken[token] = depth to clamped
+            }
         }
     }
 

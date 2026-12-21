@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.Alignment
@@ -345,6 +346,7 @@ private fun LiquidDialogImpl(
     }
 
     val latestVisible by rememberUpdatedState(visible)
+    val latestOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val latestOnClosedComplete by rememberUpdatedState(onClosedComplete)
     val targetVisible = visible && !isDismissing
     LaunchedEffect(targetVisible) {
@@ -353,13 +355,14 @@ private fun LiquidDialogImpl(
         } else if (hasBeenVisible) {
             if (presentation.value > 0.001f) {
                 presentation.animateTo(0f, animationSpec = SheetCloseSpring)
-            } else if (presentation.value != 0f) {
+            }
+            if (presentation.value != 0f) {
                 presentation.snapTo(0f)
             }
             swipeOffset.snapTo(0f)
             if (isDismissing) {
                 // Keep isDismissing=true until parent flips visible=false so targetVisible never rebounds mid-close
-                onDismissRequest()
+                latestOnDismissRequest()
             }
             if (!latestVisible) {
                 isDismissing = false
@@ -369,11 +372,16 @@ private fun LiquidDialogImpl(
         }
     }
 
-    LaunchedEffect(visible, isDismissing, presentation.value, presentation.isRunning) {
-        if (hasBeenVisible && !visible && !presentation.isRunning && presentation.value <= 0.002f) {
-            isDismissing = false
-            hasBeenVisible = false
-            latestOnClosedComplete()
+    LaunchedEffect(visible, isDismissing) {
+        if (!visible && hasBeenVisible) {
+            snapshotFlow { presentation.isRunning to presentation.value }
+                .collect { (running, value) ->
+                    if (!running && value <= 0.002f) {
+                        isDismissing = false
+                        hasBeenVisible = false
+                        latestOnClosedComplete()
+                    }
+                }
         }
     }
 
@@ -394,6 +402,9 @@ private fun LiquidDialogImpl(
     if (!shouldRender) {
         SideEffect {
             ThemeState.updateSheetProgress(sheetToken, sheetDepth, 0f)
+            if (!visible && !isDismissing && !presentation.isRunning && presentation.value <= 0.002f) {
+                latestOnClosedComplete()
+            }
         }
         return
     }
@@ -473,14 +484,20 @@ private fun LiquidDialogImpl(
                 ThemeState.updateSheetProgress(sheetToken, sheetDepth, effectiveProgress)
             }
 
-            // 1. Outside dimming backdrop scrim with tap-to-dismiss
+            // 1. Outside dimming backdrop scrim with tap-to-dismiss (only intercepts while actively open)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = scrimAlpha))
-                    .pointerInput(animateDismiss) {
-                        detectTapGestures { animateDismiss() }
-                    }
+                    .then(
+                        if (targetVisible) {
+                            Modifier.pointerInput(animateDismiss) {
+                                detectTapGestures { animateDismiss() }
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
             )
 
             // 2. Authentic Liquid AGSL Liquid Glass Bottom Sheet
@@ -515,9 +532,15 @@ private fun LiquidDialogImpl(
                             clip = true
                         }
                         .layerBackdrop(sheetLayerBackdrop)
-                        .pointerInput(Unit) {
-                            detectTapGestures { /* consume click inside sheet */ }
-                        }
+                        .then(
+                            if (targetVisible) {
+                                Modifier.pointerInput(Unit) {
+                                    detectTapGestures { /* consume click inside sheet */ }
+                                }
+                            } else {
+                                Modifier
+                            }
+                        )
                 ) {
                     // Sheet Background Layer (solid iOS pageSheet canvas or AGSL Liquid Glass)
                     Box(
