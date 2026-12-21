@@ -412,10 +412,12 @@ public struct WeekView: View {
                                             VStack(spacing: 0) {
                                                 ForEach(hours, id: \.self) { hour in
                                                     Text(String(format: "%02d:00", hour))
-                                                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                                                        .foregroundColor(.secondary.opacity(0.8))
+                                                        .font(.system(size: 10, weight: .medium))
+                                                        .monospacedDigit()
+                                                        .foregroundColor(colorScheme == .dark ? Color.white.opacity(0.56) : Color(red: 0.235, green: 0.235, blue: 0.263).opacity(0.72))
                                                         .frame(width: timeColumnWidth, height: hourHeight, alignment: .topTrailing)
                                                         .padding(.trailing, 6)
+                                                        .offset(y: hour == 0 ? 1 : -6)
                                                         .id(hour)
                                                         .accessibilityIdentifier("weekHour_\(hour)")
                                                 }
@@ -640,10 +642,10 @@ private struct WeekSessionBlockView: View {
     let onClearAttendance: () -> Void
     let onSelectCourse: () -> Void
     
-    private var baseColor: Color {
-        if isHoliday { return .green }
-        if isShifted { return Color(red: 0.65, green: 0.30, blue: 0.90) }
-        return course?.color ?? .blue
+    private var baseColorHex: String {
+        if isHoliday { return "#30D158" }
+        if isShifted { return "#BF5AF2" }
+        return course?.colorHex ?? "#0A84FF"
     }
     
     private var statusBadgeIcon: (name: String, color: Color)? {
@@ -667,6 +669,14 @@ private struct WeekSessionBlockView: View {
         let code = course.flatMap { $0.shortName.isEmpty ? nil : $0.shortName } ?? (course?.name ?? "Class")
         let headerTitle = "\(code) • \(session.startTime)–\(session.endTime)"
         let roomText = session.room ?? course?.room ?? ""
+        let style = WeekBlockStyle.make(
+            hex: baseColorHex,
+            isDark: colorScheme == .dark,
+            isSuspended: isDimmed,
+            isEmphasizedBorder: isShifted
+        )
+        let cornerRadius: CGFloat = density == .compact ? 7 : 11
+        let blockShape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         
         Menu {
             AttendanceActionMenuContent(
@@ -681,108 +691,109 @@ private struct WeekSessionBlockView: View {
                 onSelectCourse: onSelectCourse
             )
         } label: {
-            VStack(alignment: .leading, spacing: density == .compact ? 2 : 3) {
-                HStack(alignment: .top, spacing: 3) {
-                    Text(density == .expanded ? (course?.name ?? code) : (density == .medium && blockHeight >= 70 ? (course?.name ?? code) : code))
-                        .font(.system(size: density == .compact ? 10.5 : (density == .medium ? 11.5 : 13), weight: .bold))
-                        .foregroundColor(.primary)
-                        .lineLimit(density == .compact ? 1 : (density == .expanded || blockHeight >= 70 ? 2 : 1))
-                        .minimumScaleFactor(density == .compact ? 0.72 : 0.85)
-                    
-                    Spacer(minLength: 2)
-                    
-                    if let badge = statusBadgeIcon {
-                        Image(systemName: badge.name)
-                            .font(.system(size: density == .compact ? 9.5 : 12, weight: .bold))
-                            .foregroundColor(badge.color)
+            HStack(spacing: 0) {
+                Rectangle()
+                    .fill(style.stripe)
+                    .frame(width: density == .compact ? 3 : 3.5)
+
+                VStack(alignment: .leading, spacing: density == .compact ? 2 : 3) {
+                    HStack(alignment: .top, spacing: 3) {
+                        Text(density == .expanded ? (course?.name ?? code) : (density == .medium && blockHeight >= 70 ? (course?.name ?? code) : code))
+                            .font(.system(size: density == .compact ? 10.5 : (density == .medium ? 11.5 : 13), weight: .bold))
+                            .foregroundColor(density == .expanded ? style.expandedTitle : style.title)
+                            .lineLimit(density == .compact ? 1 : (density == .expanded || blockHeight >= 70 ? 2 : 1))
+                            .minimumScaleFactor(density == .compact ? 0.72 : 0.85)
+                        
+                        Spacer(minLength: 2)
+                        
+                        if let badge = statusBadgeIcon {
+                            Image(systemName: badge.name)
+                                .font(.system(size: density == .compact ? 9.5 : 12, weight: .bold))
+                                .foregroundColor(badge.color)
+                        }
                     }
-                }
-                
-                switch density {
-                case .compact:
-                    if !roomText.isEmpty, blockHeight >= 40 {
-                        Text(roomText)
-                            .font(.system(size: 8.5, weight: .medium))
-                            .foregroundColor(.primary.opacity(0.82))
+                    
+                    switch density {
+                    case .compact:
+                        if !roomText.isEmpty, blockHeight >= 40 {
+                            Text(roomText)
+                                .font(.system(size: 8.5, weight: .medium))
+                                .foregroundColor(style.subtitle)
+                                .lineLimit(1)
+                        }
+                    case .medium:
+                        Text("\(session.startTime)–\(session.endTime)")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundColor(style.subtitle)
                             .lineLimit(1)
-                    }
-                case .medium:
-                    Text("\(session.startTime)–\(session.endTime)")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundColor(.primary.opacity(0.9))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                    
-                    if blockHeight >= 60 {
-                        HStack(spacing: 4) {
+                            .minimumScaleFactor(0.85)
+                        
+                        if blockHeight >= 60 {
+                            HStack(spacing: 4) {
+                                if !roomText.isEmpty {
+                                    Text(roomText)
+                                        .font(.system(size: 9.5, weight: .medium))
+                                        .foregroundColor(style.subtitle)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 2)
+                                if let status = record?.status {
+                                    Text(status.title.uppercased())
+                                        .font(.system(size: 8.5, weight: .heavy))
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 2)
+                                        .background(Capsule().fill(CFTheme.elevatedPill(colorScheme)))
+                                        .foregroundColor(.primary)
+                                        .lineLimit(1)
+                                }
+                            }
+                        }
+                    case .expanded:
+                        HStack(spacing: 8) {
+                            Text("\(session.startTime) – \(session.endTime)")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(style.subtitle)
+                                .lineLimit(1)
+                            
                             if !roomText.isEmpty {
-                                Text(roomText)
-                                    .font(.system(size: 9.5, weight: .medium))
-                                    .foregroundColor(.primary.opacity(0.85))
+                                Text("• \(roomText)")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundColor(style.subtitle)
                                     .lineLimit(1)
                             }
-                            Spacer(minLength: 2)
+                            
+                            Spacer(minLength: 4)
+                            
                             if let status = record?.status {
                                 Text(status.title.uppercased())
-                                    .font(.system(size: 8.5, weight: .heavy))
-                                    .padding(.horizontal, 5)
+                                    .font(.system(size: 9.5, weight: .heavy))
+                                    .padding(.horizontal, 7)
                                     .padding(.vertical, 2)
                                     .background(Capsule().fill(CFTheme.elevatedPill(colorScheme)))
                                     .foregroundColor(.primary)
                                     .lineLimit(1)
+                            } else if !isHoliday {
+                                Text("MARK ⌄")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(CFTheme.elevatedPill(colorScheme)))
+                                    .foregroundColor(.primary.opacity(0.9))
+                                    .lineLimit(1)
                             }
                         }
                     }
-                case .expanded:
-                    HStack(spacing: 8) {
-                        Text("\(session.startTime) – \(session.endTime)")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(.primary.opacity(0.9))
-                            .lineLimit(1)
-                        
-                        if !roomText.isEmpty {
-                            Text("• \(roomText)")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundColor(.primary.opacity(0.85))
-                                .lineLimit(1)
-                        }
-                        
-                        Spacer(minLength: 4)
-                        
-                        if let status = record?.status {
-                            Text(status.title.uppercased())
-                                .font(.system(size: 9.5, weight: .heavy))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(Capsule().fill(CFTheme.elevatedPill(colorScheme)))
-                                .foregroundColor(.primary)
-                                .lineLimit(1)
-                        } else if !isHoliday {
-                            Text("MARK ⌄")
-                                .font(.system(size: 9.5, weight: .bold))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(Capsule().fill(CFTheme.elevatedPill(colorScheme)))
-                                .foregroundColor(.primary.opacity(0.9))
-                                .lineLimit(1)
-                        }
-                    }
                 }
+                .padding(.leading, density == .compact ? 4 : (density == .medium ? 6 : 8))
+                .padding(.trailing, density == .compact ? 3 : (density == .medium ? 6 : 8))
+                .padding(.vertical, density == .compact ? 3.5 : (density == .medium ? 5.5 : 8))
             }
-            .padding(density == .compact ? 4 : (density == .medium ? 6 : 8))
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .frame(height: blockHeight, alignment: .topLeading)
-            .background(
-                RoundedRectangle(cornerRadius: density == .compact ? 7 : 11, style: .continuous)
-                    .fill(baseColor.opacity(isDimmed ? 0.12 : 0.30))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: density == .compact ? 7 : 11, style: .continuous)
-                            .strokeBorder(
-                                isShifted ? baseColor : CFTheme.controlStroke(colorScheme),
-                                lineWidth: isShifted ? 1 : 0.6
-                            )
-                    )
-                    .shadow(color: baseColor.opacity(isDimmed ? 0.1 : 0.35), radius: 3, x: 0, y: 1)
+            .background(style.fill)
+            .clipShape(blockShape)
+            .overlay(
+                blockShape.strokeBorder(style.border, lineWidth: isShifted ? 1 : 0.65)
             )
             .padding(.horizontal, 2)
         }
@@ -914,12 +925,22 @@ private struct WeekExamBlockView: View {
     let onDelete: () -> Void
     let onSelectCourse: (() -> Void)?
 
+    private var accentColorHex: String {
+        exam.isCompleted ? "#30D158" : "#FF375F"
+    }
+
     private var accentColor: Color {
         exam.isCompleted ? .green : .pink
     }
 
     var body: some View {
         let code = course.flatMap { $0.shortName.isEmpty ? nil : $0.shortName } ?? exam.examType.uppercased()
+        let style = WeekBlockStyle.make(
+            hex: accentColorHex,
+            isDark: colorScheme == .dark,
+            isSuspended: exam.isCompleted
+        )
+        let blockShape = RoundedRectangle(cornerRadius: density == .compact ? 7 : 11, style: .continuous)
         Menu {
             Button(action: onToggleComplete) {
                 Label(
@@ -941,20 +962,16 @@ private struct WeekExamBlockView: View {
             }
         } label: {
             HStack(spacing: 0) {
-                if density != .compact {
-                    RoundedRectangle(cornerRadius: 2, style: .continuous)
-                        .fill(accentColor)
-                        .frame(width: 3.5)
-                        .padding(.vertical, 6)
-                        .padding(.leading, 5)
-                }
+                Rectangle()
+                    .fill(style.stripe)
+                    .frame(width: density == .compact ? 3 : 3.5)
 
                 VStack(alignment: .leading, spacing: density == .compact ? 2 : 3) {
                     if density == .compact {
                         HStack(alignment: .top, spacing: 2) {
                             Text(code)
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(.primary)
+                                .foregroundColor(style.title)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.72)
                             Spacer(minLength: 1)
@@ -965,7 +982,7 @@ private struct WeekExamBlockView: View {
                         Text(exam.title)
                             .font(.system(size: 8.5, weight: .medium))
                             .strikethrough(exam.isCompleted)
-                            .foregroundColor(.primary.opacity(0.85))
+                            .foregroundColor(style.subtitle)
                             .lineLimit(blockHeight >= 48 ? 2 : 1)
                     } else {
                         HStack(spacing: 4) {
@@ -975,7 +992,7 @@ private struct WeekExamBlockView: View {
                             Text(density == .expanded ? "\(code): \(exam.title)" : exam.title)
                                 .font(.system(size: 11.5, weight: .bold))
                                 .strikethrough(exam.isCompleted)
-                                .foregroundColor(.primary)
+                                .foregroundColor(style.expandedTitle)
                                 .lineLimit(2)
                             Spacer(minLength: 0)
                         }
@@ -984,7 +1001,7 @@ private struct WeekExamBlockView: View {
                             Text("\(exam.examTime)\(exam.location.map { " • \($0)" } ?? "")")
                                 .font(.system(size: 10, weight: .semibold))
                                 .monospacedDigit()
-                                .foregroundColor(.primary.opacity(0.84))
+                                .foregroundColor(style.subtitle)
                                 .lineLimit(1)
 
                             Spacer(minLength: 2)
@@ -1001,18 +1018,16 @@ private struct WeekExamBlockView: View {
                         }
                     }
                 }
-                .padding(density == .compact ? 4 : (density == .medium ? 6 : 8))
+                .padding(.leading, density == .compact ? 4 : (density == .medium ? 6 : 8))
+                .padding(.trailing, density == .compact ? 3 : (density == .medium ? 6 : 8))
+                .padding(.vertical, density == .compact ? 3.5 : (density == .medium ? 5.5 : 8))
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .frame(height: blockHeight, alignment: .topLeading)
-            .background(
-                RoundedRectangle(cornerRadius: density == .compact ? 7 : 11, style: .continuous)
-                    .fill(accentColor.opacity(exam.isCompleted ? 0.14 : 0.28))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: density == .compact ? 7 : 11, style: .continuous)
-                            .strokeBorder(accentColor.opacity(0.65), lineWidth: 0.9)
-                    )
-                    .shadow(color: accentColor.opacity(exam.isCompleted ? 0.1 : 0.28), radius: 3, x: 0, y: 1)
+            .background(style.fill)
+            .clipShape(blockShape)
+            .overlay(
+                blockShape.strokeBorder(style.border, lineWidth: 0.7)
             )
             .padding(.horizontal, 2)
         }
@@ -1059,21 +1074,28 @@ private struct WeekTaskBlockView: View {
             }
         } label: {
             let compactHeader = course.flatMap { $0.shortName.isEmpty ? nil : $0.shortName } ?? "TASK"
+            let taskHex: String = {
+                if task.status == .completed { return "#30D158" }
+                if task.isOverdue { return "#FF453A" }
+                return course?.colorHex ?? "#FF9F0A"
+            }()
+            let style = WeekBlockStyle.make(
+                hex: taskHex,
+                isDark: colorScheme == .dark,
+                isSuspended: task.status == .completed
+            )
+            let blockShape = RoundedRectangle(cornerRadius: density == .compact ? 7 : 11, style: .continuous)
             HStack(spacing: 0) {
-                if density != .compact {
-                    RoundedRectangle(cornerRadius: 2, style: .continuous)
-                        .fill(accentColor)
-                        .frame(width: 3.5)
-                        .padding(.vertical, 6)
-                        .padding(.leading, 5)
-                }
+                Rectangle()
+                    .fill(style.stripe)
+                    .frame(width: density == .compact ? 3 : 3.5)
 
                 VStack(alignment: .leading, spacing: density == .compact ? 2 : 3) {
                     if density == .compact {
                         HStack(alignment: .top, spacing: 2) {
                             Text(compactHeader)
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(.primary)
+                                .foregroundColor(style.title)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.72)
                             Spacer(minLength: 1)
@@ -1084,7 +1106,7 @@ private struct WeekTaskBlockView: View {
                         Text(task.title)
                             .font(.system(size: 8.5, weight: .medium))
                             .strikethrough(task.status == .completed)
-                            .foregroundColor(.primary.opacity(0.85))
+                            .foregroundColor(style.subtitle)
                             .lineLimit(1)
                     } else {
                         HStack(spacing: 4) {
@@ -1094,7 +1116,7 @@ private struct WeekTaskBlockView: View {
                             Text(task.title)
                                 .font(.system(size: 11.5, weight: .bold))
                                 .strikethrough(task.status == .completed)
-                                .foregroundColor(.primary)
+                                .foregroundColor(style.expandedTitle)
                                 .lineLimit(1)
                             Spacer(minLength: 0)
                         }
@@ -1104,7 +1126,7 @@ private struct WeekTaskBlockView: View {
                                 Text("Due \(time)\(course.map { " • \($0.shortName)" } ?? "")")
                                     .font(.system(size: 9.5, weight: .medium))
                                     .monospacedDigit()
-                                    .foregroundColor(.primary.opacity(0.84))
+                                    .foregroundColor(style.subtitle)
                                     .lineLimit(1)
 
                                 Spacer(minLength: 2)
@@ -1122,18 +1144,16 @@ private struct WeekTaskBlockView: View {
                         }
                     }
                 }
-                .padding(density == .compact ? 4 : (density == .medium ? 6 : 8))
+                .padding(.leading, density == .compact ? 4 : (density == .medium ? 6 : 8))
+                .padding(.trailing, density == .compact ? 3 : (density == .medium ? 6 : 8))
+                .padding(.vertical, density == .compact ? 3.5 : (density == .medium ? 5.5 : 8))
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .frame(height: blockHeight, alignment: .topLeading)
-            .background(
-                RoundedRectangle(cornerRadius: density == .compact ? 7 : 11, style: .continuous)
-                    .fill(accentColor.opacity(task.status == .completed ? 0.14 : 0.28))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: density == .compact ? 7 : 11, style: .continuous)
-                            .strokeBorder(CFTheme.controlStroke(colorScheme), lineWidth: 0.7)
-                    )
-                    .shadow(color: accentColor.opacity(task.status == .completed ? 0.1 : 0.28), radius: 3, x: 0, y: 1)
+            .background(style.fill)
+            .clipShape(blockShape)
+            .overlay(
+                blockShape.strokeBorder(style.border, lineWidth: 0.7)
             )
             .padding(.horizontal, 2)
         }
@@ -1187,5 +1207,142 @@ private struct WeekUntimedTaskChip: View {
         }
         .buttonStyle(.plain)
         .suppressFocusRing()
+    }
+}
+
+private struct WeekBlockStyle {
+    let fill: Color
+    let border: Color
+    let stripe: Color
+    let title: Color
+    let expandedTitle: Color
+    let subtitle: Color
+
+    static func make(
+        hex: String,
+        isDark: Bool,
+        isSuspended: Bool,
+        isEmphasizedBorder: Bool = false
+    ) -> WeekBlockStyle {
+        let (r, g, b) = parseRGB(hex: hex)
+        let (h, s, v) = rgbToHSV(r: r, g: g, b: b)
+        let isChromatic = s > 0.12
+
+        if isDark {
+            let accentSat = isChromatic ? min(0.94, max(0.52, s * 1.06)) : s
+            let accentVal = max(0.92, v)
+            let (ar, ag, ab) = hsvToRGB(h: h, s: accentSat, v: accentVal)
+            let accent = Color(red: ar, green: ag, blue: ab)
+            let t = isSuspended ? 0.11 : 0.25
+            let base = 16.0 / 255.0
+            let baseB = 19.0 / 255.0
+            let fill = Color(
+                red: base + (ar - base) * t,
+                green: base + (ag - base) * t,
+                blue: baseB + (ab - baseB) * t
+            )
+            let borderAlpha: Double = isEmphasizedBorder ? 0.78 : (isSuspended ? 0.28 : 0.46)
+            let title = Color(
+                red: ar + (1.0 - ar) * 0.36,
+                green: ag + (1.0 - ag) * 0.36,
+                blue: ab + (1.0 - ab) * 0.36
+            ).opacity(isSuspended ? 0.60 : 1.0)
+            return WeekBlockStyle(
+                fill: fill,
+                border: accent.opacity(borderAlpha),
+                stripe: accent.opacity(isSuspended ? 0.48 : 0.98),
+                title: title,
+                expandedTitle: Color.white.opacity(isSuspended ? 0.62 : 0.96),
+                subtitle: Color.white.opacity(isSuspended ? 0.45 : 0.78)
+            )
+        } else {
+            let accentSat = isChromatic ? min(0.92, max(0.45, s * 1.04)) : s
+            let accentVal = min(0.86, v)
+            let (ar, ag, ab) = hsvToRGB(h: h, s: accentSat, v: accentVal)
+            let accent = Color(red: ar, green: ag, blue: ab)
+            let t = isSuspended ? 0.08 : 0.15
+            let fill = Color(
+                red: 1.0 + (ar - 1.0) * t,
+                green: 1.0 + (ag - 1.0) * t,
+                blue: 1.0 + (ab - 1.0) * t
+            )
+            let borderAlpha: Double = isEmphasizedBorder ? 0.68 : (isSuspended ? 0.22 : 0.34)
+            let titleSat = isChromatic ? max(0.62, s) : s
+            let titleVal = min(0.46, v)
+            let (tr, tg, tb) = hsvToRGB(h: h, s: titleSat, v: titleVal)
+            let title = Color(red: tr, green: tg, blue: tb).opacity(isSuspended ? 0.58 : 1.0)
+            let darkBase = 28.0 / 255.0
+            let subtitle = Color(
+                red: tr + (darkBase - tr) * 0.35,
+                green: tg + (darkBase - tg) * 0.35,
+                blue: tb + (darkBase - tb) * 0.35
+            ).opacity(isSuspended ? 0.45 : 0.78)
+            return WeekBlockStyle(
+                fill: fill,
+                border: accent.opacity(borderAlpha),
+                stripe: accent.opacity(isSuspended ? 0.45 : 0.95),
+                title: title,
+                expandedTitle: Color(red: 17.0 / 255.0, green: 17.0 / 255.0, blue: 19.0 / 255.0).opacity(isSuspended ? 0.58 : 0.95),
+                subtitle: subtitle
+            )
+        }
+    }
+
+    private static func parseRGB(hex: String) -> (Double, Double, Double) {
+        let clean = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        var value: UInt64 = 0
+        Scanner(string: clean).scanHexInt64(&value)
+        switch clean.count {
+        case 3:
+            return (
+                Double((value >> 8) * 17) / 255.0,
+                Double(((value >> 4) & 0xF) * 17) / 255.0,
+                Double((value & 0xF) * 17) / 255.0
+            )
+        case 6, 8:
+            return (
+                Double((value >> 16) & 0xFF) / 255.0,
+                Double((value >> 8) & 0xFF) / 255.0,
+                Double(value & 0xFF) / 255.0
+            )
+        default:
+            return (10.0 / 255.0, 132.0 / 255.0, 1.0)
+        }
+    }
+
+    private static func rgbToHSV(r: Double, g: Double, b: Double) -> (Double, Double, Double) {
+        let maxC = max(r, max(g, b))
+        let minC = min(r, min(g, b))
+        let delta = maxC - minC
+        var h: Double = 0
+        if delta > 0.0001 {
+            if maxC == r {
+                h = ((g - b) / delta).truncatingRemainder(dividingBy: 6)
+            } else if maxC == g {
+                h = ((b - r) / delta) + 2
+            } else {
+                h = ((r - g) / delta) + 4
+            }
+            h *= 60
+            if h < 0 { h += 360 }
+        }
+        let s = maxC > 0.0001 ? delta / maxC : 0
+        return (h, s, maxC)
+    }
+
+    private static func hsvToRGB(h: Double, s: Double, v: Double) -> (Double, Double, Double) {
+        let c = v * s
+        let x = c * (1 - abs((h / 60).truncatingRemainder(dividingBy: 2) - 1))
+        let m = v - c
+        let (r1, g1, b1): (Double, Double, Double)
+        switch h {
+        case 0..<60: (r1, g1, b1) = (c, x, 0)
+        case 60..<120: (r1, g1, b1) = (x, c, 0)
+        case 120..<180: (r1, g1, b1) = (0, c, x)
+        case 180..<240: (r1, g1, b1) = (0, x, c)
+        case 240..<300: (r1, g1, b1) = (x, 0, c)
+        default: (r1, g1, b1) = (c, 0, x)
+        }
+        return (r1 + m, g1 + m, b1 + m)
     }
 }

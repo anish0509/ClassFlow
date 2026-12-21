@@ -41,12 +41,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -257,7 +260,9 @@ fun WeekViewScreen(
     }
 
     LaunchedEffect(earliestHour) {
-        val scrollPx = with(density) { (earliestHour.toFloat() * hourHeight.toPx()).toInt() }
+        val scrollPx = with(density) {
+            ((earliestHour.toFloat() * hourHeight.toPx()) - 10.dp.toPx()).toInt().coerceAtLeast(0)
+        }
         verticalScrollState.scrollTo(scrollPx)
     }
 
@@ -286,7 +291,7 @@ fun WeekViewScreen(
                     .layerBackdrop(weekContentBackdrop)
             ) {
                 val totalWidth = maxWidth
-                val timelineWidth = 38.dp
+                val timelineWidth = 44.dp
                 val contentWidth = totalWidth - timelineWidth
 
                 Row(
@@ -327,21 +332,31 @@ fun WeekViewScreen(
                                     )
                                 }
                             }
+                            Spacer(modifier = Modifier.height(0.5.dp))
 
-                            // Time Labels synchronized cleanly with grid scroll without nested scrollables
+                            // Time Labels synchronized cleanly with grid scroll without nested scrollables.
+                            // wrapContentHeight(unbounded = true) ensures all 24 hours measure and render
+                            // instead of getting truncated to the viewport height below ~15:00.
+                            val axisLabelColor = if (isDark) {
+                                Color.White.copy(alpha = 0.56f)
+                            } else {
+                                Color(0xFF3C3C43).copy(alpha = 0.72f)
+                            }
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
-                                    .clipToBounds()
+                                    .clipToBounds(),
+                                contentAlignment = Alignment.TopStart
                             ) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .wrapContentHeight(align = Alignment.Top, unbounded = true)
                                         .graphicsLayer {
                                             translationY = -verticalScrollState.value.toFloat()
                                         }
-                                        .padding(end = 5.dp),
+                                        .padding(end = 6.dp),
                                     horizontalAlignment = Alignment.End
                                 ) {
                                     (startHour until startHour + totalHours).forEach { hour ->
@@ -352,11 +367,17 @@ fun WeekViewScreen(
                                             val displayHour = String.format(Locale.US, "%02d:00", hour)
                                             Text(
                                                 text = displayHour,
-                                                color = TextSecondary.copy(alpha = 0.85f),
-                                                fontSize = 8.5.sp,
-                                                fontFamily = FontFamily.Monospace,
-                                                fontWeight = FontWeight.SemiBold,
-                                                modifier = Modifier.offset(y = (-6).dp)
+                                                style = TextStyle(
+                                                    fontFamily = InterFontFamily,
+                                                    fontSize = 10.sp,
+                                                    lineHeight = 12.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = axisLabelColor,
+                                                    fontFeatureSettings = "tnum"
+                                                ),
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.offset(y = if (hour == startHour) 1.dp else (-6).dp)
                                             )
                                         }
                                     }
@@ -653,26 +674,26 @@ fun WeekViewScreen(
                                         .width(columnWidth * numDays)
                                         .height(hourHeight * totalHours + 108.dp)
                                 ) {
-                                    // Soft, non-harsh horizontal hourly divider lines
-                                    val hLineColor = FrostedGlassBorder.copy(alpha = if (isDark) 0.08f else 0.06f)
+                                    // Crisp horizontal hourly divider lines
+                                    val hLineColor = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
                                     (0..totalHours).forEach { i ->
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .offset(y = hourHeight * i)
-                                                .height(1.dp)
+                                                .height(0.5.dp)
                                                 .background(hLineColor)
                                         )
                                     }
 
-                                    // Soft, subtle vertical day divider lines
-                                    val vLineColor = FrostedGlassBorder.copy(alpha = if (isDark) 0.05f else 0.04f)
+                                    // Subtle vertical day divider lines
+                                    val vLineColor = if (isDark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.06f)
                                     (0..numDays).forEach { i ->
                                         Box(
                                             modifier = Modifier
                                                 .offset(x = columnWidth * i)
                                                 .height(hourHeight * totalHours)
-                                                .width(1.dp)
+                                                .width(0.5.dp)
                                                 .background(vLineColor)
                                         )
                                     }
@@ -792,22 +813,18 @@ fun WeekViewScreen(
                                                     val isShiftedIn = shiftedInRecord != null
                                                     val isSuspended = isAcademicHolidayDay || isCancelled || isShiftedAway
                                                     val blockTint = if (isShiftedIn || isShiftedAway) NeonPurple else courseColor
-                                                    val fillAlpha = when {
-                                                        isSuspended -> if (isDark) 0.13f else 0.10f
-                                                        else -> if (isDark) 0.35f else 0.22f
-                                                    }
-                                                    val topSheenAlpha = when {
-                                                        isSuspended -> if (isDark) 0.04f else 0.16f
-                                                        else -> if (isDark) 0.12f else 0.28f
-                                                    }
+                                                    val blockStyle = weekBlockStyle(
+                                                        baseColor = blockTint,
+                                                        isDark = isDark,
+                                                        isSuspended = isSuspended,
+                                                        isEmphasizedBorder = isShiftedIn || isShiftedAway
+                                                    )
                                                     val rimBorderColor = when {
-                                                        isShiftedIn || isShiftedAway -> NeonPurple.copy(alpha = 0.72f)
-                                                        isCancelled -> NeonOrange.copy(alpha = 0.36f)
-                                                        isAcademicHolidayDay -> NeonOrange.copy(alpha = 0.42f)
-                                                        isDark -> Color.White.copy(alpha = 0.20f)
-                                                        else -> Color.Black.copy(alpha = 0.12f)
+                                                        isShiftedIn || isShiftedAway -> blockStyle.border
+                                                        isCancelled || isAcademicHolidayDay -> NeonOrange.copy(alpha = if (isDark) 0.42f else 0.36f)
+                                                        else -> blockStyle.border
                                                     }
-                                                    val rimBorderWidth = if (isShiftedIn || isShiftedAway) 1.dp else 0.7.dp
+                                                    val rimBorderWidth = if (isShiftedIn || isShiftedAway) 1.dp else 0.65.dp
                                                     val statusBadge: Pair<ImageVector, Color>? = when {
                                                         isAcademicHolidayDay -> Icons.Default.WbSunny to NeonGreen
                                                         isPresent -> Icons.Default.CheckCircle to Color(0xFF34C759)
@@ -834,15 +851,7 @@ fun WeekViewScreen(
                                                                 if (b != Rect.Zero) blockBounds = b
                                                             }
                                                             .clip(blockShape)
-                                                            .background(blockTint.copy(alpha = fillAlpha))
-                                                            .background(
-                                                                Brush.verticalGradient(
-                                                                    colors = listOf(
-                                                                        Color.White.copy(alpha = topSheenAlpha),
-                                                                        Color.Transparent
-                                                                    )
-                                                                )
-                                                            )
+                                                            .background(blockStyle.fill)
                                                             .border(rimBorderWidth, rimBorderColor, blockShape)
                                                             .clickable {
                                                                 selectedClassForMenu = session to dateStr
@@ -854,16 +863,19 @@ fun WeekViewScreen(
                                                                 showAttendanceMenu = true
                                                             }
                                                     ) {
-                                                        val titleColor = if (isSuspended) {
-                                                            TextPrimary.copy(alpha = if (isCancelled) 0.85f else 0.56f)
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.CenterStart)
+                                                                .width(if (isCompactBlock) 3.dp else 3.5.dp)
+                                                                .fillMaxHeight()
+                                                                .background(blockStyle.stripe)
+                                                        )
+                                                        val titleColor = if (isExpandedSingleDay) {
+                                                            blockStyle.expandedTitle
                                                         } else {
-                                                            if (isDark) Color.White else Color(0xFF111113)
+                                                            blockStyle.title
                                                         }
-                                                        val subtitleColor = if (isSuspended) {
-                                                            TextPrimary.copy(alpha = if (isCancelled) 0.62f else 0.44f)
-                                                        } else {
-                                                            if (isDark) Color.White.copy(alpha = 0.78f) else Color(0xFF1C1C1E).copy(alpha = 0.78f)
-                                                        }
+                                                        val subtitleColor = blockStyle.subtitle
                                                         val classRoom = session.room?.takeIf { it.isNotBlank() }
                                                             ?: associatedCourse?.room?.takeIf { it.isNotBlank() }
 
@@ -898,7 +910,7 @@ fun WeekViewScreen(
                                                             Row(
                                                                 modifier = Modifier
                                                                     .fillMaxSize()
-                                                                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                                                                    .padding(start = 13.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
                                                                 verticalAlignment = Alignment.CenterVertically,
                                                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                                                             ) {
@@ -976,7 +988,12 @@ fun WeekViewScreen(
                                                             Column(
                                                                 modifier = Modifier
                                                                     .fillMaxSize()
-                                                                    .padding(if (isCompactBlock) 4.dp else 6.dp),
+                                                                    .padding(
+                                                                        start = if (isCompactBlock) 6.dp else 9.dp,
+                                                                        end = if (isCompactBlock) 3.dp else 6.dp,
+                                                                        top = if (isCompactBlock) 4.dp else 5.5.dp,
+                                                                        bottom = if (isCompactBlock) 3.5.dp else 5.dp
+                                                                    ),
                                                                 verticalArrangement = Arrangement.spacedBy(if (isCompactBlock) 1.5.dp else 2.dp)
                                                             ) {
                                                                 val titleText = associatedCourse?.shortName?.takeIf { it.isNotBlank() } ?: "CLASS"
@@ -1081,42 +1098,43 @@ fun WeekViewScreen(
                                                     val exam = gridItem.exam
                                                     val examCourse = courses.find { it.id == exam.courseId }
                                                     val examAccent = if (exam.isCompleted) NeonGreen else NeonPink
-                                                    val examFillAlpha = if (exam.isCompleted) {
-                                                        if (isDark) 0.13f else 0.10f
-                                                    } else {
-                                                        if (isDark) 0.35f else 0.22f
-                                                    }
-                                                    val examBorder = if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.12f)
+                                                    val examStyle = weekBlockStyle(
+                                                        baseColor = examAccent,
+                                                        isDark = isDark,
+                                                        isSuspended = exam.isCompleted
+                                                    )
                                                     val examShape = RoundedCornerShape(cornerRadius)
-                                                    Row(
+                                                    Box(
                                                         modifier = Modifier
                                                             .offset(x = leftOffset, y = cardY)
                                                             .width(colWidth)
                                                             .height(cardHeight)
                                                             .clip(examShape)
-                                                            .background(examAccent.copy(alpha = examFillAlpha))
-                                                            .background(
-                                                                Brush.verticalGradient(
-                                                                    colors = listOf(
-                                                                        Color.White.copy(alpha = if (isDark) 0.11f else 0.26f),
-                                                                        Color.Transparent
-                                                                    )
-                                                                )
-                                                            )
-                                                            .border(0.7.dp, examBorder, examShape)
-                                                            .clickable { selectedExamForDetail = exam },
-                                                        verticalAlignment = Alignment.Top
+                                                            .background(examStyle.fill)
+                                                            .border(0.65.dp, examStyle.border, examShape)
+                                                            .clickable { selectedExamForDetail = exam }
                                                     ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.CenterStart)
+                                                                .width(if (isCompactBlock) 3.dp else 3.5.dp)
+                                                                .fillMaxHeight()
+                                                                .background(examStyle.stripe)
+                                                        )
                                                         Column(
                                                             modifier = Modifier
-                                                                .weight(1f)
-                                                                .fillMaxHeight()
-                                                                .padding(if (isCompactBlock) 4.5.dp else 8.dp),
+                                                                .fillMaxSize()
+                                                                .padding(
+                                                                    start = if (isCompactBlock) 6.dp else 9.dp,
+                                                                    end = if (isCompactBlock) 3.dp else 8.dp,
+                                                                    top = if (isCompactBlock) 4.dp else 6.dp,
+                                                                    bottom = if (isCompactBlock) 3.5.dp else 6.dp
+                                                                ),
                                                             verticalArrangement = Arrangement.spacedBy(2.dp)
                                                         ) {
                                                             Text(
                                                                 text = if (isCompactBlock) (examCourse?.shortName ?: "EXAM") else "${examCourse?.shortName?.let { "$it: " } ?: ""}${exam.title}",
-                                                                color = if (isDark) Color.White else Color(0xFF111113),
+                                                                color = if (isCompactBlock) examStyle.title else examStyle.expandedTitle,
                                                                 fontSize = if (isCompactBlock) 9.5.sp else 12.sp,
                                                                 fontWeight = FontWeight.Bold,
                                                                 textDecoration = if (exam.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
@@ -1126,7 +1144,7 @@ fun WeekViewScreen(
                                                             if (isCompactBlock && cardHeight >= 30.dp) {
                                                                 Text(
                                                                     text = exam.title,
-                                                                    color = TextPrimary.copy(alpha = 0.85f),
+                                                                    color = examStyle.subtitle,
                                                                     fontSize = 8.5.sp,
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis
@@ -1152,37 +1170,43 @@ fun WeekViewScreen(
                                                             NeonOrange
                                                         }
                                                     }
-                                                    Row(
+                                                    val taskStyle = weekBlockStyle(
+                                                        baseColor = taskColor,
+                                                        isDark = isDark,
+                                                        isSuspended = isDone
+                                                    )
+                                                    val taskShape = RoundedCornerShape(cornerRadius)
+                                                    Box(
                                                         modifier = Modifier
                                                             .offset(x = leftOffset, y = cardY)
                                                             .width(colWidth)
                                                             .height(cardHeight)
-                                                            .clip(RoundedCornerShape(cornerRadius))
-                                                            .background(taskColor.copy(alpha = if (isDone) 0.14f else 0.28f))
-                                                            .border(0.7.dp, taskColor.copy(alpha = 0.55f), RoundedCornerShape(cornerRadius))
-                                                            .clickable { selectedTaskForDetail = task },
-                                                        verticalAlignment = Alignment.Top
+                                                            .clip(taskShape)
+                                                            .background(taskStyle.fill)
+                                                            .border(0.65.dp, taskStyle.border, taskShape)
+                                                            .clickable { selectedTaskForDetail = task }
                                                     ) {
-                                                        if (!isCompactBlock) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .padding(start = 5.dp, top = 6.dp, bottom = 6.dp)
-                                                                    .width(3.5.dp)
-                                                                    .fillMaxHeight()
-                                                                    .clip(RoundedCornerShape(2.dp))
-                                                                    .background(taskColor)
-                                                            )
-                                                        }
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.CenterStart)
+                                                                .width(if (isCompactBlock) 3.dp else 3.5.dp)
+                                                                .fillMaxHeight()
+                                                                .background(taskStyle.stripe)
+                                                        )
                                                         Column(
                                                             modifier = Modifier
-                                                                .weight(1f)
-                                                                .fillMaxHeight()
-                                                                .padding(if (isCompactBlock) 4.dp else 6.dp),
+                                                                .fillMaxSize()
+                                                                .padding(
+                                                                    start = if (isCompactBlock) 6.dp else 9.dp,
+                                                                    end = if (isCompactBlock) 3.dp else 6.dp,
+                                                                    top = if (isCompactBlock) 3.5.dp else 5.5.dp,
+                                                                    bottom = if (isCompactBlock) 3.5.dp else 5.dp
+                                                                ),
                                                             verticalArrangement = Arrangement.spacedBy(1.5.dp)
                                                         ) {
                                                             Text(
                                                                 text = if (isCompactBlock) (taskCourse?.shortName ?: "TASK") else task.title,
-                                                                color = TextPrimary,
+                                                                color = if (isCompactBlock) taskStyle.title else taskStyle.expandedTitle,
                                                                 fontSize = if (isCompactBlock) 9.5.sp else 11.sp,
                                                                 fontWeight = FontWeight.Bold,
                                                                 textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
@@ -1192,7 +1216,7 @@ fun WeekViewScreen(
                                                             if (isCompactBlock && cardHeight >= 28.dp) {
                                                                 Text(
                                                                     text = task.title,
-                                                                    color = TextPrimary.copy(alpha = 0.85f),
+                                                                    color = taskStyle.subtitle,
                                                                     fontSize = 8.5.sp,
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis
@@ -2069,6 +2093,72 @@ private fun WeekViewModePillContent(
             contentDescription = null,
             tint = if (isDark) Color.White.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.55f),
             modifier = Modifier.size(14.dp)
+        )
+    }
+}
+
+private data class WeekBlockStyle(
+    val fill: Color,
+    val border: Color,
+    val stripe: Color,
+    val title: Color,
+    val expandedTitle: Color,
+    val subtitle: Color
+)
+
+private fun weekBlockStyle(
+    baseColor: Color,
+    isDark: Boolean,
+    isSuspended: Boolean,
+    isEmphasizedBorder: Boolean = false
+): WeekBlockStyle {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(baseColor.toArgb(), hsv)
+    val hue = hsv[0]
+    val origSat = hsv[1]
+    val origVal = hsv[2]
+    val isChromatic = origSat > 0.12f
+
+    return if (isDark) {
+        val accentSat = if (isChromatic) (origSat * 1.06f).coerceIn(0.52f, 0.94f) else origSat
+        val accentVal = origVal.coerceAtLeast(0.92f)
+        val accent = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, accentSat, accentVal)))
+        val fill = lerp(Color(0xFF101013), accent, if (isSuspended) 0.11f else 0.25f)
+        val borderAlpha = when {
+            isEmphasizedBorder -> 0.78f
+            isSuspended -> 0.28f
+            else -> 0.46f
+        }
+        val title = lerp(accent, Color.White, 0.36f).copy(alpha = if (isSuspended) 0.60f else 1f)
+        WeekBlockStyle(
+            fill = fill,
+            border = accent.copy(alpha = borderAlpha),
+            stripe = accent.copy(alpha = if (isSuspended) 0.48f else 0.98f),
+            title = title,
+            expandedTitle = Color.White.copy(alpha = if (isSuspended) 0.62f else 0.96f),
+            subtitle = Color.White.copy(alpha = if (isSuspended) 0.45f else 0.78f)
+        )
+    } else {
+        val accentSat = if (isChromatic) (origSat * 1.04f).coerceIn(0.45f, 0.92f) else origSat
+        val accentVal = origVal.coerceAtMost(0.86f)
+        val accent = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, accentSat, accentVal)))
+        val fill = lerp(Color.White, accent, if (isSuspended) 0.08f else 0.15f)
+        val borderAlpha = when {
+            isEmphasizedBorder -> 0.68f
+            isSuspended -> 0.22f
+            else -> 0.34f
+        }
+        val titleSat = if (isChromatic) origSat.coerceAtLeast(0.62f) else origSat
+        val titleVal = origVal.coerceAtMost(0.46f)
+        val title = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, titleSat, titleVal)))
+            .copy(alpha = if (isSuspended) 0.58f else 1f)
+        WeekBlockStyle(
+            fill = fill,
+            border = accent.copy(alpha = borderAlpha),
+            stripe = accent.copy(alpha = if (isSuspended) 0.45f else 0.95f),
+            title = title,
+            expandedTitle = Color(0xFF111113).copy(alpha = if (isSuspended) 0.58f else 0.95f),
+            subtitle = lerp(title, Color(0xFF1C1C1E), 0.35f).copy(alpha = if (isSuspended) 0.45f else 0.78f)
         )
     }
 }
