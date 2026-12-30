@@ -1,0 +1,36 @@
+Copyright (c) 2026 Anish Kumar
+All Rights Reserved.
+
+ClassFlow — Proprietary Software Notice
+
+The original source code, design assets, documentation, and compiled binaries
+in this repository (collectively, the "Software") are the exclusive property
+of Anish Kumar and are protected by applicable copyright and intellectual
+property laws.
+
+No license or permission is granted under this notice to copy, clone for
+redistribution, modify, merge, publish, distribute, sublicense, rebrand, or
+sell copies of the Software, in whole or in part, for personal or commercial
+use, without prior written permission from the copyright holder.
+
+Permitted access is limited strictly to:
+  - Viewing the source code on this repository for evaluation or review.
+  - Downloading and personally using unmodified builds published through the
+    official ClassFlow GitHub Releases page.
+
+Third-Party Components:
+  This Software includes third-party open-source libraries, fonts, and
+  referenced components listed in THIRD_PARTY_LICENSES.md. Those components
+  remain subject to their own respective licenses and notices.
+
+Disclaimer:
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHOR OR COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING
+  FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+  DEALINGS IN THE SOFTWARE.
+
+For licensing inquiries or written permission, contact:
+  Anish Kumar — anish.kmr0509@gmail.com
