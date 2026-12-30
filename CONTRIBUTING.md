@@ -6,7 +6,7 @@ Thanks for helping improve **ClassFlow** across Android and iOS!
 
 ### Android (`android/`)
 - **JDK:** 17
-- **Android SDK:** Compile & Target SDK 35 (`minSdk 26`)
+- **Android SDK:** Compile & Target SDK 36 (`minSdk 26`)
 - Verify changes before opening a PR:
   ```bash
   cd android

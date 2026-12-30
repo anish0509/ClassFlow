@@ -107,10 +107,10 @@ On Android, custom **AGSL RuntimeShaders** (`API 33+`) with smooth `RenderEffect
 | :--- | :--- | :--- |
 | **Language & UI** | Kotlin 1.9, Jetpack Compose (BOM `2024.10.01`), Material 3 | Swift 5 (Xcode) / Swift 6 (SwiftPM Preview), SwiftUI |
 | **Graphics & Glass** | Custom AGSL Shaders (`glass_material`, `rect_refraction`, `rounded_rect_sdf`, specular/ripple), RenderEffect, Haze `0.6.0` | SwiftUI Materials, `GlassSurfaceModifier` & `NativeGlassControls` |
-| **Persistence** | Room `2.6.1` (SQLite), SharedPreferences, Keystore (`AES-256-GCM`) | Native `SQLite3` engine + typed DAOs (`TimetableDatabase`), Keychain |
-| **DI & State** | Hilt `2.50`, Kotlin Coroutines & `StateFlow` | `ObservableObject` stores (`TimetableStore`, `ThemeManager`) |
+| **Persistence** | Room `2.7.1` (SQLite), SharedPreferences, Keystore (`AES-256-GCM`) | Native `SQLite3` engine + typed DAOs (`TimetableDatabase`), Keychain |
+| **DI & State** | Hilt `2.56.2`, Kotlin Coroutines & `StateFlow` | `ObservableObject` stores (`TimetableStore`, `ThemeManager`) |
 | **AI & Scanning** | Direct Gemini REST client, ML Kit Barcode, ZXing | URLSession Gemini client, `VisionKit`, `CoreImage`, `PDFKit` |
-| **Widgets & Live UI** | Jetpack Glance `1.0.0`, Notification actions & chronometer | `WidgetKit`, `ActivityKit` (Dynamic Island & Lock Screen), `UserNotifications` |
+| **Widgets & Live UI** | Jetpack Glance `1.1.1`, Notification actions & chronometer | `WidgetKit`, `ActivityKit` (Dynamic Island & Lock Screen), `UserNotifications` |
 | **Verification** | **34** JUnit tests (`backup`, `AI`, `notifications`, `responsive`, `revision planner`) | **30** XCTest tests (`DatabaseTests`, `FlowAiTests`) + XCUITest targets |
 
 <details>
@@ -162,7 +162,7 @@ ClassFlow/
 
 ### Android
 
-Requires Android Studio Ladybug+ (or JDK 17 + Android SDK Platform 35, `minSdk 26`).
+Requires Android Studio Ladybug+ (or JDK 17 + Android SDK Platform 36, `minSdk 26`).
 
 ```bash
 cd android
@@ -227,6 +227,7 @@ The published <code>v1.0.0</code> APK is signed with a local debug keystore rath
 
 - [SECURITY.md](SECURITY.md) — local-first privacy architecture and API key handling.
 - [CHANGELOG.md](CHANGELOG.md) — `v1.0.0` release notes and changes.
+- [Roadmap](https://github.com/anish0509/ClassFlow/issues?q=is%3Aissue+label%3Aroadmap) & [Discussions](https://github.com/anish0509/ClassFlow/discussions) — follow upcoming features, ask questions, or share feedback.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — issue templates and contribution guidelines.
 - [LICENSE](LICENSE) — Copyright © 2026 **Anish Kumar**. **All Rights Reserved.** Source code is available for viewing only; no permission is granted to copy, modify, redistribute, or sell ClassFlow without prior written permission. Third-party notices remain in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
@@ -234,7 +235,7 @@ The published <code>v1.0.0</code> APK is signed with a local debug keystore rath
 
 <div align="center">
 
-<sub>Built by <strong>Anish Kumar</strong></sub>
+<sub>Built by <strong>Anish Kumar</strong> · Star or choose <strong>Watch → Releases only</strong> to get notified when new versions ship.</sub>
 
 <br />
 
