@@ -1,6 +1,6 @@
 # Third-Party Licenses & Notices
 
-ClassFlow itself is distributed under the [MIT License](LICENSE). This file documents third-party libraries and referenced/ported implementation components used in the repository.
+ClassFlow's original source code is Copyright © 2026 Anish Kumar — **All Rights Reserved** (no open-source license is granted). This file documents third-party libraries and referenced/ported implementation components used in the repository, which remain subject to their respective licenses.
 
 > **Maintainer Note:** Where source comments indicate code adapted from external reference projects without an embedded copyright header or license file in git history, confirm exact upstream author names, repository URLs, and full license texts before publishing release binaries.
 

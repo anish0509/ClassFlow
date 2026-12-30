@@ -18,8 +18,8 @@
   <a href="ios/">
     <img src="https://img.shields.io/badge/iOS-SwiftUI%20%2B%20WidgetKit-111111?style=for-the-badge&logo=apple&logoColor=white" alt="iOS SwiftUI" />
   </a>
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge" alt="MIT License" />
+  <a href="THIRD_PARTY_LICENSES.md">
+    <img src="https://img.shields.io/badge/License-All%20Rights%20Reserved-64748B?style=for-the-badge" alt="All Rights Reserved" />
   </a>
   <a href="https://github.com/anish0509/ClassFlow/actions/workflows/ci.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/anish0509/ClassFlow/ci.yml?style=for-the-badge&label=CI" alt="CI Status" />
@@ -119,7 +119,6 @@ ClassFlow/
 │   └── screenshots/                   # Verified v1.0.0 screenshots
 ├── .github/                           # Issue/PR templates & GitHub Actions CI
 ├── CONTRIBUTING.md
-├── LICENSE
 └── README.md
 ```
 
@@ -183,7 +182,7 @@ ClassFlow does not require sign-in and sends zero analytics or timetable telemet
 
 Contributions, bug reports, and feature ideas are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
-Distributed under the **MIT License**. See [LICENSE](LICENSE) for full details and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for third-party library and ported-code notices.
+Copyright © 2026 **Anish Kumar**. **All Rights Reserved.** The source code is published for viewing only; no permission is granted to copy, modify, distribute, or sell ClassFlow without explicit permission. See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for third-party library and ported-code notices.
 
 ---
 
