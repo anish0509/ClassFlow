@@ -15,9 +15,9 @@ fun UniTimetableTheme(
 ) {
     val isDark = ThemeState.isDark
 
-    // Wrap with IOS27Theme so all iOS 27 design system tokens, motion specs,
+    // Wrap with ClassFlowGlassTheme so all glass design system tokens, motion specs,
     // and typography scales are fully active globally
-    IOS27Theme(isDark = isDark) {
+    ClassFlowGlassTheme(isDark = isDark) {
         val colorScheme = if (isDark) {
             darkColorScheme(
                 primary = NeonBlue,

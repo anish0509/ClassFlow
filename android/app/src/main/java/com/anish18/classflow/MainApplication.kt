@@ -1,12 +1,13 @@
 package com.anish18.classflow
 
 import android.app.Application
-import com.anish18.classflow.core.data.repository.AppSettings
-import com.anish18.classflow.core.data.repository.TimetableRepository
+import dagger.hilt.android.HiltAndroidApp
 import com.anish18.classflow.core.alarm.AlarmScheduler
 import com.anish18.classflow.core.alarm.LiveClassNotificationUpdater
 import com.anish18.classflow.core.alarm.NotificationHelper
-import dagger.hilt.android.HiltAndroidApp
+import com.anish18.classflow.core.data.repository.AppSettings
+import com.anish18.classflow.core.data.repository.TimetableRepository
+import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -17,7 +18,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @HiltAndroidApp
 class MainApplication : Application() {

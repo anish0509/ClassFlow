@@ -24,19 +24,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceAtMost
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.lerp
+import org.intellij.lang.annotations.Language
 import com.anish18.classflow.core.designsystem.glass.engine.RuntimeShader
 import com.anish18.classflow.core.designsystem.glass.engine.asComposeShader
 import com.anish18.classflow.core.designsystem.glass.engine.highlight.Highlight
 import com.anish18.classflow.core.designsystem.glass.engine.highlight.HighlightStyle
 import com.anish18.classflow.core.designsystem.glass.engine.isRuntimeShaderSupported
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
-import org.intellij.lang.annotations.Language
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.tanh
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 @Language("AGSL")
 private const val ILLUMINATION_SHADER = """

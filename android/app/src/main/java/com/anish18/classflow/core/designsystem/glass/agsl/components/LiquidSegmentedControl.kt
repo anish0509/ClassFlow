@@ -58,11 +58,11 @@ import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquid
 import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidMergedSource
 import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidWrappedSource
 import com.anish18.classflow.core.designsystem.glass.agsl.specular.LiquidSpecular
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sqrt
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 private val SegmentedHorizontalInset = 2.dp
 private val SegmentedDropletVerticalInset = 2.dp

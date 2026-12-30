@@ -56,12 +56,12 @@ import com.anish18.classflow.core.widgets.ClassesWidget
 import com.anish18.classflow.core.widgets.ClassesWidgetReceiver
 import com.anish18.classflow.core.widgets.TasksWidget
 import com.anish18.classflow.core.widgets.TasksWidgetReceiver
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val WidgetDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.US)
 

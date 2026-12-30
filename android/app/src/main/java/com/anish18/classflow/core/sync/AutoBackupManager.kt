@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
+import com.google.gson.Gson
+import com.google.gson.JsonElement
+import com.google.gson.JsonPrimitive
 import com.anish18.classflow.core.data.model.Attendance
 import com.anish18.classflow.core.data.model.ClassSession
 import com.anish18.classflow.core.data.model.Course
@@ -12,9 +15,6 @@ import com.anish18.classflow.core.data.model.Holiday
 import com.anish18.classflow.core.data.model.Semester
 import com.anish18.classflow.core.data.model.SyllabusTopic
 import com.anish18.classflow.core.data.model.Task
-import com.google.gson.Gson
-import com.google.gson.JsonElement
-import com.google.gson.JsonPrimitive
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File

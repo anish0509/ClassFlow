@@ -31,20 +31,20 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.anish18.classflow.core.designsystem.components.CupertinoTopAppBar
+import com.anish18.classflow.core.designsystem.components.GlassTopAppBar
+import com.anish18.classflow.core.designsystem.components.LocalBackdrop
 import com.anish18.classflow.core.designsystem.components.rememberScrollEdgeProgress
+import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
 import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
 import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
-import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
-import com.anish18.classflow.core.designsystem.components.LocalBackdrop
-import com.anish18.classflow.core.designsystem.theme.*
-import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
 import com.anish18.classflow.core.designsystem.glass.engine.drawBackdrop
 import com.anish18.classflow.core.designsystem.glass.engine.effects.blur
 import com.anish18.classflow.core.designsystem.glass.engine.effects.lens
 import com.anish18.classflow.core.designsystem.glass.engine.effects.vibrancy
 import com.anish18.classflow.core.designsystem.glass.shapes.Capsule
 import com.anish18.classflow.core.designsystem.glass.shapes.RoundedRectangle
+import com.anish18.classflow.core.designsystem.theme.*
 
 // ─── Data Models ────────────────────────────────────────────────────────────
 
@@ -327,7 +327,7 @@ fun HelpScreen(
         }
 
         // Frosted Glass Header overlay matching iOS HelpView
-        CupertinoTopAppBar(
+        GlassTopAppBar(
             title = "Help & User Guide",
             scrollEdgeProgress = scrollEdgeProgress,
             onBack = onBack,
@@ -445,7 +445,7 @@ private fun HelpSectionCard(
             )
         }
 
-        // Asymmetric Viscous Accordion Expansion (iOS 27 Fluid Spec)
+        // Asymmetric Viscous Accordion Expansion (glass Fluid Spec)
         AnimatedVisibility(
             visible = isExpanded,
             enter = expandVertically(

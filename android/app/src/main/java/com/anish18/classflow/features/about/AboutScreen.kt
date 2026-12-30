@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,9 +22,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
@@ -41,34 +42,33 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.util.fastCoerceAtMost
 import androidx.compose.ui.util.lerp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import com.anish18.classflow.core.designsystem.components.CupertinoTopAppBar
+import com.anish18.classflow.core.designsystem.components.GlassTopAppBar
+import com.anish18.classflow.core.designsystem.components.LocalBackdrop
 import com.anish18.classflow.core.designsystem.components.rememberScrollEdgeProgress
+import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
 import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
 import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
-import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
-import com.anish18.classflow.core.designsystem.components.LocalBackdrop
-import com.anish18.classflow.features.settings.IosSettingDivider
-import com.anish18.classflow.features.settings.LiquidSettingSectionCard
-import com.anish18.classflow.features.settings.SettingSectionHeader
-import com.anish18.classflow.core.designsystem.theme.*
-import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
-import com.anish18.classflow.core.designsystem.glass.engine.interaction.InteractiveHighlight
 import com.anish18.classflow.core.designsystem.glass.engine.drawBackdrop
 import com.anish18.classflow.core.designsystem.glass.engine.effects.blur
 import com.anish18.classflow.core.designsystem.glass.engine.effects.lens
 import com.anish18.classflow.core.designsystem.glass.engine.effects.vibrancy
 import com.anish18.classflow.core.designsystem.glass.engine.highlight.Highlight
+import com.anish18.classflow.core.designsystem.glass.engine.interaction.InteractiveHighlight
 import com.anish18.classflow.core.designsystem.glass.shapes.Capsule
+import com.anish18.classflow.core.designsystem.theme.*
+import com.anish18.classflow.features.settings.IosSettingDivider
+import com.anish18.classflow.features.settings.LiquidSettingSectionCard
+import com.anish18.classflow.features.settings.SettingSectionHeader
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.tanh
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun AboutScreen(
@@ -320,7 +320,7 @@ fun AboutScreen(
             }
 
             // Top Header overlay matching iOS AboutView
-            CupertinoTopAppBar(
+            GlassTopAppBar(
                 title = "About ClassFlow",
                 scrollEdgeProgress = scrollEdgeProgress,
                 onBack = onBack,

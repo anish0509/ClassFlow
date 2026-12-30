@@ -1,33 +1,33 @@
 package com.anish18.classflow.core.data.repository
 
+import android.content.Context
 import android.util.Log
+import androidx.glance.appwidget.updateAll
+import androidx.room.withTransaction
+import dagger.hilt.android.qualifiers.ApplicationContext
+import com.anish18.classflow.core.data.database.TimetableDatabase
 import com.anish18.classflow.core.data.database.dao.*
+import com.anish18.classflow.core.data.di.IoDispatcher
 import com.anish18.classflow.core.data.model.*
 import com.anish18.classflow.core.data.util.AttachmentStorage
 import com.anish18.classflow.core.data.util.TimeParser
 import com.anish18.classflow.core.data.util.normalizeDay
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.launch
-import androidx.glance.appwidget.updateAll
-import android.content.Context
-import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.withContext
-import com.anish18.classflow.core.data.database.TimetableDatabase
-import androidx.room.withTransaction
-import com.anish18.classflow.core.data.di.IoDispatcher
-import kotlinx.coroutines.CoroutineDispatcher
 import java.time.LocalDate
 import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Singleton
 class TimetableRepository @Inject constructor(

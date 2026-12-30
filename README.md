@@ -10,7 +10,7 @@
 
 <p>
   <a href="https://github.com/anish0509/ClassFlow/releases">
-    <img src="https://img.shields.io/badge/version-1.0.0-0A84FF?style=for-the-badge" alt="Version 1.0.0" />
+    <img src="https://img.shields.io/badge/version-1.0.1-0A84FF?style=for-the-badge" alt="Version 1.0.1" />
   </a>
   <a href="android/">
     <img src="https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android Kotlin Compose" />
@@ -79,7 +79,7 @@ On Android, custom **AGSL RuntimeShaders** (`API 33+`) with smooth `RenderEffect
 | Layer | Android (`android/`) | iOS (`ios/`) |
 | :--- | :--- | :--- |
 | **Language & UI** | Kotlin 1.9, Jetpack Compose (BOM `2024.10.01`), Material 3 | Swift 5 (Xcode) / Swift 6 (SwiftPM Preview), SwiftUI |
-| **Graphics & Glass** | Custom AGSL Shaders (`ios27_material`, `rect_refraction`, `rounded_rect_sdf`, specular/ripple), RenderEffect, Haze `0.6.0` | SwiftUI Materials, custom `LiquidGlass` modifiers & `AppleGlassSDK` |
+| **Graphics & Glass** | Custom AGSL Shaders (`glass_material`, `rect_refraction`, `rounded_rect_sdf`, specular/ripple), RenderEffect, Haze `0.6.0` | SwiftUI Materials, custom `GlassSurfaceModifier` & `NativeGlassControls` |
 | **Persistence** | Room `2.6.1` (SQLite), SharedPreferences, Android Keystore (`AES-GCM`) | Native `SQLite3` engine + typed DAOs (`TimetableDatabase`), Keychain |
 | **DI & State** | Hilt `2.50`, Kotlin Coroutines & `StateFlow` | `ObservableObject` stores (`TimetableStore`, `ThemeManager`) |
 | **AI & Scanning** | Google Generative AI SDK (`0.9.0`), ML Kit Barcode, ZXing | URLSession Gemini client, `VisionKit`, `CoreImage`, `PDFKit` |
@@ -103,20 +103,20 @@ ClassFlow/
 │   │   │   │   ├── designsystem/      # Liquid Glass shaders, menus, dialogs & controls
 │   │   │   │   ├── sync/              # .cf1 auto-backup, canonical checksums & compression
 │   │   │   │   └── widgets/           # Jetpack Glance Classes & Tasks home widgets
-│   │   │   └── features/              # Today, Week/Month, Classes, CourseDetails, FlowAI, Settings, Help, About
+│   │   │   └── features/              # Home, Schedule, Courses, CourseDetail, FlowAI, Holidays, Deadlines, Settings, Help, About
 │   │   └── res/                       # Drawables, widget layouts & adaptive launcher icons
 │   └── app/src/test/                  # JUnit unit tests (backup, AI, notifications, revision planner, core helpers)
 ├── ios/
 │   ├── ClassFlow/
 │   │   ├── App/                       # App entry point & tab navigation shell
 │   │   ├── Core/                      # SQLite3 DAOs, models, DesignSystem, Auto-Backup, Notifications & Live Activities
-│   │   └── Features/                  # Home, Week/Month, Classes, CourseDetail, FlowAI, Dialogs, Settings
+│   │   └── Features/                  # Home, Schedule, Courses, FlowAI, Sheets, Settings
 │   ├── ClassFlowWidget/               # WidgetKit timeline extensions & Dynamic Island Live Activity
 │   ├── MacPreview/                    # macOS SwiftPM preview host (ClassFlowPreview)
 │   └── Tests/                         # XCTest database, store & UI test suites
 ├── docs/
 │   ├── assets/                        # README launcher artwork
-│   └── screenshots/                   # Verified v1.0.0 screenshots
+│   └── screenshots/                   # Verified v1.0.1 screenshots
 ├── .github/                           # Issue/PR templates & GitHub Actions CI
 ├── CONTRIBUTING.md
 ├── LICENSE

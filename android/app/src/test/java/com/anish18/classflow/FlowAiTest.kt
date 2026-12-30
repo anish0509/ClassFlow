@@ -1,10 +1,15 @@
 package com.anish18.classflow
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import com.anish18.classflow.core.ai.ActionCard
 import com.anish18.classflow.core.ai.ActionCardJsonCodec
+import com.anish18.classflow.core.ai.ActionExecutor
 import com.anish18.classflow.core.ai.GeminiRestClient
 import com.anish18.classflow.core.ai.GeminiTools
-import com.anish18.classflow.core.ai.ActionExecutor
 import com.anish18.classflow.core.ai.IntentParser
 import com.anish18.classflow.core.ai.SemanticCourseMatcher
 import com.anish18.classflow.core.ai.UserIntent
@@ -12,11 +17,6 @@ import com.anish18.classflow.core.data.model.Attendance
 import com.anish18.classflow.core.data.model.AttendanceStatus
 import com.anish18.classflow.core.data.model.ClassSession
 import com.anish18.classflow.core.data.model.Course
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -291,15 +291,15 @@ class FlowAiTest {
 
     @Test
     fun `markdown block parser turns horizontal rules into dividers and keeps fenced code blocks`() {
-        val blocks = com.anish18.classflow.features.assistant.parseMarkdownBlocks(
+        val blocks = com.anish18.classflow.features.flowai.parseMarkdownBlocks(
             "Intro\n---\n---\n```kotlin\nval x = 1\n```\nDone"
         )
         assertEquals(
             listOf(
-                com.anish18.classflow.features.assistant.MarkdownBlock.TextBlock("Intro"),
-                com.anish18.classflow.features.assistant.MarkdownBlock.Divider,
-                com.anish18.classflow.features.assistant.MarkdownBlock.CodeBlock("val x = 1"),
-                com.anish18.classflow.features.assistant.MarkdownBlock.TextBlock("Done")
+                com.anish18.classflow.features.flowai.MarkdownBlock.TextBlock("Intro"),
+                com.anish18.classflow.features.flowai.MarkdownBlock.Divider,
+                com.anish18.classflow.features.flowai.MarkdownBlock.CodeBlock("val x = 1"),
+                com.anish18.classflow.features.flowai.MarkdownBlock.TextBlock("Done")
             ),
             blocks
         )

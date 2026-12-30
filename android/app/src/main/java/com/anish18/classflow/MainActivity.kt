@@ -7,21 +7,21 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import dagger.hilt.android.AndroidEntryPoint
+import com.anish18.classflow.core.alarm.AlarmScheduler
 import com.anish18.classflow.core.data.repository.AppSettings
 import com.anish18.classflow.core.data.repository.TimetableRepository
-import com.anish18.classflow.features.navigation.MainScreen
-import com.anish18.classflow.core.designsystem.theme.UniTimetableTheme
 import com.anish18.classflow.core.designsystem.theme.ThemeState
-import com.anish18.classflow.core.alarm.AlarmScheduler
+import com.anish18.classflow.core.designsystem.theme.UniTimetableTheme
 import com.anish18.classflow.core.widgets.ClassesWidgetReceiver
 import com.anish18.classflow.core.widgets.TasksWidgetReceiver
-import dagger.hilt.android.AndroidEntryPoint
+import com.anish18.classflow.features.navigation.MainScreen
+import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import javax.inject.Inject
-import androidx.core.view.WindowCompat
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {

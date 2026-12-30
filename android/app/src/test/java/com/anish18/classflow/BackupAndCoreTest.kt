@@ -1,17 +1,17 @@
 package com.anish18.classflow
 
-import com.anish18.classflow.core.data.model.Course
-import com.anish18.classflow.core.data.model.Semester
-import com.anish18.classflow.core.data.model.SyllabusTopic
-import com.anish18.classflow.core.data.util.AttachmentStorage
-import com.anish18.classflow.core.data.util.TimeParser
-import com.anish18.classflow.core.sync.AutoBackupManager
 import com.google.gson.JsonParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.anish18.classflow.core.data.model.Course
+import com.anish18.classflow.core.data.model.Semester
+import com.anish18.classflow.core.data.model.SyllabusTopic
+import com.anish18.classflow.core.data.util.AttachmentStorage
+import com.anish18.classflow.core.data.util.TimeParser
+import com.anish18.classflow.core.sync.AutoBackupManager
 
 class BackupAndCoreTest {
 

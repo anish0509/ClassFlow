@@ -7,17 +7,17 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		01AFF62D9E7941ACA52912AC /* WeekView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25F789C364704B68A0370A3D /* WeekView.swift */; };
+		01AFF62D9E7941ACA52912AC /* ScheduleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25F789C364704B68A0370A3D /* ScheduleView.swift */; };
 		0A38613895FA4936B69C7AFA /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 588F78BCE4EF41D1845ECABB /* HomeView.swift */; };
 		0BB12A5C27894AB4BCCAEEB4 /* ClassSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A9DADEA809649F3A03A334D /* ClassSession.swift */; };
-		0D93BBDB18C3462885B69051 /* GlassCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6FF3A313B4846FB923A860E /* GlassCard.swift */; };
+		0D93BBDB18C3462885B69051 /* ScheduleTimelineCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6FF3A313B4846FB923A860E /* ScheduleTimelineCards.swift */; };
 		0EC56A671FEF47409742DD78 /* Task.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4860F9509A0C4CF98C55A8A2 /* Task.swift */; };
 		119D423E0D2F422481E6266F /* ThemeManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62E1C9BBF4BA446AB7329AED /* ThemeManager.swift */; };
-		14BC5092FF204B3C957C4021 /* TimetableQR.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED21A302330242BA86A3D067 /* TimetableQR.swift */; };
+		14BC5092FF204B3C957C4021 /* TimetableQrCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED21A302330242BA86A3D067 /* TimetableQrCode.swift */; };
 		42B4A274E2BE44DC8FD10D5A /* ClassFlowApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC38A0C2250D4BBE8D28EB2E /* ClassFlowApp.swift */; };
-		69B60F9C592B481C9FB76E41 /* CFState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5490636D64854D9FB2005B1E /* CFState.swift */; };
+		69B60F9C592B481C9FB76E41 /* ClassFlowState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5490636D64854D9FB2005B1E /* ClassFlowState.swift */; };
 		6E8E6C00EAD54C4AA64DA6F8 /* Attendance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51456BDEE39B428FB5BE8E81 /* Attendance.swift */; };
-		7AE57A01732E480EA409E429 /* LiquidGlassModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DED6DA16B4D4D9291BC962F /* LiquidGlassModifier.swift */; };
+		7AE57A01732E480EA409E429 /* GlassSurfaceModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DED6DA16B4D4D9291BC962F /* GlassSurfaceModifier.swift */; };
 		7B11141155DB45AAB68ACEEE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3FF4FD77857944CBA88648C2 /* Assets.xcassets */; };
 		7B2FA71AF78B44E0AE8C0AF8 /* Exam.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42151B05578B4806A74C7503 /* Exam.swift */; };
 		80DF15F27BBB4FE0AF23523D /* FlowAiView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EC555992A264F7C8203DD5A /* FlowAiView.swift */; };
@@ -25,26 +25,26 @@
 		CF4000000000000000000002 /* FlowAiGeminiClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3000000000000000000002 /* FlowAiGeminiClient.swift */; };
 		CF4000000000000000000003 /* FlowAiToolExecutor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3000000000000000000003 /* FlowAiToolExecutor.swift */; };
 		CF4000000000000000000005 /* FlowAiToolCardsAndHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3000000000000000000005 /* FlowAiToolCardsAndHelpers.swift */; };
-		CF4000000000000000000006 /* SettingsSupportingSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3000000000000000000006 /* SettingsSupportingSheets.swift */; };
+		CF4000000000000000000006 /* SettingsAuxiliarySheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3000000000000000000006 /* SettingsAuxiliarySheets.swift */; };
 		CF4000000000000000000004 /* FlowAiOfflineAssistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3000000000000000000004 /* FlowAiOfflineAssistant.swift */; };
-		8521F3E6714B480AB32BB238 /* LiquidGlassBottomTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05862D6DA1BB45AAB5FA64F6 /* LiquidGlassBottomTabs.swift */; };
+		8521F3E6714B480AB32BB238 /* FloatingTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05862D6DA1BB45AAB5FA64F6 /* FloatingTabBar.swift */; };
 		87810323F7FE46D99A74A61E /* Course.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0C02BBF5884C13BA165420 /* Course.swift */; };
 		98DB7B8786C54AD8B806A446 /* Holiday.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4C3B8F9F8F141A9816CC56A /* Holiday.swift */; };
-		992373B2E28D4D3FAB8BD30A /* AddTaskDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6898783535C2444CA144FC73 /* AddTaskDialog.swift */; };
+		992373B2E28D4D3FAB8BD30A /* AddTaskSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6898783535C2444CA144FC73 /* AddTaskSheet.swift */; };
 		9937F79830E94AC7841AC8C1 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B18826FBEC034E228E14C143 /* ContentView.swift */; };
-		B11E48301548483B89912001 /* AppleGlassSDK.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E48301548483B89912001 /* AppleGlassSDK.swift */; };
+		B11E48301548483B89912001 /* NativeGlassControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E48301548483B89912001 /* NativeGlassControls.swift */; };
 		B22E48301548483B89912002 /* NavigationCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A22E48301548483B89912002 /* NavigationCoordinator.swift */; };
-		C11E48301548483B89912002 /* AddExamDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912002 /* AddExamDialog.swift */; };
-		C11E48301548483B89912003 /* AddSemesterDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912003 /* AddSemesterDialog.swift */; };
-		C11E48301548483B89912004 /* AddHolidayDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912004 /* AddHolidayDialog.swift */; };
-		C11E48301548483B89912005 /* AddCourseDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912005 /* AddCourseDialog.swift */; };
-		C6DE19C906CC46DBA008D939 /* ClassesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E3190109E8468E869B1D89 /* ClassesView.swift */; };
+		C11E48301548483B89912002 /* AddExamSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912002 /* AddExamSheet.swift */; };
+		C11E48301548483B89912003 /* AddSemesterSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912003 /* AddSemesterSheet.swift */; };
+		C11E48301548483B89912004 /* AddHolidaySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912004 /* AddHolidaySheet.swift */; };
+		C11E48301548483B89912005 /* AddCourseSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E48301548483B89912005 /* AddCourseSheet.swift */; };
+		C6DE19C906CC46DBA008D939 /* CoursesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E3190109E8468E869B1D89 /* CoursesView.swift */; };
 		C791AC8DF1934B83BE9C5282 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CAE5FD82D014C8784B1EAD0 /* SettingsView.swift */; };
 		CF1000000000000000000001 /* NotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000001 /* NotificationManager.swift */; };
 		CF1000000000000000000002 /* WidgetSnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000002 /* WidgetSnapshotStore.swift */; };
-		CF1000000000000000000003 /* SettingsSearchPopupOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000003 /* SettingsSearchPopupOverlay.swift */; };
+		CF1000000000000000000003 /* SettingsSearchOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000003 /* SettingsSearchOverlay.swift */; };
 		CF1000000000000000000004 /* SettingsSubpages.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000004 /* SettingsSubpages.swift */; };
-		CF1000000000000000000006 /* CFTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000006 /* CFTheme.swift */; };
+		CF1000000000000000000006 /* ClassFlowTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000006 /* ClassFlowTheme.swift */; };
 		CF1000000000000000000007 /* LiveClassActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000007 /* LiveClassActivityManager.swift */; };
 		CF1000000000000000000008 /* ClassFlowLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = WD2000000000000000000008 /* ClassFlowLiveActivityAttributes.swift */; };
 		CF1000000000000000000009 /* SyllabusTopic.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000009 /* SyllabusTopic.swift */; };
@@ -53,7 +53,7 @@
 		CF100000000000000000000C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = CF200000000000000000000C /* PrivacyInfo.xcprivacy */; };
 		WD100000000000000000000A /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = WD200000000000000000000A /* PrivacyInfo.xcprivacy */; };
 		D50E452595374B07BCF2A7CE /* CourseDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2722E572B6E4412DB1351889 /* CourseDetailView.swift */; };
-		D64ADAE2EFF748D0B271ED16 /* AddClassDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F94E415D46CF42678082D3C3 /* AddClassDialog.swift */; };
+		D64ADAE2EFF748D0B271ED16 /* AddClassSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F94E415D46CF42678082D3C3 /* AddClassSheet.swift */; };
 		D731909346764F84BB6D6584 /* Semester.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD465022CA55425E8A17ED24 /* Semester.swift */; };
 		DB1000000000000000000001 /* CourseAttachment.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000001 /* CourseAttachment.swift */; };
 		DB1000000000000000000002 /* SQLiteEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000002 /* SQLiteEngine.swift */; };
@@ -71,8 +71,8 @@
 		DB100000000000000000000E /* DatabaseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB200000000000000000000E /* DatabaseTests.swift */; };
 		DB100000000000000000000F /* FlowAiTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB200000000000000000000F /* FlowAiTests.swift */; };
 		DB1000000000000000000010 /* AttendanceMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000010 /* AttendanceMenu.swift */; };
-		DB1000000000000000000011 /* ShiftClassDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000011 /* ShiftClassDialog.swift */; };
-		DB1000000000000000000012 /* MonthViewGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000012 /* MonthViewGrid.swift */; };
+		DB1000000000000000000011 /* ShiftClassSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000011 /* ShiftClassSheet.swift */; };
+		DB1000000000000000000012 /* MonthCalendarGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000012 /* MonthCalendarGrid.swift */; };
 		DEBD74B055FD44F1A3A80B81 /* AttendanceRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 081D9BFECCD4443B83062488 /* AttendanceRing.swift */; };
 		F9A0C324B4FC406EBCFF5512 /* TimetableStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90D032EF055140859B3C3974 /* TimetableStore.swift */; };
 		FE1000000000000000000001 /* AttendanceAndSwipeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000001 /* AttendanceAndSwipeUITests.swift */; };
@@ -126,10 +126,10 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		05862D6DA1BB45AAB5FA64F6 /* LiquidGlassBottomTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidGlassBottomTabs.swift; sourceTree = "<group>"; };
+		05862D6DA1BB45AAB5FA64F6 /* FloatingTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingTabBar.swift; sourceTree = "<group>"; };
 		081D9BFECCD4443B83062488 /* AttendanceRing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttendanceRing.swift; sourceTree = "<group>"; };
 		1B0C02BBF5884C13BA165420 /* Course.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Course.swift; sourceTree = "<group>"; };
-		25F789C364704B68A0370A3D /* WeekView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekView.swift; sourceTree = "<group>"; };
+		25F789C364704B68A0370A3D /* ScheduleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleView.swift; sourceTree = "<group>"; };
 		2722E572B6E4412DB1351889 /* CourseDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseDetailView.swift; sourceTree = "<group>"; };
 		3A9DADEA809649F3A03A334D /* ClassSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassSession.swift; sourceTree = "<group>"; };
 		3FF4FD77857944CBA88648C2 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -137,43 +137,43 @@
 		461D62FC0AAF43E2A9DF3D1B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		4860F9509A0C4CF98C55A8A2 /* Task.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Task.swift; sourceTree = "<group>"; };
 		51456BDEE39B428FB5BE8E81 /* Attendance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Attendance.swift; sourceTree = "<group>"; };
-		5490636D64854D9FB2005B1E /* CFState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFState.swift; sourceTree = "<group>"; };
+		5490636D64854D9FB2005B1E /* ClassFlowState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassFlowState.swift; sourceTree = "<group>"; };
 		588F78BCE4EF41D1845ECABB /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		62E1C9BBF4BA446AB7329AED /* ThemeManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeManager.swift; sourceTree = "<group>"; };
-		6898783535C2444CA144FC73 /* AddTaskDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddTaskDialog.swift; sourceTree = "<group>"; };
+		6898783535C2444CA144FC73 /* AddTaskSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddTaskSheet.swift; sourceTree = "<group>"; };
 		68C930C63EA14739B64A69DC /* ClassFlow.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ClassFlow.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7CAE5FD82D014C8784B1EAD0 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
-		7DED6DA16B4D4D9291BC962F /* LiquidGlassModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidGlassModifier.swift; sourceTree = "<group>"; };
+		7DED6DA16B4D4D9291BC962F /* GlassSurfaceModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassSurfaceModifier.swift; sourceTree = "<group>"; };
 		8EC555992A264F7C8203DD5A /* FlowAiView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiView.swift; sourceTree = "<group>"; };
 		CF3000000000000000000001 /* FlowAiModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiModels.swift; sourceTree = "<group>"; };
 		CF3000000000000000000002 /* FlowAiGeminiClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiGeminiClient.swift; sourceTree = "<group>"; };
 		CF3000000000000000000003 /* FlowAiToolExecutor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiToolExecutor.swift; sourceTree = "<group>"; };
 		CF3000000000000000000005 /* FlowAiToolCardsAndHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiToolCardsAndHelpers.swift; sourceTree = "<group>"; };
-		CF3000000000000000000006 /* SettingsSupportingSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSupportingSheets.swift; sourceTree = "<group>"; };
+		CF3000000000000000000006 /* SettingsAuxiliarySheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsAuxiliarySheets.swift; sourceTree = "<group>"; };
 		CF3000000000000000000004 /* FlowAiOfflineAssistant.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiOfflineAssistant.swift; sourceTree = "<group>"; };
 		90D032EF055140859B3C3974 /* TimetableStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableStore.swift; sourceTree = "<group>"; };
-		93E3190109E8468E869B1D89 /* ClassesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassesView.swift; sourceTree = "<group>"; };
-		A11E48301548483B89912001 /* AppleGlassSDK.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleGlassSDK.swift; sourceTree = "<group>"; };
+		93E3190109E8468E869B1D89 /* CoursesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoursesView.swift; sourceTree = "<group>"; };
+		A11E48301548483B89912001 /* NativeGlassControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeGlassControls.swift; sourceTree = "<group>"; };
 		A22E48301548483B89912002 /* NavigationCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationCoordinator.swift; sourceTree = "<group>"; };
 		A4C3B8F9F8F141A9816CC56A /* Holiday.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Holiday.swift; sourceTree = "<group>"; };
 		B18826FBEC034E228E14C143 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		CD465022CA55425E8A17ED24 /* Semester.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Semester.swift; sourceTree = "<group>"; };
 		CF2000000000000000000001 /* NotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationManager.swift; sourceTree = "<group>"; };
 		CF2000000000000000000002 /* WidgetSnapshotStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshotStore.swift; sourceTree = "<group>"; };
-		CF2000000000000000000003 /* SettingsSearchPopupOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSearchPopupOverlay.swift; sourceTree = "<group>"; };
+		CF2000000000000000000003 /* SettingsSearchOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSearchOverlay.swift; sourceTree = "<group>"; };
 		CF2000000000000000000004 /* SettingsSubpages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSubpages.swift; sourceTree = "<group>"; };
 		CF2000000000000000000005 /* ClassFlow.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ClassFlow.entitlements; sourceTree = "<group>"; };
-		CF2000000000000000000006 /* CFTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CFTheme.swift; sourceTree = "<group>"; };
+		CF2000000000000000000006 /* ClassFlowTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassFlowTheme.swift; sourceTree = "<group>"; };
 		CF2000000000000000000007 /* LiveClassActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveClassActivityManager.swift; sourceTree = "<group>"; };
 		CF2000000000000000000009 /* SyllabusTopic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyllabusTopic.swift; sourceTree = "<group>"; };
 		CF200000000000000000000A /* SyllabusTopicDao.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyllabusTopicDao.swift; sourceTree = "<group>"; };
 		CF200000000000000000000B /* AutoBackupManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoBackupManager.swift; sourceTree = "<group>"; };
 		CF200000000000000000000C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		WD200000000000000000000A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		D11E48301548483B89912002 /* AddExamDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddExamDialog.swift; sourceTree = "<group>"; };
-		D11E48301548483B89912003 /* AddSemesterDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddSemesterDialog.swift; sourceTree = "<group>"; };
-		D11E48301548483B89912004 /* AddHolidayDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddHolidayDialog.swift; sourceTree = "<group>"; };
-		D11E48301548483B89912005 /* AddCourseDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddCourseDialog.swift; sourceTree = "<group>"; };
+		D11E48301548483B89912002 /* AddExamSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddExamSheet.swift; sourceTree = "<group>"; };
+		D11E48301548483B89912003 /* AddSemesterSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddSemesterSheet.swift; sourceTree = "<group>"; };
+		D11E48301548483B89912004 /* AddHolidaySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddHolidaySheet.swift; sourceTree = "<group>"; };
+		D11E48301548483B89912005 /* AddCourseSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddCourseSheet.swift; sourceTree = "<group>"; };
 		DB2000000000000000000001 /* CourseAttachment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseAttachment.swift; sourceTree = "<group>"; };
 		DB2000000000000000000002 /* SQLiteEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLiteEngine.swift; sourceTree = "<group>"; };
 		DB2000000000000000000003 /* TimetableSchema.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableSchema.swift; sourceTree = "<group>"; };
@@ -190,12 +190,12 @@
 		DB200000000000000000000E /* DatabaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatabaseTests.swift; sourceTree = "<group>"; };
 		DB200000000000000000000F /* FlowAiTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiTests.swift; sourceTree = "<group>"; };
 		DB2000000000000000000010 /* AttendanceMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttendanceMenu.swift; sourceTree = "<group>"; };
-		DB2000000000000000000011 /* ShiftClassDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShiftClassDialog.swift; sourceTree = "<group>"; };
-		DB2000000000000000000012 /* MonthViewGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonthViewGrid.swift; sourceTree = "<group>"; };
+		DB2000000000000000000011 /* ShiftClassSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShiftClassSheet.swift; sourceTree = "<group>"; };
+		DB2000000000000000000012 /* MonthCalendarGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonthCalendarGrid.swift; sourceTree = "<group>"; };
 		DB5000000000000000000001 /* ClassFlowTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ClassFlowTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		ED21A302330242BA86A3D067 /* TimetableQR.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableQR.swift; sourceTree = "<group>"; };
-		F6FF3A313B4846FB923A860E /* GlassCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassCard.swift; sourceTree = "<group>"; };
-		F94E415D46CF42678082D3C3 /* AddClassDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddClassDialog.swift; sourceTree = "<group>"; };
+		ED21A302330242BA86A3D067 /* TimetableQrCode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableQrCode.swift; sourceTree = "<group>"; };
+		F6FF3A313B4846FB923A860E /* ScheduleTimelineCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleTimelineCards.swift; sourceTree = "<group>"; };
+		F94E415D46CF42678082D3C3 /* AddClassSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddClassSheet.swift; sourceTree = "<group>"; };
 		FC38A0C2250D4BBE8D28EB2E /* ClassFlowApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassFlowApp.swift; sourceTree = "<group>"; };
 		FE2000000000000000000001 /* AttendanceAndSwipeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttendanceAndSwipeUITests.swift; sourceTree = "<group>"; };
 		FE2000000000000000000002 /* SettingsWidgetsAnd24hWeekUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWidgetsAnd24hWeekUITests.swift; sourceTree = "<group>"; };
@@ -285,13 +285,13 @@
 			path = App;
 			sourceTree = "<group>";
 		};
-		610F084737BA4276A058F08B /* Classes */ = {
+		610F084737BA4276A058F08B /* Courses */ = {
 			isa = PBXGroup;
 			children = (
-				93E3190109E8468E869B1D89 /* ClassesView.swift */,
+				93E3190109E8468E869B1D89 /* CoursesView.swift */,
 				2722E572B6E4412DB1351889 /* CourseDetailView.swift */,
 			);
-			path = Classes;
+			path = Courses;
 			sourceTree = "<group>";
 		};
 		6936C37EC43B431F9A00634C /* Tasks */ = {
@@ -309,7 +309,7 @@
 			path = Home;
 			sourceTree = "<group>";
 		};
-		700E9AC0169B4A508BC11587 /* Assistant */ = {
+		700E9AC0169B4A508BC11587 /* FlowAI */ = {
 			isa = PBXGroup;
 			children = (
 				8EC555992A264F7C8203DD5A /* FlowAiView.swift */,
@@ -319,16 +319,16 @@
 				CF3000000000000000000005 /* FlowAiToolCardsAndHelpers.swift */,
 				CF3000000000000000000004 /* FlowAiOfflineAssistant.swift */,
 			);
-			path = Assistant;
+			path = FlowAI;
 			sourceTree = "<group>";
 		};
-		86B02BA0B2E74BFB9727D204 /* WeekView */ = {
+		86B02BA0B2E74BFB9727D204 /* Schedule */ = {
 			isa = PBXGroup;
 			children = (
-				25F789C364704B68A0370A3D /* WeekView.swift */,
-				DB2000000000000000000012 /* MonthViewGrid.swift */,
+				25F789C364704B68A0370A3D /* ScheduleView.swift */,
+				DB2000000000000000000012 /* MonthCalendarGrid.swift */,
 			);
-			path = WeekView;
+			path = Schedule;
 			sourceTree = "<group>";
 		};
 		89C56F48B52A4F2F8B50ABAD /* Services */ = {
@@ -359,9 +359,9 @@
 			isa = PBXGroup;
 			children = (
 				7CAE5FD82D014C8784B1EAD0 /* SettingsView.swift */,
-				CF3000000000000000000006 /* SettingsSupportingSheets.swift */,
-				ED21A302330242BA86A3D067 /* TimetableQR.swift */,
-				CF2000000000000000000003 /* SettingsSearchPopupOverlay.swift */,
+				CF3000000000000000000006 /* SettingsAuxiliarySheets.swift */,
+				ED21A302330242BA86A3D067 /* TimetableQrCode.swift */,
+				CF2000000000000000000003 /* SettingsSearchOverlay.swift */,
 				CF2000000000000000000004 /* SettingsSubpages.swift */,
 			);
 			path = Settings;
@@ -383,18 +383,18 @@
 			path = Models;
 			sourceTree = "<group>";
 		};
-		C8BF134FF32E417D88432A67 /* Dialogs */ = {
+		C8BF134FF32E417D88432A67 /* Sheets */ = {
 			isa = PBXGroup;
 			children = (
-				F94E415D46CF42678082D3C3 /* AddClassDialog.swift */,
-				D11E48301548483B89912005 /* AddCourseDialog.swift */,
-				6898783535C2444CA144FC73 /* AddTaskDialog.swift */,
-				D11E48301548483B89912002 /* AddExamDialog.swift */,
-				D11E48301548483B89912003 /* AddSemesterDialog.swift */,
-				D11E48301548483B89912004 /* AddHolidayDialog.swift */,
-				DB2000000000000000000011 /* ShiftClassDialog.swift */,
+				F94E415D46CF42678082D3C3 /* AddClassSheet.swift */,
+				D11E48301548483B89912005 /* AddCourseSheet.swift */,
+				6898783535C2444CA144FC73 /* AddTaskSheet.swift */,
+				D11E48301548483B89912002 /* AddExamSheet.swift */,
+				D11E48301548483B89912003 /* AddSemesterSheet.swift */,
+				D11E48301548483B89912004 /* AddHolidaySheet.swift */,
+				DB2000000000000000000011 /* ShiftClassSheet.swift */,
 			);
-			path = Dialogs;
+			path = Sheets;
 			sourceTree = "<group>";
 		};
 		C8F76EB6765B4A04B64EE14A /* ClassFlow */ = {
@@ -412,12 +412,12 @@
 			isa = PBXGroup;
 			children = (
 				6EAB36FEDB384F13AB1B5FC2 /* Home */,
-				86B02BA0B2E74BFB9727D204 /* WeekView */,
-				610F084737BA4276A058F08B /* Classes */,
+				86B02BA0B2E74BFB9727D204 /* Schedule */,
+				610F084737BA4276A058F08B /* Courses */,
 				6936C37EC43B431F9A00634C /* Tasks */,
 				9CF9A9A2B63C48D2A6FA57F9 /* Settings */,
-				700E9AC0169B4A508BC11587 /* Assistant */,
-				C8BF134FF32E417D88432A67 /* Dialogs */,
+				700E9AC0169B4A508BC11587 /* FlowAI */,
+				C8BF134FF32E417D88432A67 /* Sheets */,
 			);
 			path = Features;
 			sourceTree = "<group>";
@@ -471,14 +471,14 @@
 		FDE2D999F3ED457294060EB0 /* DesignSystem */ = {
 			isa = PBXGroup;
 			children = (
-				5490636D64854D9FB2005B1E /* CFState.swift */,
-				CF2000000000000000000006 /* CFTheme.swift */,
-				7DED6DA16B4D4D9291BC962F /* LiquidGlassModifier.swift */,
-				05862D6DA1BB45AAB5FA64F6 /* LiquidGlassBottomTabs.swift */,
+				5490636D64854D9FB2005B1E /* ClassFlowState.swift */,
+				CF2000000000000000000006 /* ClassFlowTheme.swift */,
+				7DED6DA16B4D4D9291BC962F /* GlassSurfaceModifier.swift */,
+				05862D6DA1BB45AAB5FA64F6 /* FloatingTabBar.swift */,
 				081D9BFECCD4443B83062488 /* AttendanceRing.swift */,
-				F6FF3A313B4846FB923A860E /* GlassCard.swift */,
+				F6FF3A313B4846FB923A860E /* ScheduleTimelineCards.swift */,
 				DB2000000000000000000010 /* AttendanceMenu.swift */,
-				A11E48301548483B89912001 /* AppleGlassSDK.swift */,
+				A11E48301548483B89912001 /* NativeGlassControls.swift */,
 			);
 			path = DesignSystem;
 			sourceTree = "<group>";
@@ -664,32 +664,32 @@
 				D731909346764F84BB6D6584 /* Semester.swift in Sources */,
 				F9A0C324B4FC406EBCFF5512 /* TimetableStore.swift in Sources */,
 				119D423E0D2F422481E6266F /* ThemeManager.swift in Sources */,
-				69B60F9C592B481C9FB76E41 /* CFState.swift in Sources */,
-				7AE57A01732E480EA409E429 /* LiquidGlassModifier.swift in Sources */,
-				8521F3E6714B480AB32BB238 /* LiquidGlassBottomTabs.swift in Sources */,
+				69B60F9C592B481C9FB76E41 /* ClassFlowState.swift in Sources */,
+				7AE57A01732E480EA409E429 /* GlassSurfaceModifier.swift in Sources */,
+				8521F3E6714B480AB32BB238 /* FloatingTabBar.swift in Sources */,
 				DEBD74B055FD44F1A3A80B81 /* AttendanceRing.swift in Sources */,
-				0D93BBDB18C3462885B69051 /* GlassCard.swift in Sources */,
-				B11E48301548483B89912001 /* AppleGlassSDK.swift in Sources */,
+				0D93BBDB18C3462885B69051 /* ScheduleTimelineCards.swift in Sources */,
+				B11E48301548483B89912001 /* NativeGlassControls.swift in Sources */,
 				B22E48301548483B89912002 /* NavigationCoordinator.swift in Sources */,
-				C11E48301548483B89912002 /* AddExamDialog.swift in Sources */,
-				C11E48301548483B89912003 /* AddSemesterDialog.swift in Sources */,
-				C11E48301548483B89912004 /* AddHolidayDialog.swift in Sources */,
+				C11E48301548483B89912002 /* AddExamSheet.swift in Sources */,
+				C11E48301548483B89912003 /* AddSemesterSheet.swift in Sources */,
+				C11E48301548483B89912004 /* AddHolidaySheet.swift in Sources */,
 				0A38613895FA4936B69C7AFA /* HomeView.swift in Sources */,
-				01AFF62D9E7941ACA52912AC /* WeekView.swift in Sources */,
-				C6DE19C906CC46DBA008D939 /* ClassesView.swift in Sources */,
+				01AFF62D9E7941ACA52912AC /* ScheduleView.swift in Sources */,
+				C6DE19C906CC46DBA008D939 /* CoursesView.swift in Sources */,
 				D50E452595374B07BCF2A7CE /* CourseDetailView.swift in Sources */,
 				C791AC8DF1934B83BE9C5282 /* SettingsView.swift in Sources */,
-				CF4000000000000000000006 /* SettingsSupportingSheets.swift in Sources */,
-				14BC5092FF204B3C957C4021 /* TimetableQR.swift in Sources */,
+				CF4000000000000000000006 /* SettingsAuxiliarySheets.swift in Sources */,
+				14BC5092FF204B3C957C4021 /* TimetableQrCode.swift in Sources */,
 				80DF15F27BBB4FE0AF23523D /* FlowAiView.swift in Sources */,
 				CF4000000000000000000001 /* FlowAiModels.swift in Sources */,
 				CF4000000000000000000002 /* FlowAiGeminiClient.swift in Sources */,
 				CF4000000000000000000003 /* FlowAiToolExecutor.swift in Sources */,
 				CF4000000000000000000005 /* FlowAiToolCardsAndHelpers.swift in Sources */,
 				CF4000000000000000000004 /* FlowAiOfflineAssistant.swift in Sources */,
-				D64ADAE2EFF748D0B271ED16 /* AddClassDialog.swift in Sources */,
-				C11E48301548483B89912005 /* AddCourseDialog.swift in Sources */,
-				992373B2E28D4D3FAB8BD30A /* AddTaskDialog.swift in Sources */,
+				D64ADAE2EFF748D0B271ED16 /* AddClassSheet.swift in Sources */,
+				C11E48301548483B89912005 /* AddCourseSheet.swift in Sources */,
+				992373B2E28D4D3FAB8BD30A /* AddTaskSheet.swift in Sources */,
 				DB1000000000000000000001 /* CourseAttachment.swift in Sources */,
 				DB1000000000000000000002 /* SQLiteEngine.swift in Sources */,
 				DB1000000000000000000003 /* TimetableSchema.swift in Sources */,
@@ -704,13 +704,13 @@
 				DB100000000000000000000C /* CourseAttachmentDao.swift in Sources */,
 				DB100000000000000000000D /* SettingsDao.swift in Sources */,
 				DB1000000000000000000010 /* AttendanceMenu.swift in Sources */,
-				DB1000000000000000000011 /* ShiftClassDialog.swift in Sources */,
-				DB1000000000000000000012 /* MonthViewGrid.swift in Sources */,
+				DB1000000000000000000011 /* ShiftClassSheet.swift in Sources */,
+				DB1000000000000000000012 /* MonthCalendarGrid.swift in Sources */,
 				CF1000000000000000000001 /* NotificationManager.swift in Sources */,
 				CF1000000000000000000002 /* WidgetSnapshotStore.swift in Sources */,
-				CF1000000000000000000003 /* SettingsSearchPopupOverlay.swift in Sources */,
+				CF1000000000000000000003 /* SettingsSearchOverlay.swift in Sources */,
 				CF1000000000000000000004 /* SettingsSubpages.swift in Sources */,
-				CF1000000000000000000006 /* CFTheme.swift in Sources */,
+				CF1000000000000000000006 /* ClassFlowTheme.swift in Sources */,
 				CF1000000000000000000007 /* LiveClassActivityManager.swift in Sources */,
 				CF1000000000000000000008 /* ClassFlowLiveActivityAttributes.swift in Sources */,
 				CF1000000000000000000009 /* SyllabusTopic.swift in Sources */,

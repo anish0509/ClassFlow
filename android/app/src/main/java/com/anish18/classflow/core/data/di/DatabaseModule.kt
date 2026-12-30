@@ -1,13 +1,13 @@
 package com.anish18.classflow.core.data.di
 
 import android.content.Context
-import com.anish18.classflow.core.data.database.TimetableDatabase
-import com.anish18.classflow.core.data.database.dao.*
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import com.anish18.classflow.core.data.database.TimetableDatabase
+import com.anish18.classflow.core.data.database.dao.*
 import javax.inject.Singleton
 
 @Module

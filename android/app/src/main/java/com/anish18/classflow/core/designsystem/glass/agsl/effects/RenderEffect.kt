@@ -1,13 +1,13 @@
 package com.anish18.classflow.core.designsystem.glass.agsl.effects
 
 import androidx.compose.ui.graphics.RenderEffect
+import org.intellij.lang.annotations.Language
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassEffectProvider
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidShader
 import com.anish18.classflow.core.designsystem.glass.agsl.internal.LiquidShaderEffect
 import com.anish18.classflow.core.designsystem.glass.agsl.internal.chain
-import com.anish18.classflow.core.designsystem.glass.agsl.isRenderEffectSupported
 import com.anish18.classflow.core.designsystem.glass.agsl.isAGSLShaderSupported
-import org.intellij.lang.annotations.Language
+import com.anish18.classflow.core.designsystem.glass.agsl.isRenderEffectSupported
 import kotlin.contracts.ExperimentalContracts
 
 /** Chains a pre-built [RenderEffect] onto the current backdrop pipeline. */

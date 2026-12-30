@@ -1,12 +1,10 @@
 package com.anish18.classflow.features.navigation
 
+import android.content.Context
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -14,119 +12,121 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import kotlinx.coroutines.launch
-import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.graphics.TransformOrigin
-import kotlin.math.roundToInt
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
-import androidx.navigation.NavType
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.anish18.classflow.core.data.repository.AppSettings
-import com.anish18.classflow.core.designsystem.components.BackgroundMesh
-import com.anish18.classflow.core.designsystem.components.LocalTutorialController
-import com.anish18.classflow.core.designsystem.components.TutorialController
-import com.anish18.classflow.core.designsystem.components.TutorialOverlay
-import com.anish18.classflow.features.classes.MyClassesScreen
-import com.anish18.classflow.features.coursedetails.CourseDetailsScreen
-import com.anish18.classflow.features.help.HelpScreen
-import com.anish18.classflow.features.home.HomeScreen
-import com.anish18.classflow.features.about.AboutScreen
-import com.anish18.classflow.features.onboarding.OnboardingScreen
-import com.anish18.classflow.features.settings.SettingsScreen
-import com.anish18.classflow.features.weekview.WeekViewScreen
-import com.anish18.classflow.core.designsystem.theme.*
 import dagger.hilt.android.lifecycle.HiltViewModel
-import com.anish18.classflow.core.designsystem.components.LocalBackdrop
-import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdrop
-import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
-import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
-import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
-import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
-import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidCanvasSource
-import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidGlassLayer
-import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidMergedSource
-import com.anish18.classflow.core.designsystem.glass.agsl.sources.liquidGlassLayer
-import javax.inject.Inject
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.qualifiers.ApplicationContext
+import com.anish18.classflow.core.data.model.Attendance
 import com.anish18.classflow.core.data.model.ClassSession
 import com.anish18.classflow.core.data.model.Course
 import com.anish18.classflow.core.data.model.Exam
 import com.anish18.classflow.core.data.model.Holiday
 import com.anish18.classflow.core.data.model.Semester
 import com.anish18.classflow.core.data.model.Task
+import com.anish18.classflow.core.data.repository.AppSettings
 import com.anish18.classflow.core.data.repository.ExamRepository
 import com.anish18.classflow.core.data.repository.TimetableRepository
 import com.anish18.classflow.core.designsystem.components.AddSemesterLiquidDialog
+import com.anish18.classflow.core.designsystem.components.AppBottomBar
+import com.anish18.classflow.core.designsystem.components.BackgroundMesh
+import com.anish18.classflow.core.designsystem.components.GlobalUndoManager
+import com.anish18.classflow.core.designsystem.components.LiquidDialog
 import com.anish18.classflow.core.designsystem.components.LiquidFloatingActionOrb
+import com.anish18.classflow.core.designsystem.components.LiquidSearchMenu
+import com.anish18.classflow.core.designsystem.components.LocalBackdrop
+import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.components.LocalTutorialController
+import com.anish18.classflow.core.designsystem.components.LocalUndoManager
 import com.anish18.classflow.core.designsystem.components.MorphingActionOrbIcon
 import com.anish18.classflow.core.designsystem.components.MorphingAddActionMenu
-import com.anish18.classflow.core.designsystem.components.LiquidSearchMenu
-import com.anish18.classflow.core.data.model.Attendance
-import com.anish18.classflow.core.designsystem.components.AppBottomBar
-import com.anish18.classflow.core.designsystem.components.GlobalUndoManager
-import com.anish18.classflow.core.designsystem.components.LocalUndoManager
+import com.anish18.classflow.core.designsystem.components.TutorialController
+import com.anish18.classflow.core.designsystem.components.TutorialOverlay
+import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.glass.agsl.sources.liquidGlassLayer
+import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidCanvasSource
+import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidGlassLayer
+import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidMergedSource
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
 import com.anish18.classflow.core.designsystem.layout.LocalClassFlowLayoutSpec
 import com.anish18.classflow.core.designsystem.layout.rememberClassFlowLayoutSpec
 import com.anish18.classflow.core.designsystem.layout.responsiveMaxWidth
-import com.anish18.classflow.features.classes.AddClassLiquidDialog
-import com.anish18.classflow.features.classes.AddCourseLiquidDialog
-import com.anish18.classflow.features.holiday.AddHolidayLiquidDialog
-import com.anish18.classflow.features.tasks.AddTaskLiquidDialog
-import com.anish18.classflow.features.tasks.AddExamLiquidDialog
-import com.anish18.classflow.features.assistant.FlowAiScreen
-import com.anish18.classflow.core.designsystem.components.LiquidDialog
-import dagger.hilt.android.qualifiers.ApplicationContext
-import android.content.Context
-import android.widget.Toast
+import com.anish18.classflow.core.designsystem.theme.*
+import com.anish18.classflow.features.about.AboutScreen
+import com.anish18.classflow.features.coursedetail.CourseDetailScreen
+import com.anish18.classflow.features.courses.AddClassLiquidDialog
+import com.anish18.classflow.features.courses.AddCourseLiquidDialog
+import com.anish18.classflow.features.courses.CoursesScreen
+import com.anish18.classflow.features.deadlines.AddExamLiquidDialog
+import com.anish18.classflow.features.deadlines.AddTaskLiquidDialog
+import com.anish18.classflow.features.flowai.FlowAiScreen
+import com.anish18.classflow.features.help.HelpScreen
+import com.anish18.classflow.features.holidays.AddHolidayLiquidDialog
+import com.anish18.classflow.features.home.HomeScreen
+import com.anish18.classflow.features.onboarding.OnboardingScreen
+import com.anish18.classflow.features.schedule.ScheduleScreen
+import com.anish18.classflow.features.settings.SettingsScreen
+import java.util.UUID
+import javax.inject.Inject
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -134,7 +134,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 /**
  * MainViewModel bridging AppSettings, undoManager, and creation flows
@@ -700,7 +699,7 @@ fun MainScreen(
                                     )
                                 }
                                 composable(Screen.WeekView.route) {
-                                    WeekViewScreen(
+                                    ScheduleScreen(
                                         onCourseClick = { courseId ->
                                             isAddMenuOpen = false
                                             activeCourseDetailId = courseId
@@ -708,7 +707,7 @@ fun MainScreen(
                                     )
                                 }
                                 composable(Screen.Classes.route) {
-                                    MyClassesScreen(
+                                    CoursesScreen(
                                         onCourseClick = { courseId ->
                                             isAddMenuOpen = false
                                             activeCourseDetailId = courseId
@@ -763,7 +762,7 @@ fun MainScreen(
                                     popEnterTransition = pushPopEnter,
                                     popExitTransition = pushPopExit
                                 ) {
-                                    CourseDetailsScreen(
+                                    CourseDetailScreen(
                                         onBack = { navController.popBackStack() }
                                     )
                                 }
@@ -812,25 +811,9 @@ fun MainScreen(
                             val selectedIndex = lastSelectedTabIndex
                             val isSettingsTab = currentRoute == Screen.Settings.route
                             val isAddMenuShowing = showBottomBar && !isSettingsTab && isAddMenuOpen && !isAnyDialogOpen
-                            val addMenuScrimProgress by animateFloatAsState(
-                                targetValue = if (isAddMenuShowing) 1f else 0f,
-                                animationSpec = if (isAddMenuShowing) {
-                                    tween(durationMillis = 260, easing = FastOutSlowInEasing)
-                                } else {
-                                    tween(durationMillis = 200, easing = FastOutLinearInEasing)
-                                },
-                                label = "quick_add_scrim_alpha"
-                            )
-                            val scrimColor = if (addMenuScrimProgress > 0.002f) {
-                                Color.Black.copy(
-                                    alpha = (if (ThemeState.isDark) 0.60f else 0.24f) * addMenuScrimProgress
-                                )
-                            } else {
-                                Color.Transparent
-                            }
-                            SideEffect { scrimColorMutableState.value = scrimColor }
+                            SideEffect { scrimColorMutableState.value = Color.Transparent }
 
-                            // iOS-style Liquid Glass bottom navigation bar (dimmed beneath Quick Add scrim when open)
+                            // iOS-style Liquid Glass bottom navigation bar (no dim scrim behind Quick Add)
                             AnimatedVisibility(
                                 visible = showBottomBar,
                                 enter = fadeIn(animationSpec = tween(180)) + slideInVertically(
@@ -888,26 +871,19 @@ fun MainScreen(
                                 }
                             }
 
-                            // Full-screen dimming & outside-tap dismiss scrim over screen + bottom bar
-                            if (addMenuScrimProgress > 0.002f) {
+                            // Transparent outside-tap dismiss hit area (no dimming backdrop).
+                            if (isAddMenuShowing) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .zIndex(115f)
-                                        .background(scrimColor)
-                                        .then(
-                                            if (isAddMenuShowing) {
-                                                Modifier.pointerInput(Unit) {
-                                                    detectTapGestures(onTap = { isAddMenuOpen = false })
-                                                }
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
+                                        .pointerInput(Unit) {
+                                            detectTapGestures(onTap = { isAddMenuOpen = false })
+                                        }
                                 )
                             }
 
-                            // Persistent Liquid Glass Add/Search Action Orb & Google-Calendar-style stacked glass pill menu
+                            // Persistent Liquid Glass Add/Search Action Orb & stacked stacked glass pill menu
                             AnimatedVisibility(
                                 visible = showBottomBar,
                                 enter = fadeIn(animationSpec = tween(180)) + slideInVertically(
@@ -1035,7 +1011,7 @@ fun MainScreen(
                         }
                     }
 
-                    // ── Course Details Sheet (1:1 iOS PageSheet with stacked sub-sheets) ──
+                    // ── Course Details Sheet (ClassFlow PageSheet with stacked sub-sheets) ──
                     CompositionLocalProvider(
                         LocalBackdrop provides rootBackdrop,
                         LocalLiquidGlassBackdrop provides combinedLiquidGlassBackdrop
@@ -1063,7 +1039,7 @@ fun MainScreen(
                             val targetId = currentCourseId ?: lastCourseDetailId
                             val dismissCourseSheet = com.anish18.classflow.core.designsystem.components.LocalLiquidDialogDismiss.current
                             if (targetId != null) {
-                                CourseDetailsScreen(
+                                CourseDetailScreen(
                                     courseIdOverride = targetId,
                                     isModalSheet = true,
                                     onBack = dismissCourseSheet

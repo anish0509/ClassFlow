@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Shared Apple Liquid Glass menu content for marking or rescheduling a class session.
+/// Shared glass menu content for marking or rescheduling a class session.
 /// Presents Present, Absent, Shift, and Cancel in a consistent order across Today & Week views.
 public struct AttendanceActionMenuContent: View {
     public var headerTitle: String?

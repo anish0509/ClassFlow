@@ -4,11 +4,11 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import com.anish18.classflow.core.data.repository.AppSettings
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CancellationException
+import com.anish18.classflow.core.data.repository.AppSettings
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 
 /**
  * Intelligent Hybrid Orchestrator for ClassFlow.

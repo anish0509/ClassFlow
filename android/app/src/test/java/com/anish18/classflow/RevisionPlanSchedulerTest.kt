@@ -1,5 +1,9 @@
 package com.anish18.classflow
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import com.anish18.classflow.core.data.model.Attendance
 import com.anish18.classflow.core.data.model.ClassSession
 import com.anish18.classflow.core.data.model.Course
@@ -8,10 +12,6 @@ import com.anish18.classflow.core.data.model.Holiday
 import com.anish18.classflow.core.data.model.SyllabusTopic
 import com.anish18.classflow.core.data.model.Task
 import com.anish18.classflow.core.data.util.RevisionPlanScheduler
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalTime
 

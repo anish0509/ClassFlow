@@ -1,5 +1,10 @@
 package com.anish18.classflow
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import com.anish18.classflow.core.data.model.AttendanceStatus
 import com.anish18.classflow.core.data.model.ClassSession
 import com.anish18.classflow.core.data.model.isActiveOnDate
@@ -8,11 +13,6 @@ import com.anish18.classflow.core.designsystem.components.calculateBunkForecast
 import com.anish18.classflow.core.designsystem.components.format24HourTime
 import com.anish18.classflow.core.designsystem.components.formatDurationBadge
 import com.anish18.classflow.core.designsystem.components.parseMinutesFromTimeString
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import java.time.LocalDate
 
 class UiParityHelpersTest {

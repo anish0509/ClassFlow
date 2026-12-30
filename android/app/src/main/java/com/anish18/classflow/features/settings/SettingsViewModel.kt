@@ -4,29 +4,29 @@ import android.content.Context
 import android.media.AudioManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import com.anish18.classflow.core.ai.GeminiAssistantClient
+import com.anish18.classflow.core.data.di.DefaultDispatcher
+import com.anish18.classflow.core.data.di.IoDispatcher
 import com.anish18.classflow.core.data.model.*
 import com.anish18.classflow.core.data.repository.AppSettings
-import com.anish18.classflow.core.data.repository.TimetableRepository
-import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.CoroutineDispatcher
-import com.anish18.classflow.core.data.di.IoDispatcher
-import com.anish18.classflow.core.data.di.DefaultDispatcher
-import java.security.MessageDigest
-import java.util.UUID
-import javax.inject.Inject
-import com.anish18.classflow.core.ai.GeminiAssistantClient
 import com.anish18.classflow.core.data.repository.ExamRepository
+import com.anish18.classflow.core.data.repository.TimetableRepository
 import com.anish18.classflow.core.designsystem.components.GlobalUndoManager
 import com.anish18.classflow.core.sync.AutoBackupManager
 import com.anish18.classflow.core.sync.BackupMetadata
 import com.anish18.classflow.core.sync.MinifiedBackupData
 import com.anish18.classflow.core.sync.UnifiedBackupPayload
+import java.security.MessageDigest
+import java.util.UUID
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(

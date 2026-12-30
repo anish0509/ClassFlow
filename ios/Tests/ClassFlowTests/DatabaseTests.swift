@@ -1,5 +1,5 @@
-import XCTest
 import Compression
+import XCTest
 @testable import ClassFlow
 
 @MainActor

@@ -12,12 +12,12 @@ import com.anish18.classflow.core.data.model.Semester
 import com.anish18.classflow.core.data.model.isActiveOnDate
 import com.anish18.classflow.core.data.model.parseMarkedAtEpochMillis
 import com.anish18.classflow.core.data.util.TimeParser
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class LiveClassNotificationState(
     val classId: String,

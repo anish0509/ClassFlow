@@ -1,5 +1,8 @@
 package com.anish18.classflow.core.designsystem.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,7 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -31,18 +36,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.anish18.classflow.core.designsystem.theme.*
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.abs
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -117,7 +117,7 @@ fun WheelPicker(
     ) {
         // Premium gradient highlight capsule for the selected slot
         val isDark = ThemeState.isDark
-        // iOS 27 Liquid Glass cylindrical lens slot
+        // glass Liquid Glass cylindrical lens slot
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -494,7 +494,7 @@ fun PickerDialog(
         onDismissRequest = onDismissRequest,
         modifier = Modifier.fillMaxWidth(),
         captureEnabled = true,
-        containerColor = liquidIosSheetBackground(),
+        containerColor = glassSheetBackground(),
         solidContainer = true
     ) {
         content()

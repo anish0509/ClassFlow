@@ -3,17 +3,17 @@ package com.anish18.classflow.core.ai
 import android.graphics.Bitmap
 import android.util.Base64
 import android.util.Log
-import com.anish18.classflow.core.data.model.AttendanceStatus
-import com.anish18.classflow.core.data.repository.AppSettings
-import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
+import com.anish18.classflow.core.data.model.AttendanceStatus
+import com.anish18.classflow.core.data.repository.AppSettings
 import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.withTimeout
 
 /**
  * Online intelligence client utilizing Google Gemini with native Function Calling,

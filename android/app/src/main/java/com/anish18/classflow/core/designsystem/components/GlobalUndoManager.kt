@@ -29,6 +29,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anish18.classflow.core.designsystem.theme.*
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,8 +41,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import javax.inject.Inject
-import javax.inject.Singleton
 
 data class UndoAction(
     val id: String = java.util.UUID.randomUUID().toString(),
@@ -100,7 +100,7 @@ class GlobalUndoManager @Inject constructor() {
 val LocalUndoManager = compositionLocalOf<GlobalUndoManager?> { null }
 
 /**
- * iOS 27 Fluid Spec:
+ * glass Fluid Spec:
  * Compact Floating Undo Tinted Liquid Capsule Button :
  * - Uses tinted LiquidButton with real-time backdrop refraction, lens depth, and interactive highlight.
  * - Circular countdown progress ring around the Undo icon that smoothly depletes over 5 seconds.

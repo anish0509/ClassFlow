@@ -1,16 +1,16 @@
 package com.anish18.classflow
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import com.anish18.classflow.core.alarm.LiveClassNotificationUpdater
 import com.anish18.classflow.core.data.model.Attendance
 import com.anish18.classflow.core.data.model.ClassSession
 import com.anish18.classflow.core.data.model.Course
 import com.anish18.classflow.core.data.model.Holiday
 import com.anish18.classflow.core.data.model.Semester
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneId
 

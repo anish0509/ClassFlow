@@ -21,16 +21,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anish18.classflow.R
+import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassBottomTab
+import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassBottomTabs
+import com.anish18.classflow.core.designsystem.glass.agsl.components.LocalLiquidBottomTabHighlightedIndex
+import com.anish18.classflow.core.designsystem.glass.agsl.sources.emptyLiquidGlassSource
+import com.anish18.classflow.core.designsystem.glass.agsl.specular.LiquidSpecular
+import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
 import com.anish18.classflow.core.designsystem.layout.LocalClassFlowLayoutSpec
 import com.anish18.classflow.core.designsystem.theme.InterFontFamily
 import com.anish18.classflow.core.designsystem.theme.ThemeState
-import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
-import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
-import com.anish18.classflow.core.designsystem.glass.agsl.components.LocalLiquidBottomTabHighlightedIndex
-import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassBottomTab
-import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassBottomTabs
-import com.anish18.classflow.core.designsystem.glass.agsl.specular.LiquidSpecular
-import com.anish18.classflow.core.designsystem.glass.agsl.sources.emptyLiquidGlassSource
 
 private data class TabItemData(
     val iconRes: Int,

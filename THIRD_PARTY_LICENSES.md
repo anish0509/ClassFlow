@@ -17,8 +17,8 @@ ClassFlow itself is distributed under the [MIT License](LICENSE). This file docu
 
 Source comments in `android/app/src/main/java/com/anish18/classflow/core/designsystem/` reference concepts and presets ported or adapted from:
 
-- **Liquid Glass bottom sheet & AGSL shader patterns** (referenced in `LiquidDialog.kt` as `Liquid GlassAGSL-master`).
-- **Glass color model & settings presets** (referenced in `Ios27GlassEffects.kt` as `liquid_glass_color_model.dart` and `liquid_glass_settings.dart`).
+- **Liquid Glass bottom sheet & AGSL shader patterns** (referenced in `GlassModalSheet.kt` as `Liquid GlassAGSL-master`).
+- **Glass color model & settings presets** (referenced in `GlassMaterialEffects.kt` as `liquid_glass_color_model.dart` and `liquid_glass_settings.dart`).
 - **Backdrop / layer-capture rendering utilities** (`core/designsystem/glass/engine/`, `core/designsystem/glass/menu/`).
 
 Before shipping public releases, add each upstream project's verbatim copyright line, repository URL, and required license text above.

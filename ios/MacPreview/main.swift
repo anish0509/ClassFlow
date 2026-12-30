@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import ClassFlow
+import SwiftUI
 
 class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -20,7 +20,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-// iOS 27 Status Bar with Dynamic Island
+// glass Status Bar with Dynamic Island
 struct iOSStatusBar: View {
     var body: some View {
         HStack(alignment: .center) {

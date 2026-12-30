@@ -258,7 +258,7 @@ fun Modifier.liquidMenuAnchor(onBoundsChanged: (Rect) -> Unit): Modifier =
     }
 
 /**
- * Apple iOS 26 Liquid Glass popup menu powered by a dual-lobe Gaussian SDF morph engine,
+ * Apple glass Liquid Glass popup menu powered by a dual-lobe Gaussian SDF morph engine,
  * chromatic AGSL refraction & portal warp (`API 33+`), finger-tracking spotlight, and
  * scrub-drag row highlighting.
  */

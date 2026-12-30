@@ -3,8 +3,11 @@ package com.anish18.classflow.core.data.repository
 import android.content.Context
 import android.util.Log
 import androidx.core.content.edit
-import com.anish18.classflow.core.auth.GeminiKeyCrypto
 import dagger.hilt.android.qualifiers.ApplicationContext
+import org.json.JSONArray
+import com.anish18.classflow.core.auth.GeminiKeyCrypto
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -12,9 +15,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import org.json.JSONArray
-import javax.inject.Inject
-import javax.inject.Singleton
 
 @Singleton
 class AppSettings @Inject constructor(

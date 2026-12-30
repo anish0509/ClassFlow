@@ -25,5 +25,5 @@ internal val LiquidPressRippleShader: String
     get() = GlassAgslAssets.load("press_ripple.agsl")
 
 @get:Language("AGSL")
-internal val LiquidIos27MaterialShader: String
-    get() = GlassAgslAssets.load("ios27_material.agsl", ROUNDED_RECT_SDF)
+internal val GlassMaterialShader: String
+    get() = GlassAgslAssets.load("glass_material.agsl", ROUNDED_RECT_SDF)

@@ -2,12 +2,12 @@ package com.anish18.classflow.core.designsystem.icons
 
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.adamglin.PhosphorIcons
-import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.Bold
 import com.adamglin.phosphoricons.Fill
-import com.adamglin.phosphoricons.regular.*
+import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.bold.*
 import com.adamglin.phosphoricons.fill.*
+import com.adamglin.phosphoricons.regular.*
 
 /**
  * Centralized icon mapping for ClassFlow.

@@ -1,13 +1,13 @@
 package com.anish18.classflow.core.designsystem.glass.engine.effects
 
 import androidx.compose.ui.graphics.RenderEffect
+import org.intellij.lang.annotations.Language
 import com.anish18.classflow.core.designsystem.glass.engine.BackdropEffectScope
 import com.anish18.classflow.core.designsystem.glass.engine.RuntimeShader
 import com.anish18.classflow.core.designsystem.glass.engine.internal.RuntimeShaderEffect
 import com.anish18.classflow.core.designsystem.glass.engine.internal.chain
 import com.anish18.classflow.core.designsystem.glass.engine.isRenderEffectSupported
 import com.anish18.classflow.core.designsystem.glass.engine.isRuntimeShaderSupported
-import org.intellij.lang.annotations.Language
 
 /** Appends a raw [RenderEffect] to the chain. No-op below API 31. */
 public fun BackdropEffectScope.effect(effect: RenderEffect) {

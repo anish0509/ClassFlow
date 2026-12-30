@@ -15,9 +15,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.util.fastCoerceIn
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidShader
 import com.anish18.classflow.core.designsystem.glass.agsl.asComposeShader
-import com.anish18.classflow.core.designsystem.glass.agsl.isUsable
 import com.anish18.classflow.core.designsystem.glass.agsl.internal.LiquidPressRippleShader
 import com.anish18.classflow.core.designsystem.glass.agsl.isAGSLShaderSupported
+import com.anish18.classflow.core.designsystem.glass.agsl.isUsable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 

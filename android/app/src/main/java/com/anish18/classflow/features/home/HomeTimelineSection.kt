@@ -95,7 +95,7 @@ private fun formatShortShiftDate(dateStr: String?): String {
 }
 
 /**
- * 1:1 iOS Chronological Option 1 Split-Time Timeline for a single selected day on Today view.
+ * ClassFlow Chronological Option 1 Split-Time Timeline for a single selected day on Today view.
  * Combines Classes, Exams, and Timed Tasks in chronological order, plus Overdue Tasks and Anytime Tasks.
  */
 @Composable

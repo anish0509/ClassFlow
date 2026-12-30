@@ -48,7 +48,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -78,14 +77,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anish18.classflow.core.data.model.ClassSession
 import com.anish18.classflow.core.data.model.Exam
 import com.anish18.classflow.core.data.model.Holiday
 import com.anish18.classflow.core.data.model.Task
 import com.anish18.classflow.core.data.model.isActiveOnDate
 import com.anish18.classflow.core.designsystem.components.AttendanceDialog
-import com.anish18.classflow.core.designsystem.components.CupertinoTopAppBar
 import com.anish18.classflow.core.designsystem.components.ExamActionDialog
+import com.anish18.classflow.core.designsystem.components.GlassTopAppBar
 import com.anish18.classflow.core.designsystem.components.LiquidDeleteConfirmationDialog
 import com.anish18.classflow.core.designsystem.components.LiquidFlowAiOrbButton
 import com.anish18.classflow.core.designsystem.components.LiquidHeaderTextPillButton
@@ -95,34 +95,34 @@ import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdr
 import com.anish18.classflow.core.designsystem.components.ShiftClassLiquidDialog
 import com.anish18.classflow.core.designsystem.components.TaskActionDialog
 import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
-import com.anish18.classflow.core.designsystem.layout.LocalClassFlowLayoutSpec
-import com.anish18.classflow.core.designsystem.layout.responsiveMaxWidth
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlass
 import com.anish18.classflow.core.designsystem.glass.agsl.depth.LiquidDepthShadow
 import com.anish18.classflow.core.designsystem.glass.agsl.drawLiquidGlass
-import com.anish18.classflow.core.designsystem.glass.agsl.effects.applyIos27RegularGlass
-import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackSpecular
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.applyRegularGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.glassFallbackSpecular
 import com.anish18.classflow.core.designsystem.glass.agsl.shapes.LiquidRoundedRectangle
 import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
 import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
 import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
 import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
+import com.anish18.classflow.core.designsystem.layout.LocalClassFlowLayoutSpec
+import com.anish18.classflow.core.designsystem.layout.responsiveMaxWidth
 import com.anish18.classflow.core.designsystem.theme.InterFontFamily
 import com.anish18.classflow.core.designsystem.theme.NeonGreen
 import com.anish18.classflow.core.designsystem.theme.TextMuted
 import com.anish18.classflow.core.designsystem.theme.TextPrimary
 import com.anish18.classflow.core.designsystem.theme.ThemeState
-import com.anish18.classflow.features.holiday.AddHolidayLiquidDialog
-import com.anish18.classflow.features.tasks.AddExamLiquidDialog
-import com.anish18.classflow.features.tasks.AddTaskLiquidDialog
-import com.anish18.classflow.features.tasks.ExamDetailsLiquidDialog
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
+import com.anish18.classflow.features.deadlines.AddExamLiquidDialog
+import com.anish18.classflow.features.deadlines.AddTaskLiquidDialog
+import com.anish18.classflow.features.deadlines.ExamDetailsLiquidDialog
+import com.anish18.classflow.features.holidays.AddHolidayLiquidDialog
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalAnimationApi::class)
 @Composable
@@ -330,7 +330,7 @@ fun HomeScreen(
 
     val layoutSpec = LocalClassFlowLayoutSpec.current
     Box(modifier = modifier.fillMaxSize()) {
-        // Scrollable Home canvas (Cards + Collapsing Header/Date Strip) captured cleanly behind CupertinoTopAppBar
+        // Scrollable Home canvas (Cards + Collapsing Header/Date Strip) captured cleanly behind GlassTopAppBar
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -579,7 +579,7 @@ fun HomeScreen(
                             backdrop = rootLiquidBackdrop,
                             shape = { dateCapsuleShape },
                             specular = if (LiquidGlass.supportsRefraction) null else {
-                                { ios27FallbackSpecular(!isDarkTheme) }
+                                { glassFallbackSpecular(!isDarkTheme) }
                             },
                             depthShadow = {
                                 LiquidDepthShadow(
@@ -589,7 +589,7 @@ fun HomeScreen(
                                 )
                             },
                             effects = {
-                                applyIos27RegularGlass(
+                                applyRegularGlass(
                                     density = density,
                                     isLightTheme = !isDarkTheme,
                                     tint = if (isDarkTheme) Color.Transparent else Color.White,
@@ -649,9 +649,9 @@ fun HomeScreen(
             }
         }
 
-        // Floating iOS 26/27 CupertinoTopAppBar: collapses "Monday, 14 Dec" inline with progressive blur
+        // Floating native glass GlassTopAppBar: collapses "Monday, 14 Dec" inline with progressive blur
         // and hosts the independent Liquid Glass [Today] pill (when away from today) & [✦] Flow AI orb.
-        CupertinoTopAppBar(
+        GlassTopAppBar(
             title = dateTitle,
             scrollEdgeProgress = scrollEdgeProgress,
             navTitleVisible = navTitleVisible,

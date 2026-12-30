@@ -4,11 +4,10 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
-import com.anish18.classflow.core.data.database.dao.*
-import com.anish18.classflow.core.data.model.*
-
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.anish18.classflow.core.data.database.dao.*
+import com.anish18.classflow.core.data.model.*
 
 @Database(
     entities = [

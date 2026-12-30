@@ -2,12 +2,12 @@ package com.anish18.classflow
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anish18.classflow.core.designsystem.layout.WindowWidthTier
-import com.anish18.classflow.core.designsystem.layout.computeClassFlowLayoutSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.anish18.classflow.core.designsystem.layout.WindowWidthTier
+import com.anish18.classflow.core.designsystem.layout.computeClassFlowLayoutSpec
 
 class ResponsiveLayoutTest {
     @Test

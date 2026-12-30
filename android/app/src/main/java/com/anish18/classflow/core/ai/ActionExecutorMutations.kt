@@ -1,8 +1,9 @@
 package com.anish18.classflow.core.ai
 
+import org.json.JSONArray
+import org.json.JSONObject
 import com.anish18.classflow.core.ai.ActionExecutor.BatchClassInput
 import com.anish18.classflow.core.ai.ActionExecutor.UndoAction
-
 import com.anish18.classflow.core.data.model.Attendance
 import com.anish18.classflow.core.data.model.AttendanceStatus
 import com.anish18.classflow.core.data.model.ClassSession
@@ -15,9 +16,6 @@ import com.anish18.classflow.core.data.model.isActiveOnDate
 import com.anish18.classflow.core.data.repository.ExamRepository
 import com.anish18.classflow.core.data.repository.TimetableRepository
 import com.anish18.classflow.core.data.util.RevisionPlanScheduler
-import kotlinx.coroutines.flow.first
-import org.json.JSONArray
-import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -25,6 +23,7 @@ import java.time.temporal.ChronoUnit
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.first
 
 /**
  * Production-grade offline action executor for Flow AI.

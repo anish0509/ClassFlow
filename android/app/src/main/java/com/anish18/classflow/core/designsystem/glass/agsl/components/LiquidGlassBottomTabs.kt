@@ -59,17 +59,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
-import kotlin.math.roundToInt
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlass
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.glass.agsl.depth.LiquidDepthShadow
 import com.anish18.classflow.core.designsystem.glass.agsl.drawLiquidGlass
-import com.anish18.classflow.core.designsystem.glass.agsl.effects.Ios27GlassPresets
-import com.anish18.classflow.core.designsystem.glass.agsl.effects.applyIos27FloatingChromeGlass
-import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackSpecular
-import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackSurfaceColor
-import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FloatingChromeDepthShadow
-import com.anish18.classflow.core.designsystem.glass.agsl.effects.liquidIos27Material
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.GlassMaterialPresets
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.applyFloatingChromeGlass
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.floatingChromeDepthShadow
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.glassFallbackSpecular
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.glassFallbackSurfaceColor
+import com.anish18.classflow.core.designsystem.glass.agsl.effects.liquidGlassSurfaceMaterial
 import com.anish18.classflow.core.designsystem.glass.agsl.effects.liquidLens
 import com.anish18.classflow.core.designsystem.glass.agsl.interactive.LiquidSpringMotion
 import com.anish18.classflow.core.designsystem.glass.agsl.shapes.LiquidCapsule
@@ -77,6 +76,8 @@ import com.anish18.classflow.core.designsystem.glass.agsl.sources.liquidGlassLay
 import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidGlassLayer
 import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidMergedSource
 import com.anish18.classflow.core.designsystem.glass.agsl.specular.LiquidSpecular
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -84,10 +85,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 /**
- * Authentic iOS 26/27 Floating Liquid Glass Tab Bar:
+ * Authentic native glass Floating Liquid Glass Tab Bar:
  * - Zero per-frame RenderEffect reallocations: frosted blur (`16.dp`) lives on static sibling
  *   layers whose GPU alpha fades smoothly (`1 -> 0`) on hold/drag, keeping 120fps responsiveness.
  * - Clean smoky translucent container (`0.58f` dark / `0.78f` light) + subtle pill fill (`0.095f`)
@@ -114,7 +114,7 @@ fun LiquidGlassBottomTabs(
 ) {
     val effectiveDropletTint = dropletContentTint ?: if (isLightTheme) Color(0xFF007AFF) else Color(0xFF0099FF)
     val supportsIos27Shader = LiquidGlass.supportsRefraction
-    val fallbackContainerColor = remember(isLightTheme) { ios27FallbackSurfaceColor(isLightTheme) }
+    val fallbackContainerColor = remember(isLightTheme) { glassFallbackSurfaceColor(isLightTheme) }
     val barSpecular: (() -> LiquidSpecular?)? = remember(isLightTheme, specular, supportsIos27Shader) {
         if (specular == null || supportsIos27Shader) null
         else {
@@ -307,7 +307,7 @@ fun LiquidGlassBottomTabs(
             return (localX / tabWidth).toInt().coerceIn(0, tabsCount - 1)
         }
 
-        // Unified bar-wide hold, damped 1:1 scrub-drag, boundary rubber-band, velocity flick, and tap controller
+        // Unified bar-wide hold, damped scrub-drag, boundary rubber-band, velocity flick, and tap controller
         val barGestureModifier = Modifier.pointerInput(tabsCount, tabWidth, isLtr) {
             val velocityTracker = VelocityTracker()
             awaitEachGesture {
@@ -500,13 +500,13 @@ fun LiquidGlassBottomTabs(
                         } else {
                             0.72f
                         }
-                        applyIos27FloatingChromeGlass(
+                        applyFloatingChromeGlass(
                             density = density,
                             isLightTheme = isLightTheme,
                             lightIntensity = intensity,
                         )
                     },
-                    depthShadow = { ios27FloatingChromeDepthShadow(isLightTheme) },
+                    depthShadow = { floatingChromeDepthShadow(isLightTheme) },
                     onDrawSurface = if (supportsIos27Shader) null else {
                         { drawRect(fallbackContainerColor) }
                     }
@@ -656,8 +656,8 @@ fun LiquidGlassBottomTabs(
                                 backdropScale = lerp(1f, 0.86f, prog),
                                 outwardLens = false,
                             )
-                            liquidIos27Material(
-                                Ios27GlassPresets.dropletLens(
+                            liquidGlassSurfaceMaterial(
+                                GlassMaterialPresets.dropletLens(
                                     isLightTheme = isLightTheme,
                                     pressProgress = prog,
                                 )

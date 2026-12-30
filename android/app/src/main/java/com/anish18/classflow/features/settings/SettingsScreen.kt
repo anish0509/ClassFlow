@@ -1,38 +1,27 @@
 package com.anish18.classflow.features.settings
 
 import android.Manifest
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
-import android.widget.Toast
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
-import android.content.Intent
-import android.app.PendingIntent
 import android.provider.Settings
-import androidx.core.content.ContextCompat
-import com.anish18.classflow.core.data.model.isActiveOnDate
-import com.anish18.classflow.core.designsystem.components.IosIconBadge
-import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
-import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenu
-import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuDivider
-import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuItem
-import com.anish18.classflow.core.designsystem.glass.agsl.components.liquidMenuItemReveal
-import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidSegmentedControl
-import com.anish18.classflow.core.designsystem.glass.agsl.components.liquidMenuAnchor
-import com.anish18.classflow.core.widgets.ClassesWidgetReceiver
-import com.anish18.classflow.core.widgets.TasksWidgetReceiver
-import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,143 +32,149 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
-import com.anish18.classflow.core.sync.AutoBackupManager
-import com.anish18.classflow.core.designsystem.components.IosIconBadge
-import androidx.compose.ui.res.painterResource
-import com.anish18.classflow.R
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.IntOffset
-import androidx.core.content.FileProvider
-import androidx.hilt.navigation.compose.hiltViewModel
-import com.anish18.classflow.core.data.model.Semester
-import com.anish18.classflow.core.designsystem.components.LiquidToggle
-import com.anish18.classflow.core.designsystem.components.LiquidButton
-import com.anish18.classflow.core.designsystem.components.LiquidIconButton
-import com.anish18.classflow.core.designsystem.components.LocalBackdrop
-import com.anish18.classflow.core.designsystem.components.CupertinoTopAppBar
-import com.anish18.classflow.core.designsystem.components.rememberInlineLargeTitleState
-import com.anish18.classflow.core.designsystem.components.rememberScrollEdgeProgress
-import androidx.compose.ui.graphics.graphicsLayer
-import com.anish18.classflow.core.designsystem.components.liquidGlassButtonInput
-import com.anish18.classflow.core.designsystem.components.rememberLiquidGlassButtonMotion
-import androidx.compose.animation.*
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
-import com.google.zxing.MultiFormatReader
-import com.google.zxing.RGBLuminanceSource
-import com.google.zxing.common.GlobalHistogramBinarizer
-import com.google.zxing.common.HybridBinarizer
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.MultiFormatWriter
-import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
-import com.anish18.classflow.core.designsystem.theme.ThemeState
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.LocalOverscrollConfiguration
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.alpha
-import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
-import com.anish18.classflow.core.designsystem.glass.engine.drawBackdrop
-import com.anish18.classflow.core.designsystem.glass.engine.effects.blur
-import com.anish18.classflow.core.designsystem.glass.engine.effects.lens
-import com.anish18.classflow.core.designsystem.glass.engine.effects.vibrancy
-import com.anish18.classflow.core.designsystem.glass.engine.effects.runtimeShaderEffect
-import com.anish18.classflow.core.designsystem.glass.engine.highlight.Highlight
-import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
-import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
-import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
-import com.anish18.classflow.core.designsystem.glass.shapes.RoundedRectangle
-import com.anish18.classflow.core.designsystem.glass.shapes.Capsule
-import com.anish18.classflow.core.designsystem.glass.engine.drawPlainBackdrop
-import com.anish18.classflow.core.designsystem.glass.engine.shadow.Shadow
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.platform.LocalDensity
-
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import com.anish18.classflow.core.designsystem.components.LiquidCard
-import com.anish18.classflow.core.designsystem.components.LiquidDialog
-import com.anish18.classflow.core.designsystem.components.LiquidHeader
-import com.anish18.classflow.core.designsystem.components.GlassTextButton
-import com.anish18.classflow.core.designsystem.components.LiquidButton
-import com.anish18.classflow.core.designsystem.components.LiquidDialogButton
-import com.anish18.classflow.core.designsystem.components.AppTextField
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.mlkit.vision.common.InputImage
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.MultiFormatWriter
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.GlobalHistogramBinarizer
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import com.anish18.classflow.R
+import com.anish18.classflow.core.alarm.AlarmScheduler
+import com.anish18.classflow.core.alarm.NotificationHelper
+import com.anish18.classflow.core.data.model.Semester
+import com.anish18.classflow.core.data.model.isActiveOnDate
 import com.anish18.classflow.core.designsystem.components.AddSemesterLiquidDialog
+import com.anish18.classflow.core.designsystem.components.AppTextField
+import com.anish18.classflow.core.designsystem.components.ClassesWidgetPreviewCard
+import com.anish18.classflow.core.designsystem.components.GlassTextButton
+import com.anish18.classflow.core.designsystem.components.GlassTopAppBar
+import com.anish18.classflow.core.designsystem.components.LiquidAlertAction
+import com.anish18.classflow.core.designsystem.components.LiquidAlertActionRole
+import com.anish18.classflow.core.designsystem.components.LiquidAlertDialog
+import com.anish18.classflow.core.designsystem.components.LiquidButton
+import com.anish18.classflow.core.designsystem.components.LiquidCard
+import com.anish18.classflow.core.designsystem.components.LiquidDeleteConfirmationDialog
+import com.anish18.classflow.core.designsystem.components.LiquidDialog
+import com.anish18.classflow.core.designsystem.components.LiquidDialogButton
 import com.anish18.classflow.core.designsystem.components.LiquidFormDivider
 import com.anish18.classflow.core.designsystem.components.LiquidFormPickerPillContent
 import com.anish18.classflow.core.designsystem.components.LiquidFormPickerRow
 import com.anish18.classflow.core.designsystem.components.LiquidFormSection
+import com.anish18.classflow.core.designsystem.components.LiquidHeader
+import com.anish18.classflow.core.designsystem.components.LiquidIconButton
 import com.anish18.classflow.core.designsystem.components.LiquidSheetActionPill
 import com.anish18.classflow.core.designsystem.components.LiquidSheetTopBar
+import com.anish18.classflow.core.designsystem.components.LiquidToggle
+import com.anish18.classflow.core.designsystem.components.LocalBackdrop
 import com.anish18.classflow.core.designsystem.components.LocalLiquidDialogDismiss
-import com.anish18.classflow.core.designsystem.components.liquidFormPickerBorderColor
-import com.anish18.classflow.core.designsystem.components.liquidFormPickerSurfaceColor
-import com.anish18.classflow.core.designsystem.components.liquidIosGroupedCardColor
-import com.anish18.classflow.core.designsystem.components.liquidIosSheetBackground
-import com.anish18.classflow.core.designsystem.components.ClassesWidgetPreviewCard
-import com.anish18.classflow.core.designsystem.components.LiquidAlertAction
-import com.anish18.classflow.core.designsystem.components.LiquidAlertActionRole
-import com.anish18.classflow.core.designsystem.components.LiquidAlertDialog
-import com.anish18.classflow.core.designsystem.components.LiquidDeleteConfirmationDialog
-import com.anish18.classflow.core.designsystem.components.TasksWidgetPreviewCard
-import com.anish18.classflow.core.designsystem.components.triggerAllWidgetsRefresh
-import com.anish18.classflow.core.designsystem.components.WheelPicker
 import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdrop
-import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
-import com.anish18.classflow.features.holiday.AddHolidayLiquidDialog
-import androidx.compose.runtime.saveable.rememberSaveable
+import com.anish18.classflow.core.designsystem.components.SettingsIconBadge
+import com.anish18.classflow.core.designsystem.components.TasksWidgetPreviewCard
 import com.anish18.classflow.core.designsystem.components.WheelDatePickerContent
 import com.anish18.classflow.core.designsystem.components.WheelDatePickerInline
+import com.anish18.classflow.core.designsystem.components.WheelPicker
+import com.anish18.classflow.core.designsystem.components.glassSheetBackground
 import com.anish18.classflow.core.designsystem.components.iosClickable
+import com.anish18.classflow.core.designsystem.components.liquidFormPickerBorderColor
+import com.anish18.classflow.core.designsystem.components.liquidFormPickerSurfaceColor
+import com.anish18.classflow.core.designsystem.components.liquidGlassButtonInput
+import com.anish18.classflow.core.designsystem.components.liquidIosGroupedCardColor
+import com.anish18.classflow.core.designsystem.components.rememberInlineLargeTitleState
+import com.anish18.classflow.core.designsystem.components.rememberLiquidGlassButtonMotion
+import com.anish18.classflow.core.designsystem.components.rememberScrollEdgeProgress
+import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.components.triggerAllWidgetsRefresh
+import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenu
+import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuDivider
+import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuItem
+import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidSegmentedControl
+import com.anish18.classflow.core.designsystem.glass.agsl.components.liquidMenuAnchor
+import com.anish18.classflow.core.designsystem.glass.agsl.components.liquidMenuItemReveal
+import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.drawBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.drawPlainBackdrop
+import com.anish18.classflow.core.designsystem.glass.engine.effects.blur
+import com.anish18.classflow.core.designsystem.glass.engine.effects.lens
+import com.anish18.classflow.core.designsystem.glass.engine.effects.runtimeShaderEffect
+import com.anish18.classflow.core.designsystem.glass.engine.effects.vibrancy
+import com.anish18.classflow.core.designsystem.glass.engine.highlight.Highlight
+import com.anish18.classflow.core.designsystem.glass.engine.shadow.Shadow
+import com.anish18.classflow.core.designsystem.glass.shapes.Capsule
+import com.anish18.classflow.core.designsystem.glass.shapes.RoundedRectangle
 import com.anish18.classflow.core.designsystem.layout.LocalClassFlowLayoutSpec
 import com.anish18.classflow.core.designsystem.layout.responsiveMaxWidth
 import com.anish18.classflow.core.designsystem.theme.*
+import com.anish18.classflow.core.designsystem.theme.ThemeState
+import com.anish18.classflow.core.sync.AutoBackupManager
+import com.anish18.classflow.core.widgets.ClassesWidgetReceiver
+import com.anish18.classflow.core.widgets.TasksWidgetReceiver
+import com.anish18.classflow.features.holidays.AddHolidayLiquidDialog
 import java.io.File
-import com.anish18.classflow.core.alarm.NotificationHelper
-import com.anish18.classflow.core.alarm.AlarmScheduler
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
 
 enum class SettingsPage {
     MAIN,
@@ -706,7 +701,7 @@ fun SettingsScreen(
                                             title = "Flow AI & Gemini",
                                             statusValue = if (isConnected) "Connected" else "Setup",
                                             statusColor = if (isConnected) IosGreen else purpleAccent,
-                                            onClick = { onOpenFlowAi() }
+                                            onClick = { showGeminiDialog = true }
                                         )
                                     }
                                 }
@@ -1092,7 +1087,7 @@ fun SettingsScreen(
                                     }
                                 }
                             } else {
-                                // Search Results (1:1 iOS SearchableSettingEntry filtering)
+                                // Search Results (ClassFlow SearchableSettingEntry filtering)
                                 item {
                                     SettingSectionHeader("Search Results")
                                     val matches = remember(q) {
@@ -1192,7 +1187,7 @@ fun SettingsScreen(
                                                         statusValue = "Intelligence",
                                                         onClick = {
                                                             onSearchResultSelected()
-                                                            onOpenFlowAi()
+                                                            showGeminiDialog = true
                                                         }
                                                     )
                                                     "gemini_key" -> SettingItem(
@@ -1621,7 +1616,7 @@ fun SettingsScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        // Top Widget Sync Card (1:1 iOS WidgetsSettingsView)
+                        // Top Widget Sync Card (ClassFlow WidgetsSettingsView)
                         item {
                             val refreshScope = rememberCoroutineScope()
                             LiquidSettingSectionCard {
@@ -1946,7 +1941,7 @@ fun SettingsScreen(
         )
     }
 
-    // Manage Semesters Sheet (1:1 iOS SemestersManageSheet)
+    // Manage Semesters Sheet (ClassFlow SemestersManageSheet)
     LiquidDialog(
         visible = showSemesterSelectDialog,
         onDismissRequest = { showSemesterSelectDialog = false },
@@ -1956,7 +1951,7 @@ fun SettingsScreen(
         cornerRadius = 32.dp,
         avoidNavBar = true,
         showDragHandle = true,
-        containerColor = liquidIosSheetBackground(),
+        containerColor = glassSheetBackground(),
         solidContainer = true
     ) {
         val dismissManageSheet = LocalLiquidDialogDismiss.current
@@ -2177,7 +2172,7 @@ fun SettingsScreen(
         }
     )
 
-    // Edit Semester Dialog (1:1 iOS AddSemesterDialog(editingSemester:) modal form sheet)
+    // Edit Semester Dialog (ClassFlow AddSemesterDialog(editingSemester:) modal form sheet)
     AddSemesterLiquidDialog(
         visible = showEditSemesterDialog && selectedSemesterToEdit != null,
         onDismissRequest = {
@@ -2237,7 +2232,7 @@ fun SettingsScreen(
         visible = showShareDialog,
         onDismissRequest = { showShareDialog = false },
         title = "Share Timetable",
-        containerColor = liquidIosSheetBackground(),
+        containerColor = glassSheetBackground(),
         solidContainer = true
     ) {
             Column(
@@ -2310,7 +2305,7 @@ fun SettingsScreen(
         visible = showImportDialog,
         onDismissRequest = { showImportDialog = false },
         title = "Import Timetable",
-        containerColor = liquidIosSheetBackground(),
+        containerColor = glassSheetBackground(),
         solidContainer = true
     ) {
             Column(
@@ -2399,7 +2394,7 @@ fun SettingsScreen(
         visible = showQrCodeDisplay && qrBitmap != null,
         onDismissRequest = { showQrCodeDisplay = false },
         title = "Semester QR Code",
-        containerColor = liquidIosSheetBackground(),
+        containerColor = glassSheetBackground(),
         solidContainer = true
     ) {
              Column(
@@ -2459,7 +2454,7 @@ fun SettingsScreen(
         visible = showDndPermissionDialog,
         onDismissRequest = { showDndPermissionDialog = false },
         title = "Do Not Disturb Access",
-        containerColor = liquidIosSheetBackground(),
+        containerColor = glassSheetBackground(),
         solidContainer = true
     ) {
         Column(
@@ -2506,7 +2501,7 @@ fun SettingsScreen(
         }
     }
 
-    // Combined Auto-Backup (.cf1) Mirror Folder & Snapshot Alert (1:1 iOS .alert)
+    // Combined Auto-Backup (.cf1) Mirror Folder & Snapshot Alert (ClassFlow .alert)
     if (showAutoBackupDialog) {
         val lastBackupLabel = if (lastAutoBackupAt > 0L) {
             java.time.Instant.ofEpochMilli(lastAutoBackupAt)
