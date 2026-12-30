@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 230" width="1080" height="230" role="img" aria-label="ClassFlow Local-First Architecture Flow">
+  <defs>
+    <linearGradient id="archBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1120"/>
+      <stop offset="100%" stop-color="#11192E"/>
+    </linearGradient>
+    <linearGradient id="nodeGlass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+    </linearGradient>
+    <linearGradient id="pulseLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0A84FF"/>
+      <stop offset="50%" stop-color="#00C7BE"/>
+      <stop offset="100%" stop-color="#30D158"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1080" height="230" rx="24" fill="url(#archBg)" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1"/>
+  <text x="36" y="34" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Inter', sans-serif" font-size="11.5" font-weight="700" letter-spacing="1.2">LOCAL-FIRST DATA &amp; AI ARCHITECTURE</text>
+
+  <!-- Connector lines -->
+  <line x1="258" y1="126" x2="314" y2="126" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2" stroke-linecap="round"/>
+  <line x1="518" y1="126" x2="574" y2="126" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2" stroke-linecap="round"/>
+  <line x1="778" y1="126" x2="834" y2="126" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Animated signal dots traveling left-to-right -->
+  <circle r="4.5" cy="126" fill="#0A84FF">
+    <animate attributeName="cx" values="258;314" dur="1.8s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;1;1;0" dur="1.8s" repeatCount="indefinite"/>
+  </circle>
+  <circle r="4.5" cy="126" fill="#00C7BE">
+    <animate attributeName="cx" values="518;574" dur="1.8s" begin="0.45s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;1;1;0" dur="1.8s" begin="0.45s" repeatCount="indefinite"/>
+  </circle>
+  <circle r="4.5" cy="126" fill="#30D158">
+    <animate attributeName="cx" values="778;834" dur="1.8s" begin="0.9s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;1;1;0" dur="1.8s" begin="0.9s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Node 1: Inputs -->
+  <g transform="translate(36, 56)">
+    <rect width="222" height="140" rx="18" fill="url(#nodeGlass)" stroke="#0A84FF" stroke-opacity="0.45" stroke-width="1"/>
+    <rect x="16" y="16" width="32" height="32" rx="10" fill="#0A84FF" fill-opacity="0.22"/>
+    <text x="32" y="37" text-anchor="middle" fill="#64B5FF" font-family="-apple-system, sans-serif" font-size="14" font-weight="800">01</text>
+    <text x="58" y="37" fill="#FFFFFF" font-family="-apple-system, sans-serif" font-size="14.5" font-weight="700">Academic Inputs</text>
+    <text x="16" y="72" fill="#CBD5E1" font-family="-apple-system, sans-serif" font-size="11.5">• Semesters, Courses &amp; Slots</text>
+    <text x="16" y="92" fill="#CBD5E1" font-family="-apple-system, sans-serif" font-size="11.5">• Tasks, Exams &amp; Holidays</text>
+    <text x="16" y="112" fill="#CBD5E1" font-family="-apple-system, sans-serif" font-size="11.5">• QR, .json, .cf1 &amp; Photo/PDF</text>
+  </g>
+
+  <!-- Node 2: On-Device Storage -->
+  <g transform="translate(314, 56)">
+    <rect width="204" height="140" rx="18" fill="url(#nodeGlass)" stroke="#8E5AF7" stroke-opacity="0.45" stroke-width="1"/>
+    <rect x="16" y="16" width="32" height="32" rx="10" fill="#8E5AF7" fill-opacity="0.22"/>
+    <text x="32" y="37" text-anchor="middle" fill="#C4A6FF" font-family="-apple-system, sans-serif" font-size="14" font-weight="800">02</text>
+    <text x="58" y="37" fill="#FFFFFF" font-family="-apple-system, sans-serif" font-size="14.5" font-weight="700">Local Vault</text>
+    <text x="16" y="72" fill="#CBD5E1" font-family="-apple-system, sans-serif" font-size="11.5">• Room / SQLite3 Database</text>
+    <text x="16" y="92" fill="#CBD5E1" font-family="-apple-system, sans-serif" font-size="11.5">• Keystore AES-256 / Keychain</text>
+    <text x="16" y="112" fill="#CBD5E1" font-family="-apple-system, sans-serif" font-size="11.5">• Zero telemetry or accounts</text>
+  </g>
+
+  <!-- Node 3: Hybrid Intelligence -->
+  <g transform="translate(574, 56)">
+    <rect width="204" height="140" rx="18" fill="url(#nodeGlass)" stroke="#00C7BE" stroke-opacity="0.45" stroke-width="1"/>
+    <rect x="16" y="16" width="32" height="32" rx="10" fill="#00C7BE" fill-opacity="0.22"/>
+    <text x="32" y="37" text-anchor="middle" fill="#7BECE6" font-family="-apple-system, sans-serif" font-size="14" font-weight="800">03</text>
+    <text x="58" y="37" fill="#FFFFFF" font-family="-apple-system, sans-serif" font-size="14.5" font-weight="700">Flow AI Engine</text>
+    <text x="16" y="72" fill="#CBD5E1" font-family="-apple-system, sans-serif" font-size="11.5">• Offline command parser</text>
+    <text x="16" y="92" fill="#CBD5E1" font-family="-apple-system, sans-serif" font-size="11.5">• Optional BYOK Gemini 2.5</text>
+    <text x="16" y="112" fill="#CBD5E1" font-family="-apple-system, sans-serif" font-size="11.5">• Confirmation-gated writes</text>
+  </g>
+
+  <!-- Node 4: Live Surfaces -->
+  <g transform="translate(834, 56)">
+    <rect width="210" height="140" rx="18" fill="url(#nodeGlass)" stroke="#30D158" stroke-opacity="0.45" stroke-width="1"/>
+    <rect x="16" y="16" width="32" height="32" rx="10" fill="#30D158" fill-opacity="0.22"/>
+    <text x="32" y="37" text-anchor="middle" fill="#76EFA0" font-family="-apple-system, sans-serif" font-size="14" font-weight="800">04</text>
+    <text x="58" y="37" fill="#FFFFFF" font-family="-apple-system, sans-serif" font-size="14.5" font-weight="700">Live Surfaces</text>
+    <text x="16" y="72" fill="#CBD5E1" font-family="-apple-system, sans-serif" font-size="11.5">• Glance / WidgetKit Widgets</text>
+    <text x="16" y="92" fill="#CBD5E1" font-family="-apple-system, sans-serif" font-size="11.5">• Ongoing Class Countdown</text>
+    <text x="16" y="112" fill="#CBD5E1" font-family="-apple-system, sans-serif" font-size="11.5">• Dynamic Island &amp; Alerts</text>
+  </g>
+</svg>
