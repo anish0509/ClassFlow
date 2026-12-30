@@ -1,32 +1,41 @@
 <div align="center">
 
-<img src="docs/assets/hero-banner.svg" alt="ClassFlow — Local-first academic timetable, attendance forecaster, and Flow AI planner" width="100%" />
+<img src="docs/assets/app-icon.png" alt="ClassFlow App Icon" width="88" height="88" />
+
+# ClassFlow
+
+**Local-first academic timetable, smart attendance forecaster, and Flow AI planner.**
+
+<sub>Native Kotlin + Compose &amp; AGSL Glass on Android &nbsp;·&nbsp; Native SwiftUI, WidgetKit &amp; Live Activities on iOS</sub>
+
+<br /><br />
 
 <p>
   <a href="https://github.com/anish0509/ClassFlow/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/release-v1.0.0-0A84FF?style=flat-square" alt="Release v1.0.0" /></a>
-  <a href="android/"><img src="https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android Kotlin Compose" /></a>
-  <a href="ios/"><img src="https://img.shields.io/badge/iOS-SwiftUI%20%2B%20WidgetKit-111111?style=flat-square&logo=apple&logoColor=white" alt="iOS SwiftUI" /></a>
+  <a href="android/"><img src="https://img.shields.io/badge/Android-API%2026%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android API 26+" /></a>
+  <a href="ios/"><img src="https://img.shields.io/badge/iOS-SwiftUI-1F2328?style=flat-square&logo=apple&logoColor=white" alt="iOS SwiftUI" /></a>
   <a href="https://github.com/anish0509/ClassFlow/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/anish0509/ClassFlow/ci.yml?style=flat-square&label=CI" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/tests-64%2F64%20passing-30D158?style=flat-square" alt="Tests 64 of 64 passing" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-All%20Rights%20Reserved-64748B?style=flat-square" alt="All Rights Reserved" /></a>
+  <img src="https://img.shields.io/badge/tests-64%2F64%20passing-30D158?style=flat-square" alt="64 of 64 tests passing" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-All%20Rights%20Reserved-6E7681?style=flat-square" alt="All Rights Reserved" /></a>
 </p>
 
 <p>
-  <a href="https://github.com/anish0509/ClassFlow/releases/download/v1.0.0/ClassFlow-v1.0.0-android.apk"><strong>Download Android APK</strong></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/anish0509/ClassFlow/releases/download/v1.0.0/ClassFlow-v1.0.0-ios-simulator.app.zip"><strong>Download iOS Simulator App</strong></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/anish0509/ClassFlow/releases/tag/v1.0.0">Release Notes</a>
+  <a href="https://github.com/anish0509/ClassFlow/releases/download/v1.0.0/ClassFlow-v1.0.0-android.apk"><img src="https://img.shields.io/badge/Download%20APK-Android%20v1.0.0-0A84FF?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
+  &nbsp;
+  <a href="https://github.com/anish0509/ClassFlow/releases/download/v1.0.0/ClassFlow-v1.0.0-ios-simulator.app.zip"><img src="https://img.shields.io/badge/Download%20App-iOS%20Simulator-1F2328?style=for-the-badge&logo=apple&logoColor=white" alt="Download iOS Simulator App" /></a>
 </p>
 
 <p>
-  <a href="#overview">Overview</a> ·
-  <a href="#preview">Preview</a> ·
-  <a href="#key-features">Features</a> ·
-  <a href="#flow-ai">Flow AI</a> ·
-  <a href="#architecture">Architecture</a> ·
-  <a href="#building--running">Build &amp; Run</a> ·
-  <a href="#faq">FAQ</a>
+  <sub>
+    <a href="#overview">Overview</a> &nbsp;·&nbsp;
+    <a href="#preview">Preview</a> &nbsp;·&nbsp;
+    <a href="#key-features">Features</a> &nbsp;·&nbsp;
+    <a href="#flow-ai">Flow AI</a> &nbsp;·&nbsp;
+    <a href="#architecture">Architecture</a> &nbsp;·&nbsp;
+    <a href="#building--running">Build &amp; Run</a> &nbsp;·&nbsp;
+    <a href="#faq">FAQ</a> &nbsp;·&nbsp;
+    <a href="https://github.com/anish0509/ClassFlow/releases/tag/v1.0.0">Release Notes</a>
+  </sub>
 </p>
 
 </div>
@@ -35,16 +44,16 @@
 
 ## Overview
 
-**ClassFlow** brings iOS-grade **Liquid Glass** ergonomics and strict **local-first privacy** to university schedule management. Everything — semesters, classes, attendance logs, tasks, exams, holidays, and syllabus progress — lives locally on your device in **Room / SQLite**, with zero accounts, zero ads, and zero cloud tracking.
+**ClassFlow** brings crisp **Liquid Glass** ergonomics and strict **local-first privacy** to university schedule management. Everything — semesters, classes, attendance logs, tasks, exams, holidays, and syllabus progress — stays on your device in **Room / SQLite**, with zero accounts, zero ads, and zero cloud tracking.
 
-On Android, custom **AGSL RuntimeShaders** (`API 33+`) with smooth `RenderEffect` fallbacks drive optical lens refraction, specular highlights, and fluid spring menus. On iOS, native **SwiftUI**, **SQLite3**, **WidgetKit**, and **ActivityKit** power interactive Dynamic Island live countdowns and matching Liquid Glass chrome across both compact phones and tablets.
+On Android, custom **AGSL RuntimeShaders** (`API 33+`) with smooth `RenderEffect` fallbacks drive optical refraction, edge blur, and spring-physics menus. On iOS, native **SwiftUI**, **SQLite3**, **WidgetKit**, and **ActivityKit** power Dynamic Island countdowns and matching Liquid Glass chrome across phones and tablets.
 
 ---
 
 ## Preview
 
 <div align="center">
-  <img src="docs/assets/walkthrough.gif" alt="ClassFlow Walkthrough — Today, Week Schedule, Course Details, Flow AI, Widgets, and Settings" width="96%" />
+  <img src="docs/assets/preview.gif" alt="ClassFlow Preview — Today, Week Schedule, Course Details, Flow AI, Widgets, and Settings" width="96%" />
   <br />
   <sub>
     Full resolution:
@@ -61,19 +70,29 @@ On Android, custom **AGSL RuntimeShaders** (`API 33+`) with smooth `RenderEffect
 
 ## Key Features
 
-- **Liquid Glass UI System:** Native AGSL lens refraction, progressive top-bar edge blur, spring-physics bottom bar tabs, and search/add orbs on Android; adaptive glass surfaces and matching Dark/Light theme switching on iOS.
-- **Timetable, Holidays & Class Shifting:** Active-semester scoping, 1-Day / 3-Day / Week / Month views, academic holiday skipping, extra classes, class cancellation, and one-tap slot shifting.
-- **Smart Attendance & Safe Bunk Forecasting:** Track `Present`, `Absent`, `Cancelled`, or unmarked lectures with per-course target goals (`60%–100%`), animated progress rings, and instant *"can miss X classes"* or *"attend next Y consecutive classes"* calculations.
-- **Lock-Screen & Live Class Actions:** Mark **Present**, **Absent**, or **Cancelled** directly from class notification action buttons, alongside a persistent ongoing-class countdown (Android chronometer notification and iOS Dynamic Island / Live Activity).
-- **Tasks, Exams & Academic Calendar:** Manage priority deadlines with overdue alerts and inline completion, upcoming exams with room and timing badges, and responsive layouts tuned for compact phones and tablets.
-- **Transparent Home Widgets:** Minimalist Jetpack Glance (Android) and WidgetKit (iOS) widgets for Today's Classes and Pending Tasks, with quick attendance/task callbacks on Android and App Group timeline snapshots on iOS.
-- **Portable Backups & Calendar Export:** Share or import schedules via **QR Code**, **QR Screenshot scanning** (ML Kit / ZXing on Android, VisionKit on iOS), `.json`, or compact `.cf1` archives — with optional **Auto-Backup (`.cf1`)** folder mirroring and RFC 5545 **`.ics` Calendar Export**.
+### Schedule & Attendance
+
+> **Fluid Timetables** — Switch cleanly between 1-Day, 3-Day, Week, and Month views scoped to your active semester. Skip academic holidays, add extra classes, cancel lectures, or shift any slot in a single tap.
+>
+> **Smart Attendance Forecaster** — Log `Present`, `Absent`, or `Cancelled` lectures against per-course target goals (`60%–100%`). Progress rings instantly calculate how many classes you can safely skip or need consecutively to recover.
+
+### Live Controls & Planning
+
+> **Lock-Screen Actions & Dynamic Island** — Mark attendance straight from class notification buttons and follow the active lecture with an ongoing countdown notification on Android or a Dynamic Island Live Activity on iOS.
+>
+> **Tasks, Exams & Home Widgets** — Track priority deadlines with overdue alerts and inline completion alongside exam room badges. Pin minimalist **Jetpack Glance** (Android) and **WidgetKit** (iOS) widgets for today's classes and pending tasks.
+
+### Native Craft & Privacy
+
+> **Liquid Glass on Both Platforms** — Custom AGSL lens refraction, progressive top-bar blur, and spring-physics navigation bars on Android; adaptive SwiftUI materials with matched Light and Dark themes on iOS. Responsive on compact phones and tablets alike.
+>
+> **Portable & Strictly Local** — Share or restore timetables via QR codes, screenshot scanning (ML Kit / ZXing on Android, VisionKit on iOS), `.json`, compact `.cf1` auto-backups, and RFC 5545 `.ics` calendar exports.
 
 ---
 
 ## Flow AI
 
-Flow AI works immediately **offline** via a deterministic local command orchestrator for schedule queries, attendance stats, and quick actions. Optionally bring your own key from [Google AI Studio](https://aistudio.google.com/app/apikey) in **Settings → Flow AI & Gemini** (`gemini-2.5-flash`, `gemini-2.5-flash-lite`, or `gemini-2.5-pro`) to extract timetables from screenshots/PDFs, generate structured **Syllabus Unit/Topic Checklists**, and schedule revision blocks into free gaps. Batch and destructive changes always display a confirmation preview card before modifying your database.
+> **Offline by default, Gemini when you want it.** A deterministic on-device command parser handles schedule queries, attendance math, and quick edits with no API key required. Add your own key from [Google AI Studio](https://aistudio.google.com/app/apikey) in **Settings → Flow AI & Gemini** (`gemini-2.5-flash`, `gemini-2.5-flash-lite`, or `gemini-2.5-pro`) for timetable photo/PDF extraction, structured syllabus checklists, and revision scheduling into free gaps. Batch and destructive changes always wait for confirmation via an interactive preview card.
 
 | Task | Example Prompt |
 | :--- | :--- |
@@ -133,7 +152,7 @@ ClassFlow/
 │   ├── MacPreview/                    # macOS SwiftPM preview host (ClassFlowPreview)
 │   └── Tests/                         # 30 XCTest unit tests + UI test suites
 ├── docs/
-│   ├── assets/                        # SVG banner, architecture flow, divider, GIF & icon
+│   ├── assets/                        # App icon, preview carousel GIF, architecture SVG & divider
 │   └── screenshots/                   # Full-resolution v1.0.0 screenshots
 ├── .github/                           # Issue/PR templates & GitHub Actions CI
 ├── CHANGELOG.md
@@ -224,9 +243,9 @@ The published <code>v1.0.0</code> APK is signed with a local debug keystore rath
 
 <div align="center">
 
-<img src="docs/assets/icon.png" alt="ClassFlow App Icon" width="48" height="48" />
+<sub>Built by <strong>Anish Kumar</strong></sub>
 
-**Built by Anish Kumar**
+<br />
 
 [![GitHub](https://img.shields.io/badge/GitHub-anish0509-181717?style=flat-square&logo=github)](https://github.com/anish0509)
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-Anish%20Kumar-0A66C2?style=flat-square&logo=linkedin)](https://www.linkedin.com/in/anish-kumar-94331a324)
