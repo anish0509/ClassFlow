@@ -1,6 +1,7 @@
 package com.anish18.classflow.features.schedule
 
 import androidx.compose.foundation.background
+import androidx.core.graphics.toColorInt
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -51,14 +52,14 @@ fun MonthCalendarGrid(
     attendance: List<Attendance>,
     holidays: List<Holiday>,
     tasks: List<Task>,
-    exams: List<Exam> = emptyList(),
     activeSemester: Semester?,
     showTasksOnTimetable: Boolean,
     onDateClick: (LocalDate) -> Unit,
     onClassClick: (ClassSession, String, Rect) -> Unit,
     onTaskClick: (Task, Rect) -> Unit,
-    onExamClick: (Exam) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    exams: List<Exam> = emptyList(),
+    onExamClick: (Exam) -> Unit = {}
 ) {
     val isDark = ThemeState.isDark
     val today = remember { LocalDate.now() }
@@ -350,7 +351,7 @@ private fun MonthDayCell(
                             val associatedCourse = courses.find { it.id == session.courseId }
                             val courseColor = remember(associatedCourse) {
                                 try {
-                                    Color(android.graphics.Color.parseColor(associatedCourse?.color))
+                                    associatedCourse?.color?.let { Color(it.toColorInt()) } ?: WaterBlue
                                 } catch (_: Exception) {
                                     WaterBlue
                                 }

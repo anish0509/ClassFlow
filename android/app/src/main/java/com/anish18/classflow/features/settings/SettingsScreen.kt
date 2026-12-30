@@ -1,86 +1,35 @@
 package com.anish18.classflow.features.settings
 
 import android.Manifest
-import android.app.PendingIntent
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.LocalOverscrollConfiguration
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.*
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
+import androidx.core.content.edit
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
@@ -88,92 +37,11 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.mlkit.vision.common.InputImage
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
-import com.google.zxing.MultiFormatReader
-import com.google.zxing.MultiFormatWriter
-import com.google.zxing.RGBLuminanceSource
-import com.google.zxing.common.GlobalHistogramBinarizer
-import com.google.zxing.common.HybridBinarizer
-import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
-import com.anish18.classflow.R
-import com.anish18.classflow.core.alarm.AlarmScheduler
-import com.anish18.classflow.core.alarm.NotificationHelper
 import com.anish18.classflow.core.data.model.Semester
-import com.anish18.classflow.core.data.model.isActiveOnDate
-import com.anish18.classflow.core.designsystem.components.AddSemesterLiquidDialog
-import com.anish18.classflow.core.designsystem.components.AppTextField
-import com.anish18.classflow.core.designsystem.components.ClassesWidgetPreviewCard
-import com.anish18.classflow.core.designsystem.components.GlassTextButton
-import com.anish18.classflow.core.designsystem.components.GlassTopAppBar
-import com.anish18.classflow.core.designsystem.components.LiquidAlertAction
-import com.anish18.classflow.core.designsystem.components.LiquidAlertActionRole
-import com.anish18.classflow.core.designsystem.components.LiquidAlertDialog
-import com.anish18.classflow.core.designsystem.components.LiquidButton
-import com.anish18.classflow.core.designsystem.components.LiquidCard
-import com.anish18.classflow.core.designsystem.components.LiquidDeleteConfirmationDialog
-import com.anish18.classflow.core.designsystem.components.LiquidDialog
-import com.anish18.classflow.core.designsystem.components.LiquidDialogButton
-import com.anish18.classflow.core.designsystem.components.LiquidFormDivider
-import com.anish18.classflow.core.designsystem.components.LiquidFormPickerPillContent
-import com.anish18.classflow.core.designsystem.components.LiquidFormPickerRow
-import com.anish18.classflow.core.designsystem.components.LiquidFormSection
-import com.anish18.classflow.core.designsystem.components.LiquidHeader
-import com.anish18.classflow.core.designsystem.components.LiquidIconButton
-import com.anish18.classflow.core.designsystem.components.LiquidSheetActionPill
-import com.anish18.classflow.core.designsystem.components.LiquidSheetTopBar
-import com.anish18.classflow.core.designsystem.components.LiquidToggle
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
-import com.anish18.classflow.core.designsystem.components.LocalLiquidDialogDismiss
-import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdrop
-import com.anish18.classflow.core.designsystem.components.SettingsIconBadge
-import com.anish18.classflow.core.designsystem.components.TasksWidgetPreviewCard
-import com.anish18.classflow.core.designsystem.components.WheelDatePickerContent
-import com.anish18.classflow.core.designsystem.components.WheelDatePickerInline
-import com.anish18.classflow.core.designsystem.components.WheelPicker
-import com.anish18.classflow.core.designsystem.components.glassSheetBackground
-import com.anish18.classflow.core.designsystem.components.iosClickable
-import com.anish18.classflow.core.designsystem.components.liquidFormPickerBorderColor
-import com.anish18.classflow.core.designsystem.components.liquidFormPickerSurfaceColor
-import com.anish18.classflow.core.designsystem.components.liquidGlassButtonInput
-import com.anish18.classflow.core.designsystem.components.liquidIosGroupedCardColor
-import com.anish18.classflow.core.designsystem.components.rememberInlineLargeTitleState
-import com.anish18.classflow.core.designsystem.components.rememberLiquidGlassButtonMotion
-import com.anish18.classflow.core.designsystem.components.rememberScrollEdgeProgress
 import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
-import com.anish18.classflow.core.designsystem.components.triggerAllWidgetsRefresh
-import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenu
-import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuDivider
-import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidGlassMenuItem
-import com.anish18.classflow.core.designsystem.glass.agsl.components.LiquidSegmentedControl
-import com.anish18.classflow.core.designsystem.glass.agsl.components.liquidMenuAnchor
-import com.anish18.classflow.core.designsystem.glass.agsl.components.liquidMenuItemReveal
-import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
-import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
 import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
 import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
-import com.anish18.classflow.core.designsystem.glass.engine.drawBackdrop
-import com.anish18.classflow.core.designsystem.glass.engine.drawPlainBackdrop
-import com.anish18.classflow.core.designsystem.glass.engine.effects.blur
-import com.anish18.classflow.core.designsystem.glass.engine.effects.lens
-import com.anish18.classflow.core.designsystem.glass.engine.effects.runtimeShaderEffect
-import com.anish18.classflow.core.designsystem.glass.engine.effects.vibrancy
-import com.anish18.classflow.core.designsystem.glass.engine.highlight.Highlight
-import com.anish18.classflow.core.designsystem.glass.engine.shadow.Shadow
-import com.anish18.classflow.core.designsystem.glass.shapes.Capsule
-import com.anish18.classflow.core.designsystem.glass.shapes.RoundedRectangle
-import com.anish18.classflow.core.designsystem.layout.LocalClassFlowLayoutSpec
-import com.anish18.classflow.core.designsystem.layout.responsiveMaxWidth
-import com.anish18.classflow.core.designsystem.theme.*
-import com.anish18.classflow.core.designsystem.theme.ThemeState
-import com.anish18.classflow.core.sync.AutoBackupManager
-import com.anish18.classflow.core.widgets.ClassesWidgetReceiver
-import com.anish18.classflow.core.widgets.TasksWidgetReceiver
-import com.anish18.classflow.features.holidays.AddHolidayLiquidDialog
-import java.io.File
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 
 enum class SettingsPage {
@@ -183,6 +51,16 @@ enum class SettingsPage {
     WIDGETS,
     LICENSES,
     PRIVACY
+}
+
+internal object SettingsIosColors {
+    val Red = Color(0xFFFF3B30)
+    val Orange = Color(0xFFFF9500)
+    val Green = Color(0xFF34C759)
+    val Blue = Color(0xFF007AFF)
+    val Teal = Color(0xFF30B0C7)
+    val Indigo = Color(0xFF5856D6)
+    val Gray = Color(0xFF8E8E93)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class)
@@ -225,54 +103,15 @@ fun SettingsScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var showGeminiDialog by remember { mutableStateOf(false) }
     var showSemesterSelectDialog by remember { mutableStateOf(false) }
-    var showSemesterMenu by remember { mutableStateOf(false) }
-    var isSemesterMenuOriginHidden by remember { mutableStateOf(false) }
-    var isSemesterMenuMounted by remember { mutableStateOf(false) }
-    var activeSemesterAnchor by remember { mutableStateOf<Rect?>(null) }
-    val semesterMenuAnchorHolder = remember { AnchorBoundsHolder() }
-    var showShareMenu by remember { mutableStateOf(false) }
-    var isShareMenuOriginHidden by remember { mutableStateOf(false) }
-    var isShareMenuMounted by remember { mutableStateOf(false) }
-    var activeShareAnchor by remember { mutableStateOf<Rect?>(null) }
-    val shareMenuAnchorHolder = remember { AnchorBoundsHolder() }
-    var showImportMenu by remember { mutableStateOf(false) }
-    var isImportMenuOriginHidden by remember { mutableStateOf(false) }
-    var isImportMenuMounted by remember { mutableStateOf(false) }
-    var activeImportAnchor by remember { mutableStateOf<Rect?>(null) }
-    val importMenuAnchorHolder = remember { AnchorBoundsHolder() }
     var showClearDataDialog by remember { mutableStateOf(false) }
-    var showClassPickerSheet by remember { mutableStateOf(false) }
-    var isClassPickerActive by remember { mutableStateOf(false) }
-    var showTaskPickerSheet by remember { mutableStateOf(false) }
-    var isTaskPickerActive by remember { mutableStateOf(false) }
 
-    LaunchedEffect(currentPage) {
-        if (currentPage != SettingsPage.MAIN) {
-            showSemesterMenu = false
-            isSemesterMenuOriginHidden = false
-            isSemesterMenuMounted = false
-            showShareMenu = false
-            isShareMenuOriginHidden = false
-            isShareMenuMounted = false
-            showImportMenu = false
-            isImportMenuOriginHidden = false
-            isImportMenuMounted = false
-        }
-        if (currentPage != SettingsPage.NOTIFICATIONS) {
-            showClassPickerSheet = false
-            isClassPickerActive = false
-            showTaskPickerSheet = false
-            isTaskPickerActive = false
-        }
-    }
-    
     // Semester Edit/Delete Dialog states
     var selectedSemesterToEdit by remember { mutableStateOf<Semester?>(null) }
     var showEditSemesterDialog by remember { mutableStateOf(false) }
 
     var selectedSemesterToDelete by remember { mutableStateOf<Semester?>(null) }
     var showDeleteSemesterWarning by remember { mutableStateOf(false) }
-    
+
     // Share/Import QR display & dialog states
     var showShareDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
@@ -326,7 +165,7 @@ fun SettingsScreen(
         ) {
             val prefs = context.getSharedPreferences("classflow_prefs", Context.MODE_PRIVATE)
             if (!prefs.getBoolean("notification_permission_prompted", false)) {
-                prefs.edit().putBoolean("notification_permission_prompted", true).apply()
+                prefs.edit { putBoolean("notification_permission_prompted", true) }
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
@@ -415,11 +254,10 @@ fun SettingsScreen(
                 val inputStream = context.contentResolver.openInputStream(uri)
                 val bitmap = BitmapFactory.decodeStream(inputStream)
                 if (bitmap != null) {
-                    // Method 1: Google ML Kit Barcode Scanner (Deep Neural Network, works great on screenshots with surrounding UI)
                     val inputImage = InputImage.fromBitmap(bitmap, 0)
                     val scanner = BarcodeScanning.getClient(
                         BarcodeScannerOptions.Builder()
-                            .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE)
+                            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
                             .build()
                     )
                     scanner.process(inputImage)
@@ -445,14 +283,6 @@ fun SettingsScreen(
     }
 
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val IosRed = Color(0xFFFF3B30)
-    val IosOrange = Color(0xFFFF9500)
-    val IosGreen = Color(0xFF34C759)
-    val IosBlue = Color(0xFF007AFF)
-    val IosTeal = Color(0xFF30B0C7)
-    val IosIndigo = Color(0xFF5856D6)
-    val IosGray = Color(0xFF8E8E93)
-
     val isAnyMainDialogOpen = showAddDialog || showGeminiDialog || showSemesterSelectDialog ||
         showClearDataDialog || showEditSemesterDialog ||
         showDeleteSemesterWarning || showShareDialog || showImportDialog ||
@@ -490,2087 +320,176 @@ fun SettingsScreen(
         modifier = Modifier.fillMaxSize()
     ) { page ->
         when (page) {
-            SettingsPage.MAIN -> {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                    val q = searchQuery.trim().lowercase()
-                    val showAll = q.isEmpty()
-                    val headerState = rememberInlineLargeTitleState(mainScrollState)
-                    val scrollEdgeProgress = headerState.scrollEdgeProgress
-                    val navTitleVisible = headerState.navTitleVisible
-                    val mainNeedsCapture = (currentPage == SettingsPage.MAIN) && (
-                        scrollEdgeProgress > 0.001f ||
-                            isSemesterMenuMounted || isShareMenuMounted || isImportMenuMounted ||
-                            isAnyMainDialogOpen
-                        )
-
-                    @OptIn(ExperimentalFoundationApi::class)
-                    CompositionLocalProvider(
-                        LocalOverscrollConfiguration provides null
-                    ) {
-                        val layoutSpec = LocalClassFlowLayoutSpec.current
-                        val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-                        LazyColumn(
-                            state = mainScrollState,
-                            modifier = modifier
-                                .responsiveMaxWidth(layoutSpec.contentMaxWidth)
-                                .fillMaxHeight()
-                                .layerBackdrop(mainContentBackdrop, captureEnabled = mainNeedsCapture),
-                            contentPadding = PaddingValues(
-                                top = statusBarHeight + 10.dp,
-                                bottom = if (imeBottom > 0.dp) imeBottom + 70.dp else layoutSpec.bottomScrollPadding,
-                                start = layoutSpec.horizontalPadding,
-                                end = layoutSpec.horizontalPadding
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            item(key = "settings_navigation_title") {
-                                Text(
-                                    text = "Settings",
-                                    fontSize = layoutSpec.largeTitleFontSize,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = InterFontFamily,
-                                    color = TextPrimary,
-                                    letterSpacing = (-0.5).sp,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .graphicsLayer { alpha = headerState.largeTitleAlpha }
-                                        .padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
-                                )
-                            }
-
-                            if (showAll) {
-                                // Section 1: Academic
-                                item {
-                                    SettingSectionHeader("Academic")
-                                    LiquidSettingSectionCard {
-                                        Box {
-                                            val openSemesterMenu = {
-                                                val bounds = semesterMenuAnchorHolder.value
-                                                if (bounds != null && bounds != Rect.Zero) {
-                                                    activeSemesterAnchor = bounds
-                                                    isSemesterMenuMounted = true
-                                                    showSemesterMenu = true
-                                                }
-                                            }
-                                            SettingItem(
-                                                iconRes = R.drawable.ic_course,
-                                                iconBgColor = IosBlue,
-                                                title = "Current Semester",
-                                                showChevron = false,
-                                                onClick = openSemesterMenu,
-                                                trailingContent = {
-                                                    SettingsMenuPillButton(
-                                                        text = activeSemester?.name ?: "All Semesters",
-                                                        tint = IosBlue,
-                                                        originHidden = isSemesterMenuOriginHidden,
-                                                        onAnchorBounds = { bounds ->
-                                                            semesterMenuAnchorHolder.value = bounds
-                                                            if (isSemesterMenuMounted) {
-                                                                activeSemesterAnchor = bounds
-                                                            }
-                                                        },
-                                                        onClick = openSemesterMenu
-                                                    )
-                                                }
-                                            )
-                                            val semesterAnchor = activeSemesterAnchor
-                                            if (isSemesterMenuMounted && semesterAnchor != null) {
-                                                val semesterLabel = activeSemester?.name ?: "All Semesters"
-                                                val menuBlue = if (ThemeState.isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
-                                                val menuItemStyle = remember { TextStyle(fontSize = 15.5.sp, fontFamily = InterFontFamily) }
-                                                LiquidGlassMenu(
-                                                    expanded = showSemesterMenu,
-                                                    onDismissRequest = { showSemesterMenu = false },
-                                                    anchorBounds = semesterAnchor,
-                                                    backdrop = liquidMainBackdrop,
-                                                    width = 240.dp,
-                                                    cornerRadius = 32.dp,
-                                                    anchorSurfaceColor = IosBlue.copy(alpha = 0.14f),
-                                                    anchorBorderColor = IosBlue.copy(alpha = 0.26f),
-                                                    anchorContent = {
-                                                        SettingsMenuPillContent(
-                                                            text = semesterLabel,
-                                                            tint = IosBlue
-                                                        )
-                                                    },
-                                                    onOriginVisibilityChanged = { hidden ->
-                                                        isSemesterMenuOriginHidden = hidden
-                                                    },
-                                                    onCollapseFinished = {
-                                                        isSemesterMenuOriginHidden = false
-                                                        isSemesterMenuMounted = false
-                                                    }
-                                                ) {
-                                                    var semRowIdx = 0
-                                                    semesters.forEach { sem ->
-                                                        LiquidGlassMenuItem(
-                                                            text = if (sem.isActive) "${sem.name} (Active)" else sem.name,
-                                                            selected = sem.isActive,
-                                                            textStyle = menuItemStyle,
-                                                            selectedColor = menuBlue,
-                                                            modifier = Modifier.liquidMenuItemReveal(semRowIdx++),
-                                                            leadingIcon = {
-                                                                Icon(
-                                                                    imageVector = if (sem.isActive) Icons.Default.CheckCircle else Icons.Default.CalendarToday,
-                                                                    contentDescription = null,
-                                                                    tint = menuBlue,
-                                                                    modifier = Modifier.size(18.dp)
-                                                                )
-                                                            },
-                                                            onClick = {
-                                                                showSemesterMenu = false
-                                                                viewModel.setActiveSemester(sem.id)
-                                                            }
-                                                        )
-                                                    }
-                                                    if (semesters.isNotEmpty()) {
-                                                        LiquidGlassMenuDivider(modifier = Modifier.liquidMenuItemReveal(semRowIdx++))
-                                                    }
-                                                    LiquidGlassMenuItem(
-                                                        text = "Add New Semester",
-                                                        textStyle = menuItemStyle,
-                                                        selectedColor = menuBlue,
-                                                        modifier = Modifier.liquidMenuItemReveal(semRowIdx++),
-                                                        leadingIcon = {
-                                                            Icon(
-                                                                imageVector = Icons.Default.AddCircleOutline,
-                                                                contentDescription = null,
-                                                                tint = menuBlue,
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
-                                                        },
-                                                        onClick = {
-                                                            showSemesterMenu = false
-                                                            showAddDialog = true
-                                                        }
-                                                    )
-                                                    if (semesters.isNotEmpty()) {
-                                                        LiquidGlassMenuItem(
-                                                            text = "Manage Semesters",
-                                                            textStyle = menuItemStyle,
-                                                            selectedColor = menuBlue,
-                                                            modifier = Modifier.liquidMenuItemReveal(semRowIdx),
-                                                            leadingIcon = {
-                                                                Icon(
-                                                                    imageVector = Icons.Default.Tune,
-                                                                    contentDescription = null,
-                                                                    tint = menuBlue,
-                                                                    modifier = Modifier.size(18.dp)
-                                                                )
-                                                            },
-                                                            onClick = {
-                                                                showSemesterMenu = false
-                                                                showSemesterSelectDialog = true
-                                                            }
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        IosSettingDivider()
-                                        SettingItem(
-                                            iconRes = R.drawable.ic_settings_add,
-                                            iconBgColor = IosTeal,
-                                            title = "Add Semester",
-                                            onClick = { showAddDialog = true }
-                                        )
-                                        IosSettingDivider()
-                                        SettingItem(
-                                            iconRes = R.drawable.ic_holiday,
-                                            iconBgColor = IosGreen,
-                                            title = "Academic Holidays",
-                                            statusValue = if (holidays.isEmpty()) "None" else "${holidays.size}",
-                                            statusColor = if (holidays.isEmpty()) Color(0xFF8E8E93) else IosGreen,
-                                            onClick = { showHolidayManagerDialog = true }
-                                        )
-                                    }
-                                }
-
-                                // Section 2: Intelligence
-                                item {
-                                    val isConnected = !geminiApiKey.isNullOrBlank()
-                                    val purpleAccent = Color(0xFF9E59F2)
-                                    SettingSectionHeader("Intelligence")
-                                    LiquidSettingSectionCard {
-                                        SettingItem(
-                                            iconRes = R.drawable.ic_settings_sparkles,
-                                            iconBgColor = purpleAccent,
-                                            title = "Flow AI & Gemini",
-                                            statusValue = if (isConnected) "Connected" else "Setup",
-                                            statusColor = if (isConnected) IosGreen else purpleAccent,
-                                            onClick = { showGeminiDialog = true }
-                                        )
-                                    }
-                                }
-
-                                // Section 3: Preferences
-                                item {
-                                    SettingSectionHeader("Preferences")
-                                    LiquidSettingSectionCard {
-                                        SettingItem(
-                                            iconRes = R.drawable.ic_settings_bell,
-                                            iconBgColor = IosRed,
-                                            title = "Notifications",
-                                            statusValue = if (notificationsEnabled) "${classReminderBuffer}m before" else "Off",
-                                            statusColor = if (notificationsEnabled) IosBlue else IosGray,
-                                            onClick = { currentPage = SettingsPage.NOTIFICATIONS }
-                                        )
-                                        IosSettingDivider()
-                                        SettingItem(
-                                            iconRes = if (ThemeState.isDark) R.drawable.ic_settings_moon else R.drawable.ic_settings_sun,
-                                            iconBgColor = IosIndigo,
-                                            title = "Appearance",
-                                            statusValue = if (ThemeState.isDark) "Dark" else "Light",
-                                            onClick = { currentPage = SettingsPage.APPEARANCE }
-                                        )
-                                        IosSettingDivider()
-                                        SettingItem(
-                                            iconRes = R.drawable.ic_settings_widgets,
-                                            iconBgColor = IosOrange,
-                                            title = "Widgets",
-                                            statusValue = "2 Widgets",
-                                            statusColor = IosOrange,
-                                            onClick = { currentPage = SettingsPage.WIDGETS }
-                                        )
-                                    }
-                                }
-
-                                // Section 4: Data & Backup
-                                item {
-                                    SettingSectionHeader("Data & Backup")
-                                    LiquidSettingSectionCard {
-                                        Box {
-                                            val openShareMenu = {
-                                                val bounds = shareMenuAnchorHolder.value
-                                                if (bounds != null && bounds != Rect.Zero) {
-                                                    activeShareAnchor = bounds
-                                                    isShareMenuMounted = true
-                                                    showShareMenu = true
-                                                }
-                                            }
-                                            SettingItem(
-                                                iconRes = R.drawable.ic_settings_share,
-                                                iconBgColor = IosBlue,
-                                                title = "Share Timetable",
-                                                showChevron = false,
-                                                trailingContent = {
-                                                    SettingsMenuPillButton(
-                                                        text = "Share",
-                                                        tint = IosBlue,
-                                                        originHidden = isShareMenuOriginHidden,
-                                                        onAnchorBounds = { bounds ->
-                                                            shareMenuAnchorHolder.value = bounds
-                                                            if (isShareMenuMounted) {
-                                                                activeShareAnchor = bounds
-                                                            }
-                                                        },
-                                                        onClick = openShareMenu
-                                                    )
-                                                },
-                                                onClick = openShareMenu
-                                            )
-                                            val shareAnchor = activeShareAnchor
-                                            if (isShareMenuMounted && shareAnchor != null) {
-                                                val menuBlue = if (ThemeState.isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
-                                                val menuItemStyle = remember { TextStyle(fontSize = 15.5.sp, fontFamily = InterFontFamily) }
-                                                LiquidGlassMenu(
-                                                    expanded = showShareMenu,
-                                                    onDismissRequest = { showShareMenu = false },
-                                                    anchorBounds = shareAnchor,
-                                                    backdrop = liquidMainBackdrop,
-                                                    width = 230.dp,
-                                                    cornerRadius = 28.dp,
-                                                    anchorSurfaceColor = IosBlue.copy(alpha = 0.14f),
-                                                    anchorBorderColor = IosBlue.copy(alpha = 0.26f),
-                                                    anchorContent = {
-                                                        SettingsMenuPillContent(
-                                                            text = "Share",
-                                                            tint = IosBlue
-                                                        )
-                                                    },
-                                                    onOriginVisibilityChanged = { hidden ->
-                                                        isShareMenuOriginHidden = hidden
-                                                    },
-                                                    onCollapseFinished = {
-                                                        isShareMenuOriginHidden = false
-                                                        isShareMenuMounted = false
-                                                    }
-                                                ) {
-                                                    var shareIdx = 0
-                                                    LiquidGlassMenuItem(
-                                                        text = "Show QR Code",
-                                                        textStyle = menuItemStyle,
-                                                        selectedColor = menuBlue,
-                                                        modifier = Modifier.liquidMenuItemReveal(shareIdx++),
-                                                        leadingIcon = {
-                                                            Icon(
-                                                                imageVector = Icons.Default.QrCode,
-                                                                contentDescription = null,
-                                                                tint = menuBlue,
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
-                                                        },
-                                                        onClick = {
-                                                            showShareMenu = false
-                                                            viewModel.generateQRSharingPayload { payload ->
-                                                                val qrBmp = generateQrCodeBitmapHelper(payload)
-                                                                if (qrBmp != null) {
-                                                                    qrBitmap = qrBmp
-                                                                    showQrCodeDisplay = true
-                                                                } else {
-                                                                    Toast.makeText(context, "Timetable too large for QR Code. Exporting as file...", Toast.LENGTH_LONG).show()
-                                                                    viewModel.exportBackup { backupJson ->
-                                                                        shareFileHelper(context, "classflow_timetable.json", backupJson, "application/json")
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    )
-                                                    LiquidGlassMenuItem(
-                                                        text = "Share JSON Backup",
-                                                        textStyle = menuItemStyle,
-                                                        selectedColor = menuBlue,
-                                                        modifier = Modifier.liquidMenuItemReveal(shareIdx++),
-                                                        leadingIcon = {
-                                                            Icon(
-                                                                imageVector = Icons.Default.IosShare,
-                                                                contentDescription = null,
-                                                                tint = menuBlue,
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
-                                                        },
-                                                        onClick = {
-                                                            showShareMenu = false
-                                                            viewModel.exportBackup { json ->
-                                                                shareFileHelper(context, "classflow_backup.json", json, "application/json")
-                                                            }
-                                                        }
-                                                    )
-                                                    LiquidGlassMenuItem(
-                                                        text = "Share .cf1 Archive",
-                                                        textStyle = menuItemStyle,
-                                                        selectedColor = menuBlue,
-                                                        modifier = Modifier.liquidMenuItemReveal(shareIdx),
-                                                        leadingIcon = {
-                                                            Icon(
-                                                                imageVector = Icons.Default.Archive,
-                                                                contentDescription = null,
-                                                                tint = menuBlue,
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
-                                                        },
-                                                        onClick = {
-                                                            showShareMenu = false
-                                                            viewModel.exportBackup { json ->
-                                                                val cf1 = AutoBackupManager.compressQrPayload(json)
-                                                                shareFileHelper(context, "classflow_backup.cf1", cf1, "application/octet-stream")
-                                                            }
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        IosSettingDivider()
-                                        Box {
-                                            val openImportMenu = {
-                                                val bounds = importMenuAnchorHolder.value
-                                                if (bounds != null && bounds != Rect.Zero) {
-                                                    activeImportAnchor = bounds
-                                                    isImportMenuMounted = true
-                                                    showImportMenu = true
-                                                }
-                                            }
-                                            SettingItem(
-                                                iconRes = R.drawable.ic_settings_import,
-                                                iconBgColor = IosGreen,
-                                                title = "Import Timetable",
-                                                showChevron = false,
-                                                trailingContent = {
-                                                    SettingsMenuPillButton(
-                                                        text = "Import",
-                                                        tint = IosGreen,
-                                                        originHidden = isImportMenuOriginHidden,
-                                                        onAnchorBounds = { bounds ->
-                                                            importMenuAnchorHolder.value = bounds
-                                                            if (isImportMenuMounted) {
-                                                                activeImportAnchor = bounds
-                                                            }
-                                                        },
-                                                        onClick = openImportMenu
-                                                    )
-                                                },
-                                                onClick = openImportMenu
-                                            )
-                                            val importAnchor = activeImportAnchor
-                                            if (isImportMenuMounted && importAnchor != null) {
-                                                val menuGreen = Color(0xFF34C759)
-                                                val menuItemStyle = remember { TextStyle(fontSize = 15.5.sp, fontFamily = InterFontFamily) }
-                                                LiquidGlassMenu(
-                                                    expanded = showImportMenu,
-                                                    onDismissRequest = { showImportMenu = false },
-                                                    anchorBounds = importAnchor,
-                                                    backdrop = liquidMainBackdrop,
-                                                    width = 244.dp,
-                                                    cornerRadius = 32.dp,
-                                                    anchorSurfaceColor = IosGreen.copy(alpha = 0.14f),
-                                                    anchorBorderColor = IosGreen.copy(alpha = 0.26f),
-                                                    anchorContent = {
-                                                        SettingsMenuPillContent(
-                                                            text = "Import",
-                                                            tint = IosGreen
-                                                        )
-                                                    },
-                                                    onOriginVisibilityChanged = { hidden ->
-                                                        isImportMenuOriginHidden = hidden
-                                                    },
-                                                    onCollapseFinished = {
-                                                        isImportMenuOriginHidden = false
-                                                        isImportMenuMounted = false
-                                                    }
-                                                ) {
-                                                    var importIdx = 0
-                                                    LiquidGlassMenuItem(
-                                                        text = "Scan QR Code",
-                                                        textStyle = menuItemStyle,
-                                                        selectedColor = menuGreen,
-                                                        modifier = Modifier.liquidMenuItemReveal(importIdx++),
-                                                        leadingIcon = {
-                                                            Icon(
-                                                                imageVector = Icons.Default.QrCodeScanner,
-                                                                contentDescription = null,
-                                                                tint = menuGreen,
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
-                                                        },
-                                                        onClick = {
-                                                            showImportMenu = false
-                                                            liveScanner.startScan()
-                                                                .addOnSuccessListener { barcode: Barcode ->
-                                                                    val payload = barcode.rawValue
-                                                                    if (!payload.isNullOrEmpty()) {
-                                                                        handleQrPayload(payload)
-                                                                    }
-                                                                }
-                                                                .addOnFailureListener {
-                                                                    Toast.makeText(context, "Scanning failed or cancelled.", Toast.LENGTH_SHORT).show()
-                                                                }
-                                                        }
-                                                    )
-                                                    LiquidGlassMenuItem(
-                                                        text = "Scan QR Screenshot",
-                                                        textStyle = menuItemStyle,
-                                                        selectedColor = menuGreen,
-                                                        modifier = Modifier.liquidMenuItemReveal(importIdx++),
-                                                        leadingIcon = {
-                                                            Icon(
-                                                                imageVector = Icons.Default.Image,
-                                                                contentDescription = null,
-                                                                tint = menuGreen,
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
-                                                        },
-                                                        onClick = {
-                                                            showImportMenu = false
-                                                            qrImagePickerLauncher.launch("image/*")
-                                                        }
-                                                    )
-                                                    LiquidGlassMenuItem(
-                                                        text = "Import Backup (.json / .cf1)",
-                                                        textStyle = menuItemStyle,
-                                                        selectedColor = menuGreen,
-                                                        modifier = Modifier.liquidMenuItemReveal(importIdx),
-                                                        leadingIcon = {
-                                                            Icon(
-                                                                imageVector = Icons.Default.FolderOpen,
-                                                                contentDescription = null,
-                                                                tint = menuGreen,
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
-                                                        },
-                                                        onClick = {
-                                                            showImportMenu = false
-                                                            jsonFilePickerLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        IosSettingDivider()
-                                        val lastBackupLabel = if (lastAutoBackupAt > 0L) {
-                                            java.time.Instant.ofEpochMilli(lastAutoBackupAt)
-                                                .atZone(java.time.ZoneId.systemDefault())
-                                                .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm"))
-                                        } else {
-                                            null
-                                        }
-                                        val autoBackupSubtitle = when {
-                                            autoBackupFolderUri != null && lastBackupLabel != null -> "Mirror folder • $lastBackupLabel"
-                                            autoBackupFolderUri != null -> "Mirror folder linked"
-                                            lastBackupLabel != null -> "Last: $lastBackupLabel"
-                                            else -> "Tap to link folder or back up"
-                                        }
-                                        SettingItem(
-                                            icon = Icons.Default.Backup,
-                                            iconBgColor = IosGreen,
-                                            title = "Auto-Backup (.cf1)",
-                                            subtitle = autoBackupSubtitle,
-                                            showChevron = false,
-                                            onClick = { showAutoBackupDialog = true },
-                                            trailingContent = {
-                                                LiquidToggle(
-                                                    checked = autoBackupEnabled,
-                                                    onCheckedChange = { viewModel.setAutoBackupEnabled(it) },
-                                                    backdrop = screenBackdrop,
-                                                    activeColor = IosGreen
-                                                )
-                                            }
-                                        )
-                                        IosSettingDivider()
-                                        SettingItem(
-                                            iconRes = R.drawable.ic_calendar,
-                                            iconBgColor = IosOrange,
-                                            title = "Export Calendar (.ics)",
-                                            showChevron = false,
-                                            onClick = {
-                                                viewModel.exportIcsCalendar { icsText ->
-                                                    shareFileHelper(context, "classflow_calendar.ics", icsText, "text/calendar")
-                                                }
-                                            }
-                                        )
-                                        IosSettingDivider()
-                                        SettingItem(
-                                            iconRes = R.drawable.ic_settings_trash,
-                                            iconBgColor = IosRed,
-                                            title = "Clear All Data",
-                                            isDestructive = true,
-                                            showChevron = false,
-                                            onClick = { showClearDataDialog = true }
-                                        )
-                                    }
-                                }
-
-                                // Section 5: Support & About
-                                item {
-                                    SettingSectionHeader("Support & About")
-                                    LiquidSettingSectionCard {
-                                        SettingItem(
-                                            iconRes = R.drawable.ic_settings_help,
-                                            iconBgColor = IosOrange,
-                                            title = "Help & User Guide",
-                                            onClick = { onNavigateToHelp() }
-                                        )
-                                        IosSettingDivider()
-                                        SettingItem(
-                                            iconRes = R.drawable.ic_settings_licenses,
-                                            iconBgColor = IosBlue,
-                                            title = "Open Source Licenses",
-                                            onClick = { currentPage = SettingsPage.LICENSES }
-                                        )
-                                        IosSettingDivider()
-                                        SettingItem(
-                                            iconRes = R.drawable.ic_settings_shield,
-                                            iconBgColor = IosGreen,
-                                            title = "Privacy Policy",
-                                            onClick = { currentPage = SettingsPage.PRIVACY }
-                                        )
-                                        IosSettingDivider()
-                                        SettingItem(
-                                            iconRes = R.drawable.ic_settings_about,
-                                            iconBgColor = IosIndigo,
-                                            title = "About ClassFlow",
-                                            statusValue = "v1.0.0",
-                                            onClick = { onNavigateToAbout() }
-                                        )
-                                    }
-                                }
-                            } else {
-                                // Search Results (ClassFlow SearchableSettingEntry filtering)
-                                item {
-                                    SettingSectionHeader("Search Results")
-                                    val matches = remember(q) {
-                                        val matchTerms = listOf(
-                                            listOf("manage semesters", "semester", "term", "active", "switch") to "semester",
-                                            listOf("add semester", "new semester", "term") to "add_semester",
-                                            listOf("academic holidays", "holiday", "holidays", "vacation", "break") to "holidays",
-                                            listOf("flow ai", "gemini", "assistant", "api key", "ai") to "flow_ai",
-                                            listOf("gemini api key", "configure gemini", "model") to "gemini_key",
-                                            listOf("class notifications", "notifications", "alerts", "buffer") to "notifications",
-                                            listOf("task reminders", "task deadlines", "exam reminders", "exams", "tasks") to "task_reminders",
-                                            listOf("appearance", "dark mode", "light mode", "theme", "color") to "appearance",
-                                            listOf("widgets", "home screen", "classes widget", "tasks widget") to "widgets",
-                                            listOf("share timetable", "qr code", "json", "backup") to "share",
-                                            listOf("import timetable", "restore", "cf1", "scan") to "import",
-                                            listOf("auto-backup", "auto backup", "mirror folder", "folder backup") to "auto_backup",
-                                            listOf("export calendar", "ics", "calendar") to "ics",
-                                            listOf("clear all data", "delete", "wipe") to "clear",
-                                            listOf("help", "user guide", "faq", "guide") to "help",
-                                            listOf("open source licenses", "licenses") to "licenses",
-                                            listOf("privacy policy", "privacy", "security") to "privacy",
-                                            listOf("about classflow", "about", "version", "developer", "stats") to "about"
-                                        )
-                                        matchTerms.filter { (keys, _) ->
-                                            keys.any { k -> k.contains(q) || q.contains(k) }
-                                        }.map { it.second }
-                                    }
-
-                                    if (matches.isEmpty()) {
-                                        LiquidSettingSectionCard {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 24.dp, vertical = 28.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Search,
-                                                    contentDescription = null,
-                                                    tint = TextSecondary,
-                                                    modifier = Modifier.size(28.dp)
-                                                )
-                                                Text(
-                                                    text = "No settings match \"$searchQuery\"",
-                                                    color = TextPrimary,
-                                                    fontSize = 15.sp,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                                Text(
-                                                    text = "Try searching for notifications, widgets, appearance, holidays, or export.",
-                                                    color = TextSecondary,
-                                                    fontSize = 12.5.sp,
-                                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        LiquidSettingSectionCard {
-                                            matches.forEachIndexed { idx, id ->
-                                                if (idx > 0) IosSettingDivider()
-                                                when (id) {
-                                                    "semester" -> SettingItem(
-                                                        iconRes = R.drawable.ic_course,
-                                                        iconBgColor = IosBlue,
-                                                        title = "Manage Semesters",
-                                                        statusValue = "Academic",
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            showSemesterSelectDialog = true
-                                                        }
-                                                    )
-                                                    "add_semester" -> SettingItem(
-                                                        iconRes = R.drawable.ic_settings_add,
-                                                        iconBgColor = IosTeal,
-                                                        title = "Add Semester",
-                                                        statusValue = "Academic",
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            showAddDialog = true
-                                                        }
-                                                    )
-                                                    "holidays" -> SettingItem(
-                                                        iconRes = R.drawable.ic_holiday,
-                                                        iconBgColor = IosGreen,
-                                                        title = "Academic Holidays",
-                                                        statusValue = "Academic",
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            showHolidayManagerDialog = true
-                                                        }
-                                                    )
-                                                    "flow_ai" -> SettingItem(
-                                                        iconRes = R.drawable.ic_settings_sparkles,
-                                                        iconBgColor = Color(0xFF9E59F2),
-                                                        title = "Flow AI & Gemini",
-                                                        statusValue = "Intelligence",
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            showGeminiDialog = true
-                                                        }
-                                                    )
-                                                    "gemini_key" -> SettingItem(
-                                                        iconRes = R.drawable.ic_settings_sparkles,
-                                                        iconBgColor = Color(0xFF8B5CF6),
-                                                        title = "Gemini API Key & Model",
-                                                        statusValue = "Intelligence",
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            showGeminiDialog = true
-                                                        }
-                                                    )
-                                                    "notifications" -> SettingItem(
-                                                        iconRes = R.drawable.ic_settings_bell,
-                                                        iconBgColor = IosRed,
-                                                        title = "Class Notifications",
-                                                        statusValue = "Notifications",
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            currentPage = SettingsPage.NOTIFICATIONS
-                                                        }
-                                                    )
-                                                    "task_reminders" -> SettingItem(
-                                                        iconRes = R.drawable.ic_task,
-                                                        iconBgColor = IosOrange,
-                                                        title = "Task & Exam Reminders",
-                                                        statusValue = "Notifications",
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            currentPage = SettingsPage.NOTIFICATIONS
-                                                        }
-                                                    )
-                                                    "appearance" -> SettingItem(
-                                                        iconRes = R.drawable.ic_settings_moon,
-                                                        iconBgColor = IosIndigo,
-                                                        title = "Dark Mode & Appearance",
-                                                        statusValue = "Appearance",
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            currentPage = SettingsPage.APPEARANCE
-                                                        }
-                                                    )
-                                                    "widgets" -> SettingItem(
-                                                        iconRes = R.drawable.ic_settings_widgets,
-                                                        iconBgColor = IosOrange,
-                                                        title = "Home & Lock Screen Widgets",
-                                                        statusValue = "Widgets",
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            currentPage = SettingsPage.WIDGETS
-                                                        }
-                                                    )
-                                                    "share" -> SettingItem(
-                                                        iconRes = R.drawable.ic_settings_share,
-                                                        iconBgColor = IosBlue,
-                                                        title = "Share Timetable",
-                                                        statusValue = "Data & Backup",
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            showShareDialog = true
-                                                        }
-                                                    )
-                                                    "import" -> SettingItem(
-                                                        iconRes = R.drawable.ic_settings_import,
-                                                        iconBgColor = IosGreen,
-                                                        title = "Import Timetable",
-                                                        statusValue = "Data & Backup",
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            showImportDialog = true
-                                                        }
-                                                    )
-                                                    "auto_backup" -> SettingItem(
-                                                        icon = Icons.Default.CloudDone,
-                                                        iconBgColor = IosTeal,
-                                                        title = "Auto-Backup (.cf1)",
-                                                        statusValue = "Data & Backup",
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            showAutoBackupDialog = true
-                                                        }
-                                                    )
-                                                    "ics" -> SettingItem(
-                                                        iconRes = R.drawable.ic_calendar,
-                                                        iconBgColor = IosOrange,
-                                                        title = "Export Calendar (.ics)",
-                                                        statusValue = "Data & Backup",
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            viewModel.exportIcsCalendar { icsText ->
-                                                                shareFileHelper(context, "classflow_calendar.ics", icsText, "text/calendar")
-                                                            }
-                                                        }
-                                                    )
-                                                    "clear" -> SettingItem(
-                                                        iconRes = R.drawable.ic_settings_trash,
-                                                        iconBgColor = IosRed,
-                                                        title = "Clear All Data",
-                                                        statusValue = "Data & Backup",
-                                                        isDestructive = true,
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            showClearDataDialog = true
-                                                        }
-                                                    )
-                                                    "help" -> SettingItem(
-                                                        iconRes = R.drawable.ic_settings_help,
-                                                        iconBgColor = IosOrange,
-                                                        title = "Help & User Guide",
-                                                        statusValue = "Support",
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            onNavigateToHelp()
-                                                        }
-                                                    )
-                                                    "licenses" -> SettingItem(
-                                                        iconRes = R.drawable.ic_settings_licenses,
-                                                        iconBgColor = IosBlue,
-                                                        title = "Open Source Licenses",
-                                                        statusValue = "About",
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            currentPage = SettingsPage.LICENSES
-                                                        }
-                                                    )
-                                                    "privacy" -> SettingItem(
-                                                        iconRes = R.drawable.ic_settings_shield,
-                                                        iconBgColor = IosGreen,
-                                                        title = "Privacy Policy",
-                                                        statusValue = "About",
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            currentPage = SettingsPage.PRIVACY
-                                                        }
-                                                    )
-                                                    "about" -> SettingItem(
-                                                        iconRes = R.drawable.ic_settings_about,
-                                                        iconBgColor = IosIndigo,
-                                                        title = "About ClassFlow",
-                                                        statusValue = "v1.0.0",
-                                                        onClick = {
-                                                            onSearchResultSelected()
-                                                            onNavigateToAbout()
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Cupertino Top App Bar pinned overlay
-                    SettingsCupertinoTopAppBar(
-                        scrollEdgeProgress = scrollEdgeProgress,
-                        navTitleVisible = navTitleVisible,
-                        backdrop = if (scrollEdgeProgress > 0.001f) combinedMainBackdrop else screenBackdrop,
-                        modifier = Modifier.align(Alignment.TopCenter)
-                    )
-                }
-            }
-
-            SettingsPage.NOTIFICATIONS -> {
-                val currentClassLabel = remember(classReminderBuffer) {
-                    classBufferOptions.find { it.first == classReminderBuffer }?.second ?: "${classReminderBuffer}m before"
-                }
-                val currentTaskLabel = remember(taskReminderBuffer) {
-                    taskBufferOptions.find { it.first == taskReminderBuffer }?.second ?: "${taskReminderBuffer}m before"
-                }
-                val activeToggleColor = if (ThemeState.isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
-                val menuOrange = if (ThemeState.isDark) Color(0xFFFF9F0A) else IosOrange
-                val notificationsListState = rememberLazyListState()
-                val notificationsEdgeProgress = rememberScrollEdgeProgress(notificationsListState)
-                val notificationsContentBackdrop = rememberLayerBackdrop()
-                val combinedNotificationsBackdrop = rememberCombinedBackdrop(screenBackdrop, notificationsContentBackdrop)
-                val notificationsNeedsCapture = (currentPage == SettingsPage.NOTIFICATIONS) && (
-                    notificationsEdgeProgress > 0.001f ||
-                        showClassPickerSheet || isClassPickerActive ||
-                        showTaskPickerSheet || isTaskPickerActive
-                    )
-
-                Box(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        state = notificationsListState,
-                        modifier = modifier
-                            .fillMaxSize()
-                            .layerBackdrop(notificationsContentBackdrop, captureEnabled = notificationsNeedsCapture),
-                        contentPadding = PaddingValues(
-                            top = statusBarHeight + 58.dp,
-                            bottom = 130.dp,
-                            start = 16.dp,
-                            end = 16.dp
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        // 1. Class Reminders
-                        item {
-                            SettingSectionHeader("Class Reminders")
-                            LiquidSettingSectionCard {
-                                SettingItem(
-                                    iconRes = R.drawable.ic_settings_bell,
-                                    iconBgColor = IosRed,
-                                    title = "Class Notifications",
-                                    showChevron = false,
-                                    trailingContent = {
-                                        LiquidToggle(
-                                            checked = notificationsEnabled,
-                                            onCheckedChange = { enabled ->
-                                                viewModel.setNotificationsEnabled(enabled)
-                                                if (enabled) requestNotificationPermissionIfFirstTime()
-                                            },
-                                            backdrop = screenBackdrop,
-                                            activeColor = activeToggleColor
-                                        )
-                                    }
-                                )
-                                if (notificationsEnabled) {
-                                    IosSettingDivider()
-                                    NotificationTimePickerRow(
-                                        icon = Icons.Default.Schedule,
-                                        iconBgColor = IosBlue,
-                                        title = "Reminder Buffer",
-                                        currentValue = classReminderBuffer,
-                                        currentLabel = currentClassLabel,
-                                        options = classBufferOptions,
-                                        accentColor = activeToggleColor,
-                                        pillTint = IosBlue,
-                                        expanded = showClassPickerSheet,
-                                        originHidden = isClassPickerActive,
-                                        backdrop = combinedNotificationsBackdrop,
-                                        onExpandedChange = { showClassPickerSheet = it },
-                                        onOriginHiddenChange = { isClassPickerActive = it },
-                                        onSelect = { viewModel.setClassReminderBuffer(it) }
-                                    )
-                                }
-                                IosSettingDivider()
-                                SettingItem(
-                                    icon = Icons.Default.Timer,
-                                    iconBgColor = IosGreen,
-                                    title = "Live Class Countdown",
-                                    showChevron = false,
-                                    trailingContent = {
-                                        LiquidToggle(
-                                            checked = liveClassNotificationEnabled,
-                                            onCheckedChange = { enabled ->
-                                                viewModel.setLiveClassNotificationEnabled(enabled)
-                                                if (enabled) requestNotificationPermissionIfFirstTime()
-                                            },
-                                            backdrop = screenBackdrop,
-                                            activeColor = activeToggleColor
-                                        )
-                                    }
-                                )
-                            }
-                        }
-
-                        // 2. Tasks & Exams
-                        item {
-                            SettingSectionHeader("Tasks & Exams")
-                            LiquidSettingSectionCard {
-                                SettingItem(
-                                    iconRes = R.drawable.ic_task,
-                                    iconBgColor = IosOrange,
-                                    title = "Task Deadlines",
-                                    showChevron = false,
-                                    trailingContent = {
-                                        LiquidToggle(
-                                            checked = taskReminderEnabled,
-                                            onCheckedChange = { enabled ->
-                                                viewModel.setTaskReminderEnabled(enabled)
-                                                if (enabled) requestNotificationPermissionIfFirstTime()
-                                            },
-                                            backdrop = screenBackdrop,
-                                            activeColor = activeToggleColor
-                                        )
-                                    }
-                                )
-                                if (taskReminderEnabled) {
-                                    IosSettingDivider()
-                                    NotificationTimePickerRow(
-                                        icon = Icons.Default.AccessTime,
-                                        iconBgColor = IosOrange,
-                                        title = "Task Lead Time",
-                                        currentValue = taskReminderBuffer,
-                                        currentLabel = currentTaskLabel,
-                                        options = taskBufferOptions,
-                                        accentColor = menuOrange,
-                                        pillTint = IosOrange,
-                                        expanded = showTaskPickerSheet,
-                                        originHidden = isTaskPickerActive,
-                                        backdrop = combinedNotificationsBackdrop,
-                                        onExpandedChange = { showTaskPickerSheet = it },
-                                        onOriginHiddenChange = { isTaskPickerActive = it },
-                                        onSelect = { viewModel.setTaskReminderBuffer(it) }
-                                    )
-                                }
-                                IosSettingDivider()
-                                SettingItem(
-                                    icon = Icons.Default.Event,
-                                    iconBgColor = Color(0xFFFF375F),
-                                    title = "Exam Reminders",
-                                    showChevron = false,
-                                    trailingContent = {
-                                        LiquidToggle(
-                                            checked = examReminderEnabled,
-                                            onCheckedChange = { enabled ->
-                                                viewModel.setExamReminderEnabled(enabled)
-                                                if (enabled) requestNotificationPermissionIfFirstTime()
-                                            },
-                                            backdrop = screenBackdrop,
-                                            activeColor = activeToggleColor
-                                        )
-                                    }
-                                )
-                            }
-                            SettingSectionFooter("Classes on holiday dates, cancelled classes, and shifted-away slots automatically skip reminders.")
-                        }
-                    }
-
-                    IosSubPageHeader(
-                        title = "Notifications",
-                        onBack = { currentPage = SettingsPage.MAIN },
-                        scrollEdgeProgress = notificationsEdgeProgress,
-                        backdrop = if (notificationsEdgeProgress > 0.001f) combinedNotificationsBackdrop else screenBackdrop
-                    )
-                }
-            }
-
-            SettingsPage.APPEARANCE -> {
-                val appearanceListState = rememberLazyListState()
-                val appearanceEdgeProgress = rememberScrollEdgeProgress(appearanceListState)
-                val appearanceContentBackdrop = rememberLayerBackdrop()
-                val combinedAppearanceBackdrop = rememberCombinedBackdrop(screenBackdrop, appearanceContentBackdrop)
-                val appearanceNeedsCapture = (currentPage == SettingsPage.APPEARANCE) && appearanceEdgeProgress > 0.001f
-                Box(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        state = appearanceListState,
-                        modifier = modifier
-                            .fillMaxSize()
-                            .layerBackdrop(appearanceContentBackdrop, captureEnabled = appearanceNeedsCapture),
-                        contentPadding = PaddingValues(
-                            top = statusBarHeight + 58.dp,
-                            bottom = 130.dp,
-                            start = 16.dp,
-                            end = 16.dp
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        item {
-                            SettingSectionHeader("Theme")
-                            LiquidSettingSectionCard {
-                                AppearanceThemeSelector(
-                                    isDark = ThemeState.isDark,
-                                    onSelectDark = { isDark ->
-                                        ThemeState.isDark = isDark
-                                        viewModel.setBackgroundStyle(if (isDark) "Dark" else "Light")
-                                    }
-                                )
-                                IosSettingDivider()
-                                SettingItem(
-                                    iconRes = if (ThemeState.isDark) R.drawable.ic_settings_moon else R.drawable.ic_settings_sun,
-                                    iconBgColor = IosIndigo,
-                                    title = "Dark Mode",
-                                    showChevron = false,
-                                    trailingContent = {
-                                        LiquidToggle(
-                                            checked = ThemeState.isDark,
-                                            onCheckedChange = { isDarkChecked ->
-                                                ThemeState.isDark = isDarkChecked
-                                                viewModel.setBackgroundStyle(if (isDarkChecked) "Dark" else "Light")
-                                            },
-                                            backdrop = screenBackdrop,
-                                            activeColor = if (ThemeState.isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
-                                        )
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    IosSubPageHeader(
-                        title = "Appearance",
-                        onBack = { currentPage = SettingsPage.MAIN },
-                        scrollEdgeProgress = appearanceEdgeProgress,
-                        backdrop = if (appearanceEdgeProgress > 0.001f) combinedAppearanceBackdrop else screenBackdrop
-                    )
-                }
-            }
-
-            SettingsPage.WIDGETS -> {
-                var classesPreviewCompact by remember { mutableStateOf(false) }
-                var didRefreshWidgets by remember { mutableStateOf(false) }
-                val todayClassCount = remember(classes) {
-                    val today = LocalDate.now()
-                    classes.count { it.isActiveOnDate(today) }
-                }
-                val pendingTaskCount = remember(tasks) {
-                    tasks.count { !it.status.equals("completed", ignoreCase = true) }
-                }
-
-                LaunchedEffect(didRefreshWidgets) {
-                    if (didRefreshWidgets) {
-                        kotlinx.coroutines.delay(2000)
-                        didRefreshWidgets = false
-                    }
-                }
-
-                val widgetsListState = rememberLazyListState()
-                val widgetsEdgeProgress = rememberScrollEdgeProgress(widgetsListState)
-                val widgetsContentBackdrop = rememberLayerBackdrop()
-                val combinedWidgetsBackdrop = rememberCombinedBackdrop(screenBackdrop, widgetsContentBackdrop)
-                val widgetsNeedsCapture = (currentPage == SettingsPage.WIDGETS) && widgetsEdgeProgress > 0.001f
-                Box(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        state = widgetsListState,
-                        modifier = modifier
-                            .fillMaxSize()
-                            .layerBackdrop(widgetsContentBackdrop, captureEnabled = widgetsNeedsCapture),
-                        contentPadding = PaddingValues(
-                            top = statusBarHeight + 58.dp,
-                            bottom = 130.dp,
-                            start = 16.dp,
-                            end = 16.dp
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        // Top Widget Sync Card (ClassFlow WidgetsSettingsView)
-                        item {
-                            val refreshScope = rememberCoroutineScope()
-                            LiquidSettingSectionCard {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(IosOrange),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_settings_widgets),
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = "ClassFlow Home Widgets",
-                                            color = TextPrimary,
-                                            fontSize = 15.5.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = "$todayClassCount classes today • $pendingTaskCount pending tasks synced",
-                                            color = TextSecondary,
-                                            fontSize = 12.sp
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(if (didRefreshWidgets) IosGreen else IosOrange)
-                                            .clickable {
-                                                didRefreshWidgets = true
-                                                refreshScope.launch {
-                                                    triggerAllWidgetsRefresh(context)
-                                                }
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                                    ) {
-                                        Text(
-                                            text = if (didRefreshWidgets) "Synced" else "Refresh",
-                                            color = Color.White,
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // Today's Classes Preview + Medium | Small Segmented Control
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                SettingSectionHeader("Today's Classes Widget")
-                                Box(modifier = Modifier.width(176.dp)) {
-                                    LiquidSegmentedControl(
-                                        labels = listOf("Medium", "Small"),
-                                        selectedIndex = if (classesPreviewCompact) 1 else 0,
-                                        onSelected = { idx -> classesPreviewCompact = (idx == 1) },
-                                        backdrop = screenBackdrop.toLiquidGlassBackdrop(),
-                                        height = 32.dp,
-                                        textStyle = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
-                                        textColor = TextPrimary
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            ClassesWidgetPreviewCard(
-                                classes = classes,
-                                courses = courses,
-                                holidays = holidays,
-                                compact = classesPreviewCompact
-                            )
-                        }
-
-                        // Pending Tasks Preview
-                        item {
-                            SettingSectionHeader("Pending Tasks Widget")
-                            TasksWidgetPreviewCard(
-                                tasks = tasks,
-                                courses = courses
-                            )
-                        }
-
-                        // Android Pin Actions + 3-Step Guide
-                        item {
-                            SettingSectionHeader("Add to Home Screen")
-                            LiquidSettingSectionCard {
-                                SettingItem(
-                                    iconRes = R.drawable.ic_calendar,
-                                    iconBgColor = IosBlue,
-                                    title = "Add Classes Widget",
-                                    subtitle = "Pin today's classes to your launcher",
-                                    onClick = {
-                                        val appWidgetManager = AppWidgetManager.getInstance(context)
-                                        val myProvider = ComponentName(context, ClassesWidgetReceiver::class.java)
-                                        if (appWidgetManager.isRequestPinAppWidgetSupported) {
-                                            val successCallback = PendingIntent.getBroadcast(
-                                                context, 0,
-                                                Intent(context, ClassesWidgetReceiver::class.java),
-                                                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                                            )
-                                            appWidgetManager.requestPinAppWidget(myProvider, null, successCallback)
-                                            Toast.makeText(context, "Adding Classes widget...", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            Toast.makeText(context, "Pinning widgets is not supported by your launcher", Toast.LENGTH_LONG).show()
-                                        }
-                                    }
-                                )
-                                IosSettingDivider()
-                                SettingItem(
-                                    iconRes = R.drawable.ic_task,
-                                    iconBgColor = Color(0xFFBF5AF2),
-                                    title = "Add Tasks Widget",
-                                    subtitle = "Pin pending tasks & priorities to your launcher",
-                                    onClick = {
-                                        val appWidgetManager = AppWidgetManager.getInstance(context)
-                                        val myProvider = ComponentName(context, TasksWidgetReceiver::class.java)
-                                        if (appWidgetManager.isRequestPinAppWidgetSupported) {
-                                            val successCallback = PendingIntent.getBroadcast(
-                                                context, 0,
-                                                Intent(context, TasksWidgetReceiver::class.java),
-                                                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                                            )
-                                            appWidgetManager.requestPinAppWidget(myProvider, null, successCallback)
-                                            Toast.makeText(context, "Adding Tasks widget...", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            Toast.makeText(context, "Pinning widgets is not supported by your launcher", Toast.LENGTH_LONG).show()
-                                        }
-                                    }
-                                )
-                                IosSettingDivider()
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    listOf(
-                                        "1" to "Touch and hold an empty space on your Home Screen and open Widgets.",
-                                        "2" to "Locate ClassFlow in your widgets list and pick Classes or Tasks.",
-                                        "3" to "Resize cleanly to Small, Medium, or Large—cards update with 1-tap attendance & task toggles."
-                                    ).forEach { (step, desc) ->
-                                        Row(
-                                            verticalAlignment = Alignment.Top,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(20.dp)
-                                                    .clip(CircleShape)
-                                                    .background(IosOrange),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(step, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                                            }
-                                            Text(desc, color = TextSecondary, fontSize = 12.5.sp, lineHeight = 17.sp)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    IosSubPageHeader(
-                        title = "Widgets",
-                        onBack = { currentPage = SettingsPage.MAIN },
-                        scrollEdgeProgress = widgetsEdgeProgress,
-                        backdrop = if (widgetsEdgeProgress > 0.001f) combinedWidgetsBackdrop else screenBackdrop
-                    )
-                }
-            }
-
-            SettingsPage.LICENSES -> {
-                val licensesListState = rememberLazyListState()
-                val licensesEdgeProgress = rememberScrollEdgeProgress(licensesListState)
-                val licensesContentBackdrop = rememberLayerBackdrop()
-                val combinedLicensesBackdrop = rememberCombinedBackdrop(screenBackdrop, licensesContentBackdrop)
-                val licensesNeedsCapture = (currentPage == SettingsPage.LICENSES) && licensesEdgeProgress > 0.001f
-                Box(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        state = licensesListState,
-                        modifier = modifier
-                            .fillMaxSize()
-                            .layerBackdrop(licensesContentBackdrop, captureEnabled = licensesNeedsCapture),
-                        contentPadding = PaddingValues(
-                            top = statusBarHeight + 58.dp,
-                            bottom = 130.dp,
-                            start = 16.dp,
-                            end = 16.dp
-                        )
-                    ) {
-                        item {
-                            LiquidSettingSectionCard {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Text(
-                                        text = "Android & Open Source Libraries",
-                                        color = TextPrimary,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "• Jetpack Compose & Material 3 (Apache 2.0)\n• Kotlin Coroutines & Flow (Apache 2.0)\n• Dagger Hilt Dependency Injection (Apache 2.0)\n• AndroidX Room & SQLite Engine (Apache 2.0)\n• AndroidX Glance Home Screen Widgets (Apache 2.0)\n• ZXing QR Code & ML Kit Scanning (Apache 2.0)\n• Gemini REST v1beta API Integration\n• Liquid Glass AGSL Engine & RFC 5545 (.ics) Export",
-                                        color = TextSecondary,
-                                        fontSize = 13.5.sp,
-                                        lineHeight = 20.sp
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    IosSubPageHeader(
-                        title = "Open Source Licenses",
-                        onBack = { currentPage = SettingsPage.MAIN },
-                        scrollEdgeProgress = licensesEdgeProgress,
-                        backdrop = if (licensesEdgeProgress > 0.001f) combinedLicensesBackdrop else screenBackdrop
-                    )
-                }
-            }
-
-            SettingsPage.PRIVACY -> {
-                val privacyListState = rememberLazyListState()
-                val privacyEdgeProgress = rememberScrollEdgeProgress(privacyListState)
-                val privacyContentBackdrop = rememberLayerBackdrop()
-                val combinedPrivacyBackdrop = rememberCombinedBackdrop(screenBackdrop, privacyContentBackdrop)
-                val privacyNeedsCapture = (currentPage == SettingsPage.PRIVACY) && privacyEdgeProgress > 0.001f
-                Box(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        state = privacyListState,
-                        modifier = modifier
-                            .fillMaxSize()
-                            .layerBackdrop(privacyContentBackdrop, captureEnabled = privacyNeedsCapture),
-                        contentPadding = PaddingValues(
-                            top = statusBarHeight + 58.dp,
-                            bottom = 130.dp,
-                            start = 16.dp,
-                            end = 16.dp
-                        )
-                    ) {
-                        item {
-                            LiquidSettingSectionCard {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Text(
-                                        text = "Local-First Privacy",
-                                        color = TextPrimary,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "All academic schedules, attendance logs, tasks, exams, and course attachments stay stored privately on your device inside ClassFlow's local Room/SQLite database.\n\nNo personal analytics, ads, or timetable telemetry is uploaded to third-party servers. If you configure an optional Gemini API key for Flow AI, requests are sent directly from your device using your own key.",
-                                        color = TextSecondary,
-                                        fontSize = 13.5.sp,
-                                        lineHeight = 20.sp
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    IosSubPageHeader(
-                        title = "Privacy Policy",
-                        onBack = { currentPage = SettingsPage.MAIN },
-                        scrollEdgeProgress = privacyEdgeProgress,
-                        backdrop = if (privacyEdgeProgress > 0.001f) combinedPrivacyBackdrop else screenBackdrop
-                    )
-                }
-            }
-        }
-    }
-
-    CompositionLocalProvider(
-        LocalBackdrop provides combinedMainBackdrop,
-        LocalLiquidGlassBackdrop provides liquidMainBackdrop
-    ) {
-        // Gemini Settings Dialog
-        GeminiSettingsDialog(
-        visible = showGeminiDialog,
-        currentKey = geminiApiKey,
-        currentModel = geminiModel,
-        onTestConnection = viewModel::testGeminiConnection,
-        onSave = { key, model ->
-            viewModel.setGeminiApiKey(key)
-            viewModel.setGeminiModel(model)
-        },
-        onDismiss = { showGeminiDialog = false }
-    )
-
-    if (showHolidayManagerDialog) {
-        AddHolidayLiquidDialog(
-            visible = true,
-            holidays = holidays,
-            onDismissRequest = { showHolidayManagerDialog = false },
-            onAddHoliday = { date, reason, isAcademic ->
-                viewModel.addHoliday(date, reason, isAcademic)
-            },
-            onUpdateHoliday = { holiday ->
-                viewModel.updateHoliday(holiday)
-            },
-            onRemoveHoliday = { holiday ->
-                viewModel.removeHoliday(holiday)
-            },
-            backdrop = combinedMainBackdrop
-        )
-    }
-
-    // Manage Semesters Sheet (ClassFlow SemestersManageSheet)
-    LiquidDialog(
-        visible = showSemesterSelectDialog,
-        onDismissRequest = { showSemesterSelectDialog = false },
-        title = null,
-        dialogHeight = 9999.dp,
-        topGap = 10.dp,
-        cornerRadius = 32.dp,
-        avoidNavBar = true,
-        showDragHandle = true,
-        containerColor = glassSheetBackground(),
-        solidContainer = true
-    ) {
-        val dismissManageSheet = LocalLiquidDialogDismiss.current
-        val manageBackdrop = LocalLiquidGlassBackdrop.current ?: liquidMainBackdrop
-        val haptic = LocalHapticFeedback.current
-
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Top bar: Left liquid "Done" pill, Right circular "+" button
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 2.dp, bottom = 6.dp)
-            ) {
-                LiquidSheetActionPill(
-                    backdrop = manageBackdrop,
-                    onClick = dismissManageSheet,
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .height(38.dp)
-                ) {
-                    Text(
-                        text = "Done",
-                        color = WaterBlue,
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = InterFontFamily,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                }
-
-                LiquidSheetActionPill(
-                    backdrop = manageBackdrop,
-                    onClick = { showAddDialog = true },
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .size(38.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Add Semester",
-                        tint = WaterBlue,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-            ) {
-                Text(
-                    text = "Manage Semesters",
-                    color = TextPrimary,
-                    fontSize = 31.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.6).sp,
-                    fontFamily = InterFontFamily,
-                    modifier = Modifier
-                        .padding(horizontal = 4.dp)
-                        .padding(top = 4.dp, bottom = 14.dp)
-                )
-
-                LiquidFormSection(
-                    header = "Semesters",
-                    containerColor = liquidIosGroupedCardColor(),
-                    cornerRadius = 22.dp
-                ) {
-                    if (semesters.isEmpty()) {
-                        Text(
-                            text = "No semesters created yet.",
-                            color = TextSecondary,
-                            fontSize = 15.sp,
-                            fontFamily = InterFontFamily,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp)
-                        )
-                    } else {
-                        semesters.forEachIndexed { index, semester ->
-                            if (index > 0) {
-                                LiquidFormDivider()
-                            }
-                            val isActive = semester.id == activeSemester?.id || semester.isActive
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        selectedSemesterToEdit = semester
-                                        showEditSemesterDialog = true
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 13.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            viewModel.setActiveSemester(semester.id)
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (isActive) {
-                                        Icon(
-                                            imageVector = Icons.Default.CheckCircle,
-                                            contentDescription = "Active Semester",
-                                            tint = WaterBlue,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    } else {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(20.dp)
-                                                .border(
-                                                    width = 1.6.dp,
-                                                    color = TextSecondary.copy(alpha = 0.55f),
-                                                    shape = CircleShape
-                                                )
-                                        )
-                                    }
-                                }
-
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(horizontal = 12.dp)
-                                ) {
-                                    Text(
-                                        text = semester.name,
-                                        color = TextPrimary,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = InterFontFamily,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    val dateInfo = if (semester.startDate.isNotEmpty() && semester.endDate.isNotEmpty()) {
-                                        "${semester.startDate} – ${semester.endDate}"
-                                    } else "No date range"
-                                    Text(
-                                        text = dateInfo,
-                                        color = TextSecondary,
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(top = 2.dp)
-                                    )
-                                }
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(CircleShape)
-                                            .clickable {
-                                                selectedSemesterToEdit = semester
-                                                showEditSemesterDialog = true
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Edit,
-                                            contentDescription = "Edit Semester",
-                                            tint = WaterBlue.copy(alpha = 0.90f),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(CircleShape)
-                                            .clickable {
-                                                selectedSemesterToDelete = semester
-                                                showDeleteSemesterWarning = true
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Delete,
-                                            contentDescription = "Delete Semester",
-                                            tint = NeonRed.copy(alpha = 0.80f),
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .height(24.dp)
-                )
-            }
-        }
-    }
-
-    // Add Semester Dialog (placed after Manage Semesters so "+" stacks cleanly above it)
-    AddSemesterLiquidDialog(
-        visible = showAddDialog,
-        onDismissRequest = { showAddDialog = false },
-        onCreateSemester = { name, startDate, endDate ->
-            viewModel.addSemester(name, startDate, endDate)
-        },
-        onSaveSemester = { name, startDate, endDate, isActive ->
-            viewModel.addSemester(name, startDate, endDate, isActive)
-        }
-    )
-
-    // Edit Semester Dialog (ClassFlow AddSemesterDialog(editingSemester:) modal form sheet)
-    AddSemesterLiquidDialog(
-        visible = showEditSemesterDialog && selectedSemesterToEdit != null,
-        onDismissRequest = {
-            showEditSemesterDialog = false
-            selectedSemesterToEdit = null
-        },
-        onCreateSemester = { _, _, _ -> },
-        editingSemester = selectedSemesterToEdit,
-        onSaveSemester = { name, startDate, endDate, isActive ->
-            selectedSemesterToEdit?.let { targetSemester ->
-                viewModel.updateSemester(
-                    targetSemester.copy(
-                        name = name,
-                        startDate = startDate,
-                        endDate = endDate,
-                        isActive = isActive
-                    )
-                )
-            }
-            showEditSemesterDialog = false
-            selectedSemesterToEdit = null
-        }
-    )
-
-    // Delete Semester Confirmation Alert
-    if (showDeleteSemesterWarning) {
-        selectedSemesterToDelete?.let { sem ->
-            LiquidDeleteConfirmationDialog(
-                title = "Delete Semester?",
-                message = "Are you sure you want to delete \"${sem.name}\"? This will permanently remove all courses, schedule slots, exams, and attendance records associated with this semester.",
-                confirmLabel = "Delete",
-                onConfirm = {
-                    viewModel.deleteSemester(sem)
-                    selectedSemesterToDelete = null
-                    showDeleteSemesterWarning = false
+            SettingsPage.MAIN -> SettingsMainPageContent(
+                modifier = modifier,
+                isCurrentPage = currentPage == SettingsPage.MAIN,
+                isAnyMainDialogOpen = isAnyMainDialogOpen,
+                viewModel = viewModel,
+                semesters = semesters,
+                activeSemester = activeSemester,
+                holidays = holidays,
+                geminiApiKey = geminiApiKey,
+                notificationsEnabled = notificationsEnabled,
+                classReminderBuffer = classReminderBuffer,
+                autoBackupEnabled = autoBackupEnabled,
+                autoBackupFolderUri = autoBackupFolderUri,
+                lastAutoBackupAt = lastAutoBackupAt,
+                searchQuery = searchQuery,
+                statusBarHeight = statusBarHeight,
+                mainScrollState = mainScrollState,
+                screenBackdrop = screenBackdrop,
+                mainContentBackdrop = mainContentBackdrop,
+                combinedMainBackdrop = combinedMainBackdrop,
+                liquidMainBackdrop = liquidMainBackdrop,
+                liveScanner = liveScanner,
+                qrImagePickerLauncher = qrImagePickerLauncher,
+                jsonFilePickerLauncher = jsonFilePickerLauncher,
+                handleQrPayload = handleQrPayload,
+                onSearchResultSelected = onSearchResultSelected,
+                onNavigateToPage = { currentPage = it },
+                onNavigateToHelp = onNavigateToHelp,
+                onNavigateToAbout = onNavigateToAbout,
+                onShowQrBitmap = { bmp ->
+                    qrBitmap = bmp
+                    showQrCodeDisplay = true
                 },
-                onDismiss = {
-                    selectedSemesterToDelete = null
-                    showDeleteSemesterWarning = false
-                }
+                onOpenSemesterSelect = { showSemesterSelectDialog = true },
+                onOpenAddSemester = { showAddDialog = true },
+                onOpenHolidayManager = { showHolidayManagerDialog = true },
+                onOpenGeminiDialog = { showGeminiDialog = true },
+                onOpenShareDialog = { showShareDialog = true },
+                onOpenImportDialog = { showImportDialog = true },
+                onOpenAutoBackupDialog = { showAutoBackupDialog = true },
+                onOpenClearDataDialog = { showClearDataDialog = true }
+            )
+
+            SettingsPage.NOTIFICATIONS -> SettingsNotificationsSubPage(
+                modifier = modifier,
+                isCurrentPage = currentPage == SettingsPage.NOTIFICATIONS,
+                viewModel = viewModel,
+                statusBarHeight = statusBarHeight,
+                screenBackdrop = screenBackdrop,
+                notificationsEnabled = notificationsEnabled,
+                classReminderBuffer = classReminderBuffer,
+                classBufferOptions = classBufferOptions,
+                taskReminderEnabled = taskReminderEnabled,
+                taskReminderBuffer = taskReminderBuffer,
+                taskBufferOptions = taskBufferOptions,
+                examReminderEnabled = examReminderEnabled,
+                liveClassNotificationEnabled = liveClassNotificationEnabled,
+                requestNotificationPermissionIfFirstTime = requestNotificationPermissionIfFirstTime,
+                onBack = { currentPage = SettingsPage.MAIN }
+            )
+
+            SettingsPage.APPEARANCE -> SettingsAppearanceSubPage(
+                modifier = modifier,
+                isCurrentPage = currentPage == SettingsPage.APPEARANCE,
+                viewModel = viewModel,
+                statusBarHeight = statusBarHeight,
+                screenBackdrop = screenBackdrop,
+                onBack = { currentPage = SettingsPage.MAIN }
+            )
+
+            SettingsPage.WIDGETS -> SettingsWidgetsSubPage(
+                modifier = modifier,
+                isCurrentPage = currentPage == SettingsPage.WIDGETS,
+                statusBarHeight = statusBarHeight,
+                screenBackdrop = screenBackdrop,
+                classes = classes,
+                courses = courses,
+                tasks = tasks,
+                holidays = holidays,
+                onBack = { currentPage = SettingsPage.MAIN }
+            )
+
+            SettingsPage.LICENSES -> SettingsLicensesSubPage(
+                modifier = modifier,
+                isCurrentPage = currentPage == SettingsPage.LICENSES,
+                statusBarHeight = statusBarHeight,
+                screenBackdrop = screenBackdrop,
+                onBack = { currentPage = SettingsPage.MAIN }
+            )
+
+            SettingsPage.PRIVACY -> SettingsPrivacySubPage(
+                modifier = modifier,
+                isCurrentPage = currentPage == SettingsPage.PRIVACY,
+                statusBarHeight = statusBarHeight,
+                screenBackdrop = screenBackdrop,
+                onBack = { currentPage = SettingsPage.MAIN }
             )
         }
     }
 
-    // Clear Data Confirmation Alert
-    if (showClearDataDialog) {
-        LiquidDeleteConfirmationDialog(
-            title = "Clear All Data?",
-            message = "This will permanently delete all semesters, courses, schedules, tasks, exams, and holidays. This action cannot be undone.",
-            confirmLabel = "Delete All",
-            onConfirm = { viewModel.clearAllData() },
-            onDismiss = { showClearDataDialog = false }
-        )
-    }
-    // Unified Share Timetable Dialog
-    LiquidDialog(
-        visible = showShareDialog,
-        onDismissRequest = { showShareDialog = false },
-        title = "Share Timetable",
-        containerColor = glassSheetBackground(),
-        solidContainer = true
-    ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                val btnTextColor = if (ThemeState.isDark) Color.White else Color.Black
-
-                Text("Choose how you want to share your timetable:", color = TextSecondary, fontSize = 13.sp)
-                
-                // Share via QR Code Capsule Button
-                LiquidButton(
-                    onClick = {
-                        viewModel.generateQRSharingPayload { payload ->
-                            val qrBmp = generateQrCodeBitmapHelper(payload)
-                            if (qrBmp != null) {
-                                qrBitmap = qrBmp
-                                showShareDialog = false
-                                showQrCodeDisplay = true
-                            } else {
-                                Toast.makeText(context, "Timetable too large for QR Code. Exporting as file...", Toast.LENGTH_LONG).show()
-                                viewModel.exportBackup { backupJson ->
-                                    shareFileHelper(context, "classflow_timetable.json", backupJson, "application/json")
-                                }
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    accentColor = NeonBlue,
-                    cornerRadius = 24.dp
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.QrCode, null, tint = btnTextColor)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Display Share QR Code", color = btnTextColor, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                // Share JSON File Capsule Button
-                LiquidButton(
-                    onClick = {
-                        viewModel.exportBackup { json ->
-                            showShareDialog = false
-                            shareFileHelper(context, "classflow_backup.json", json, "application/json")
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    accentColor = NeonGreen,
-                    cornerRadius = 24.dp
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.FolderOpen, null, tint = btnTextColor)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Export Timetable File", color = btnTextColor, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
+    SettingsDialogsHost(
+        viewModel = viewModel,
+        combinedMainBackdrop = combinedMainBackdrop,
+        liquidMainBackdrop = liquidMainBackdrop,
+        semesters = semesters,
+        activeSemester = activeSemester,
+        holidays = holidays,
+        geminiApiKey = geminiApiKey,
+        geminiModel = geminiModel,
+        autoBackupEnabled = autoBackupEnabled,
+        autoBackupFolderUri = autoBackupFolderUri,
+        lastAutoBackupAt = lastAutoBackupAt,
+        liveScanner = liveScanner,
+        qrImagePickerLauncher = qrImagePickerLauncher,
+        jsonFilePickerLauncher = jsonFilePickerLauncher,
+        backupFolderPickerLauncher = backupFolderPickerLauncher,
+        handleQrPayload = handleQrPayload,
+        showGeminiDialog = showGeminiDialog,
+        onDismissGemini = { showGeminiDialog = false },
+        showHolidayManagerDialog = showHolidayManagerDialog,
+        onDismissHolidayManager = { showHolidayManagerDialog = false },
+        showSemesterSelectDialog = showSemesterSelectDialog,
+        onDismissSemesterSelect = { showSemesterSelectDialog = false },
+        showAddDialog = showAddDialog,
+        onOpenAddSemester = { showAddDialog = true },
+        onDismissAddSemester = { showAddDialog = false },
+        selectedSemesterToEdit = selectedSemesterToEdit,
+        showEditSemesterDialog = showEditSemesterDialog,
+        onEditSemester = { semester ->
+            selectedSemesterToEdit = semester
+            showEditSemesterDialog = true
+        },
+        onDismissEditSemester = {
+            showEditSemesterDialog = false
+            selectedSemesterToEdit = null
+        },
+        selectedSemesterToDelete = selectedSemesterToDelete,
+        showDeleteSemesterWarning = showDeleteSemesterWarning,
+        onRequestDeleteSemester = { semester ->
+            selectedSemesterToDelete = semester
+            showDeleteSemesterWarning = true
+        },
+        onDismissDeleteSemester = {
+            selectedSemesterToDelete = null
+            showDeleteSemesterWarning = false
+        },
+        showClearDataDialog = showClearDataDialog,
+        onDismissClearData = { showClearDataDialog = false },
+        showShareDialog = showShareDialog,
+        onDismissShare = { showShareDialog = false },
+        onShowQrFromShare = { bmp ->
+            qrBitmap = bmp
+            showShareDialog = false
+            showQrCodeDisplay = true
+        },
+        showImportDialog = showImportDialog,
+        onDismissImport = { showImportDialog = false },
+        showQrCodeDisplay = showQrCodeDisplay,
+        qrBitmap = qrBitmap,
+        onDismissQrDisplay = { showQrCodeDisplay = false },
+        showDndPermissionDialog = showDndPermissionDialog,
+        onDismissDndPermission = { showDndPermissionDialog = false },
+        showAutoBackupDialog = showAutoBackupDialog,
+        onDismissAutoBackup = { showAutoBackupDialog = false },
+        showRestoreConfirmDialog = showRestoreConfirmDialog,
+        pendingRestorePayload = pendingRestorePayload,
+        pendingRestoreSourceLabel = pendingRestoreSourceLabel,
+        onDismissRestoreConfirm = {
+            showRestoreConfirmDialog = false
+            pendingRestorePayload = null
         }
-
-    // Unified Import Timetable Dialog (used by search shortcut)
-    LiquidDialog(
-        visible = showImportDialog,
-        onDismissRequest = { showImportDialog = false },
-        title = "Import Timetable",
-        containerColor = glassSheetBackground(),
-        solidContainer = true
-    ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                val btnTextColor = if (ThemeState.isDark) Color.White else Color.Black
-
-                Text("Choose how you want to import the schedule:", color = TextSecondary, fontSize = 13.sp)
-                
-                // Scan QR with Camera Capsule Button
-                LiquidButton(
-                    onClick = {
-                        showImportDialog = false
-                        liveScanner.startScan()
-                            .addOnSuccessListener { barcode: Barcode ->
-                                val payload = barcode.rawValue
-                                if (!payload.isNullOrEmpty()) {
-                                    handleQrPayload(payload)
-                                }
-                            }
-                            .addOnFailureListener { _ ->
-                                Toast.makeText(context, "Scanning failed or cancelled.", Toast.LENGTH_SHORT).show()
-                            }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    accentColor = NeonBlue,
-                    cornerRadius = 24.dp
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.CameraAlt, null, tint = btnTextColor)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Scan QR with Camera", color = btnTextColor, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                // Scan QR Screenshot Capsule Button
-                LiquidButton(
-                    onClick = {
-                        showImportDialog = false
-                        qrImagePickerLauncher.launch("image/*")
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    accentColor = NeonBlue.copy(alpha = 0.85f),
-                    cornerRadius = 24.dp
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.QrCodeScanner, null, tint = btnTextColor)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Scan QR from Screenshot", color = btnTextColor, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                // Import Backup File Capsule Button
-                LiquidButton(
-                    onClick = {
-                        showImportDialog = false
-                        jsonFilePickerLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    accentColor = NeonGreen,
-                    cornerRadius = 24.dp
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.FolderOpen, null, tint = btnTextColor)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Select Backup (.json / .cf1)", color = btnTextColor, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-    // QR Code Display Modal
-    LiquidDialog(
-        visible = showQrCodeDisplay && qrBitmap != null,
-        onDismissRequest = { showQrCodeDisplay = false },
-        title = "Semester QR Code",
-        containerColor = glassSheetBackground(),
-        solidContainer = true
-    ) {
-             Column(
-                 modifier = Modifier
-                     .fillMaxWidth()
-                     .padding(horizontal = 16.dp, vertical = 6.dp),
-                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                 horizontalAlignment = Alignment.CenterHorizontally
-             ) {
-                Text(
-                    text = "Let classmates scan this QR code or take a screenshot to clone your timetable schedule.",
-                    color = TextSecondary,
-                    fontSize = 12.5.sp
-                )
-
-                // High Quality Framed QR Card Container (Maximally sized for effortless scanning)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 2.dp)
-                        .aspectRatio(1f)
-                        .background(Color.White, RoundedCornerShape(24.dp))
-                        .border(1.5.dp, NeonBlue.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
-                        .padding(8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    qrBitmap?.let { bitmap ->
-                        Image(
-                            bitmap = bitmap.asImageBitmap(),
-                            contentDescription = "QR Code",
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(NeonBlue.copy(alpha = 0.15f))
-                        .border(1.dp, NeonBlue.copy(alpha = 0.35f), CircleShape)
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(Icons.Default.QrCode, null, tint = NeonBlue, modifier = Modifier.size(12.dp))
-                        Text("Compressed Schedule Data", color = NeonBlue, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-
-    // Do Not Disturb Permission Explanation Dialog for Study Mode
-    LiquidDialog(
-        visible = showDndPermissionDialog,
-        onDismissRequest = { showDndPermissionDialog = false },
-        title = "Do Not Disturb Access",
-        containerColor = glassSheetBackground(),
-        solidContainer = true
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                "Study Mode needs permission to adjust Do Not Disturb settings. This allows ClassFlow to set your phone to vibrate automatically when classes start, and restore your ringer settings when classes end.",
-                color = TextPrimary,
-                fontSize = 14.sp
-            )
-            
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                    .height(46.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                LiquidDialogButton(
-                    text = "Cancel",
-                    onClick = { showDndPermissionDialog = false },
-                    modifier = Modifier.weight(1f).fillMaxHeight()
-                )
-                LiquidDialogButton(
-                    text = "Grant Access",
-                    onClick = {
-                        showDndPermissionDialog = false
-                        try {
-                            val dndIntent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
-                            context.startActivity(dndIntent)
-                        } catch (e: Exception) {
-                            Toast.makeText(context, "Could not open DND settings screen", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    isPrimary = true,
-                    accentColor = NeonBlue,
-                    modifier = Modifier.weight(1f).fillMaxHeight()
-                )
-            }
-        }
-    }
-
-    // Combined Auto-Backup (.cf1) Mirror Folder & Snapshot Alert (ClassFlow .alert)
-    if (showAutoBackupDialog) {
-        val lastBackupLabel = if (lastAutoBackupAt > 0L) {
-            java.time.Instant.ofEpochMilli(lastAutoBackupAt)
-                .atZone(java.time.ZoneId.systemDefault())
-                .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm"))
-        } else {
-            "Not backed up yet"
-        }
-        val stateLabel = if (autoBackupEnabled) "Auto-backup is On" else "Auto-backup is Off"
-        val folderLabel = if (autoBackupFolderUri != null) "Mirror folder linked" else "No mirror folder"
-        LiquidAlertDialog(
-            title = "Auto-Backup (.cf1)",
-            message = "$stateLabel • $folderLabel\nLast snapshot: $lastBackupLabel",
-            actions = listOf(
-                LiquidAlertAction(
-                    label = if (autoBackupFolderUri != null) "Change Mirror Folder" else "Choose Mirror Folder",
-                    role = LiquidAlertActionRole.Default,
-                    dismissOnClick = false,
-                    onClick = { backupFolderPickerLauncher.launch(null) }
-                ),
-                LiquidAlertAction(
-                    label = "Back Up Snapshot Now",
-                    role = LiquidAlertActionRole.Primary,
-                    accentColor = IosBlue,
-                    dismissOnClick = false,
-                    onClick = {
-                        viewModel.runAutoBackupNow { ok ->
-                            Toast.makeText(
-                                context,
-                                if (ok) "Saved .cf1 backup snapshot" else "Auto-backup failed",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                            if (ok) showAutoBackupDialog = false
-                        }
-                    }
-                ),
-                LiquidAlertAction(
-                    label = "Cancel",
-                    role = LiquidAlertActionRole.Cancel,
-                    onClick = {}
-                )
-            ),
-            onDismiss = { showAutoBackupDialog = false }
-        )
-    }
-
-    if (showRestoreConfirmDialog && pendingRestorePayload != null) {
-        LiquidDeleteConfirmationDialog(
-            title = "Import $pendingRestoreSourceLabel?",
-            message = "Full backups replace your existing semesters, courses, classes, attendance, tasks, exams, and syllabus topics. Export a backup first if you want to keep your current data.",
-            confirmLabel = "Import",
-            isDestructive = false,
-            onConfirm = {
-                val payload = pendingRestorePayload
-                showRestoreConfirmDialog = false
-                pendingRestorePayload = null
-                if (!payload.isNullOrBlank()) {
-                    viewModel.restoreBackup(payload) { success ->
-                        val msg = if (success) "Backup imported successfully!" else "Invalid or corrupted backup data."
-                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                    }
-                }
-            },
-            onDismiss = {
-                showRestoreConfirmDialog = false
-                pendingRestorePayload = null
-            }
-        )
-    }
-    }
+    )
 }
-

@@ -78,7 +78,7 @@ data class GlassColorScheme(
     val glassFloatingShadow: Color
 )
 
-fun lightIOS27ColorScheme(): GlassColorScheme = GlassColorScheme(
+fun lightGlassColorScheme(): GlassColorScheme = GlassColorScheme(
     isDark = false,
 
     label = Color(0xFF000000),
@@ -130,7 +130,7 @@ fun lightIOS27ColorScheme(): GlassColorScheme = GlassColorScheme(
     glassFloatingShadow = Color(0x1F000000)
 )
 
-fun darkIOS27ColorScheme(): GlassColorScheme = GlassColorScheme(
+fun darkGlassColorScheme(): GlassColorScheme = GlassColorScheme(
     isDark = true,
 
     label = Color(0xFFFFFFFF),
@@ -182,4 +182,4 @@ fun darkIOS27ColorScheme(): GlassColorScheme = GlassColorScheme(
     glassFloatingShadow = Color(0x66000000)
 )
 
-val LocalIOS27Colors = staticCompositionLocalOf { lightIOS27ColorScheme() }
+val LocalGlassColors = staticCompositionLocalOf { lightGlassColorScheme() }

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.ColorSpace
+import androidx.core.graphics.createBitmap
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
@@ -27,7 +28,7 @@ internal class GlassFieldTexture {
     private var generation = Long.MIN_VALUE
     private var upload: ByteBuffer? = null
     private var released = false
-    private val emptyBitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+    private val emptyBitmap = createBitmap(1, 1)
     private val empty = BitmapShader(
         emptyBitmap,
         Shader.TileMode.CLAMP,
@@ -43,7 +44,7 @@ internal class GlassFieldTexture {
     }
 
     private fun createBuffer(width: Int, height: Int): Buffer = Buffer(
-        Bitmap.createBitmap(
+        createBitmap(
             width,
             height,
             Bitmap.Config.RGBA_F16,

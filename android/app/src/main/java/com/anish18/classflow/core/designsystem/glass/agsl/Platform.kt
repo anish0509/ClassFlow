@@ -2,6 +2,8 @@ package com.anish18.classflow.core.designsystem.glass.agsl
 
 import android.os.Build
 import androidx.annotation.ChecksSdkIntAtLeast
+import com.anish18.classflow.core.designsystem.glass.shared.isRenderEffectApiSupported
+import com.anish18.classflow.core.designsystem.glass.shared.isRuntimeShaderApiSupported
 
 /** Active rendering tier selected automatically from the device API level. */
 enum class LiquidGlassPipeline {
@@ -15,8 +17,8 @@ enum class LiquidGlassPipeline {
 
 /** Returns `true` when [androidx.compose.ui.graphics.RenderEffect] is available (API 31+). */
 @ChecksSdkIntAtLeast(Build.VERSION_CODES.S)
-fun isRenderEffectSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+fun isRenderEffectSupported(): Boolean = isRenderEffectApiSupported()
 
 /** Returns `true` when AGSL runtime shaders are available (API 33+). */
 @ChecksSdkIntAtLeast(Build.VERSION_CODES.TIRAMISU)
-fun isAGSLShaderSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+fun isAGSLShaderSupported(): Boolean = isRuntimeShaderApiSupported()

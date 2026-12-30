@@ -1,6 +1,7 @@
 package com.anish18.classflow.core.designsystem.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.core.graphics.toColorInt
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -114,7 +115,7 @@ val IosCourseColors = listOf(
 fun parseCourseColorSafe(hex: String?, fallback: Color = Color(0xFF8FD8EC)): Color {
     if (hex.isNullOrBlank()) return fallback
     return try {
-        Color(android.graphics.Color.parseColor(hex))
+        Color(hex.toColorInt())
     } catch (_: Exception) {
         fallback
     }
@@ -221,7 +222,7 @@ fun LiquidSheetActionPill(
                 }
             )
             .clip(CircleShape)
-            .then(buttonMotion.highlightModifier { CircleShape })
+            .liquidGlassButtonHighlight(buttonMotion) { CircleShape }
             .liquidGlassButtonInput(
                 motion = buttonMotion,
                 enabled = enabled,
@@ -244,8 +245,8 @@ fun LiquidSheetTopBar(
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
     canConfirm: Boolean,
-    confirmText: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    confirmText: String? = null
 ) {
     val fallbackBackdrop = LocalBackdrop.current
     val glassBackdrop = LocalLiquidGlassBackdrop.current
@@ -619,7 +620,7 @@ fun LiquidFormPickerRow(
                         .background(pillBg)
                         .border(0.75.dp, pillBorder, CircleShape)
                 )
-                .then(pillMotion.highlightModifier { CircleShape })
+                .liquidGlassButtonHighlight(pillMotion) { CircleShape }
                 .liquidGlassButtonInput(
                     motion = pillMotion,
                     enabled = !pickerHidden,
@@ -812,8 +813,8 @@ fun LiquidFormToggleRow(
 @Composable
 fun LiquidFormAlertRow(
     message: String,
-    isError: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isError: Boolean = false
 ) {
     val tint = if (isError) NeonRed else NeonOrange
     Row(
@@ -842,9 +843,9 @@ fun LiquidFormAlertRow(
 @Composable
 fun LiquidFormDestructiveRow(
     text: String,
-    icon: ImageVector = Icons.Outlined.Delete,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    icon: ImageVector = Icons.Outlined.Delete
 ) {
     Row(
         modifier = modifier

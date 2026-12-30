@@ -12,6 +12,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.anish18.classflow.MainActivity
 import com.anish18.classflow.R
 import java.time.LocalDate
@@ -79,17 +80,17 @@ object NotificationHelper {
             val nextRaw = prefs.getInt(KEY_NEXT_SLOT, 1)
             val allocated = if (nextRaw in 1..MAX_DYNAMIC_SLOTS) nextRaw else 1
             val nextToSave = if (allocated >= MAX_DYNAMIC_SLOTS) 1 else allocated + 1
-            val editor = prefs.edit()
             val allEntries = prefs.all
-            if (allEntries.size > MAX_STORED_MAPPINGS) {
-                allEntries.keys
-                    .filter { it.startsWith("slot_") }
-                    .take(allEntries.size - MAX_STORED_MAPPINGS + 50)
-                    .forEach { editor.remove(it) }
+            prefs.edit {
+                if (allEntries.size > MAX_STORED_MAPPINGS) {
+                    allEntries.keys
+                        .filter { it.startsWith("slot_") }
+                        .take(allEntries.size - MAX_STORED_MAPPINGS + 50)
+                        .forEach { remove(it) }
+                }
+                putInt(mapKey, allocated)
+                putInt(KEY_NEXT_SLOT, nextToSave)
             }
-            editor.putInt(mapKey, allocated)
-                .putInt(KEY_NEXT_SLOT, nextToSave)
-                .apply()
             allocated
         }
     }

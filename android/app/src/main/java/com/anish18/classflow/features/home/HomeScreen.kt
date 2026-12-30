@@ -1045,8 +1045,8 @@ fun HomeScreen(
 fun EmptyDayCelebrationCard(
     isHoliday: Boolean,
     holidayTitle: String?,
-    date: LocalDate = LocalDate.now(),
     modifier: Modifier = Modifier,
+    date: LocalDate = LocalDate.now(),
     @Suppress("UNUSED_PARAMETER") backdrop: Backdrop = LocalBackdrop.current
 ) {
     val accentColor = if (isHoliday) NeonGreen else TextMuted.copy(alpha = 0.72f)

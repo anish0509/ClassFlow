@@ -91,6 +91,7 @@ import com.anish18.classflow.core.ai.*
 import com.anish18.classflow.core.data.model.AttendanceStatus
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
 import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.components.liquidGlassButtonHighlight
 import com.anish18.classflow.core.designsystem.components.liquidGlassButtonInput
 import com.anish18.classflow.core.designsystem.components.rememberLiquidGlassButtonMotion
 import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
@@ -333,7 +334,7 @@ private fun FlowAiHeader(
                             { drawRect(glassFallbackSurfaceColor(!isDark)) }
                         }
                     )
-                    .then(keyPillMotion.highlightModifier { CircleShape })
+                    .liquidGlassButtonHighlight(keyPillMotion) { CircleShape }
                     .liquidGlassButtonInput(
                         motion = keyPillMotion,
                         consumesDrag = true,
@@ -398,7 +399,7 @@ private fun FlowAiHeader(
                             { drawRect(glassFallbackSurfaceColor(!isDark)) }
                         }
                     )
-                    .then(rightPillMotion.highlightModifier { CircleShape })
+                    .liquidGlassButtonHighlight(rightPillMotion) { CircleShape }
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

@@ -163,7 +163,7 @@ fun LiquidFloatingActionOrb(
                 }
             )
             .then(
-                if (originHidden) Modifier else buttonMotion.highlightModifier { CircleShape }
+                if (originHidden) Modifier else Modifier.liquidGlassButtonHighlight(buttonMotion) { CircleShape }
             )
             .liquidGlassButtonInput(
                 motion = buttonMotion,
@@ -575,7 +575,7 @@ private fun LiquidAddMenuPillButton(
                     { drawRect(glassFallbackSurfaceColor(!isDark)) }
                 }
             )
-            .then(buttonMotion.highlightModifier { CircleShape })
+            .liquidGlassButtonHighlight(buttonMotion) { CircleShape }
             .liquidGlassButtonInput(
                 motion = buttonMotion,
                 enabled = isOpen,

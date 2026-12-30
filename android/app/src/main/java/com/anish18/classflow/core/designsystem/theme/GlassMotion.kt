@@ -123,8 +123,8 @@ data class GlassMotionSpecs(
     }
 }
 
-val defaultIOS27Motion = GlassMotionSpecs()
-val LocalIOS27Motion = staticCompositionLocalOf { defaultIOS27Motion }
+val defaultGlassMotion = GlassMotionSpecs()
+val LocalGlassMotion = staticCompositionLocalOf { defaultGlassMotion }
 val LocalReducedMotion = staticCompositionLocalOf { false }
 
 /**

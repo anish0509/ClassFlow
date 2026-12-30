@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.core.content.FileProvider
+import androidx.core.graphics.createBitmap
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anish18.classflow.core.data.model.Attendance
@@ -233,7 +234,7 @@ internal fun captureAndShareScreenshot(context: Context, view: View, bounds: Rec
 
         val width = rect.width()
         val height = rect.height()
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(width, height)
 
         PixelCopy.request(
             window,
@@ -256,7 +257,7 @@ internal fun captureAndShareScreenshot(context: Context, view: View, bounds: Rec
 
 private fun fallbackCaptureAndShare(context: Context, view: View, bounds: Rect?) {
     try {
-        val fullBitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        val fullBitmap = createBitmap(view.width, view.height)
         val canvas = Canvas(fullBitmap)
         view.draw(canvas)
 

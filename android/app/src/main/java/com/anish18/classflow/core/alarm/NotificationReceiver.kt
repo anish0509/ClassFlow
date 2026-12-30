@@ -6,6 +6,7 @@ import android.content.Intent
 import android.media.AudioManager
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.edit
 import androidx.glance.appwidget.updateAll
 import com.anish18.classflow.core.data.database.TimetableDatabase
 import com.anish18.classflow.core.data.model.Attendance
@@ -291,7 +292,7 @@ class NotificationReceiver : BroadcastReceiver() {
                                     }
                                     val current = audioManager.ringerMode
                                     if (prefs.getInt("saved_ringer_mode", -1) == -1) {
-                                        prefs.edit().putInt("saved_ringer_mode", current).apply()
+                                        prefs.edit { putInt("saved_ringer_mode", current) }
                                     }
                                     if (current != targetMode) {
                                         audioManager.setRingerMode(targetMode)

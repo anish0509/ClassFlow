@@ -21,27 +21,27 @@ object ClassFlowGlassTheme {
     val colors: GlassColorScheme
         @Composable
         @ReadOnlyComposable
-        get() = LocalIOS27Colors.current
+        get() = LocalGlassColors.current
 
     val typography: GlassTypography
         @Composable
         @ReadOnlyComposable
-        get() = LocalIOS27Typography.current
+        get() = LocalGlassTypography.current
 
     val dimensions: GlassDimensions
         @Composable
         @ReadOnlyComposable
-        get() = LocalIOS27Dimensions.current
+        get() = LocalGlassDimensions.current
 
     val shapes: GlassShapes
         @Composable
         @ReadOnlyComposable
-        get() = LocalIOS27Shapes.current
+        get() = LocalGlassShapes.current
 
     val motion: GlassMotionSpecs
         @Composable
         @ReadOnlyComposable
-        get() = LocalIOS27Motion.current
+        get() = LocalGlassMotion.current
 
     val isReducedMotion: Boolean
         @Composable
@@ -86,12 +86,12 @@ fun ClassFlowGlassTheme(
     }
 
     val colors = remember(isDark) {
-        if (isDark) darkIOS27ColorScheme() else lightIOS27ColorScheme()
+        if (isDark) darkGlassColorScheme() else lightGlassColorScheme()
     }
-    val typography = remember { defaultIOS27Typography() }
-    val dimensions = remember { defaultIOS27Dimensions }
-    val shapes = remember { defaultIOS27Shapes }
-    val motion = remember { defaultIOS27Motion }
+    val typography = remember { defaultGlassTypography() }
+    val dimensions = remember { defaultGlassDimensions }
+    val shapes = remember { defaultGlassShapes }
+    val motion = remember { defaultGlassMotion }
 
     // Edge-to-edge transparent system bars with dynamic icon contrast
     if (!view.isInEditMode) {
@@ -137,11 +137,11 @@ fun ClassFlowGlassTheme(
     }
 
     CompositionLocalProvider(
-        LocalIOS27Colors provides colors,
-        LocalIOS27Typography provides typography,
-        LocalIOS27Dimensions provides dimensions,
-        LocalIOS27Shapes provides shapes,
-        LocalIOS27Motion provides motion,
+        LocalGlassColors provides colors,
+        LocalGlassTypography provides typography,
+        LocalGlassDimensions provides dimensions,
+        LocalGlassShapes provides shapes,
+        LocalGlassMotion provides motion,
         LocalReducedMotion provides isReducedMotion
     ) {
         MaterialTheme(

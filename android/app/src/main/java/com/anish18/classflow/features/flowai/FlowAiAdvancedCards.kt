@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
+import androidx.core.graphics.toColorInt
 import android.graphics.ImageDecoder
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
@@ -194,7 +195,7 @@ internal fun WhatIfCardView(card: ActionCard.WhatIfCard) {
         // Affected courses list
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             card.rows.forEach { row ->
-                val courseColor = runCatching { Color(android.graphics.Color.parseColor(row.courseColor)) }.getOrDefault(Color(0xFF0A84FF))
+                val courseColor = runCatching { Color(row.courseColor.toColorInt()) }.getOrDefault(Color(0xFF0A84FF))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -791,7 +792,7 @@ internal fun ExamReadinessCardView(
 
         card.items.forEach { item ->
             val accent = runCatching {
-                Color(android.graphics.Color.parseColor(item.courseColor))
+                Color(item.courseColor.toColorInt())
             }.getOrDefault(WaterBlue)
             val scoreColor = when {
                 item.readinessScore >= 80 -> NeonGreen
@@ -1016,7 +1017,7 @@ internal fun SyllabusStatusCardView(
 ) {
     val isDark = ThemeState.isDark
     val accent = runCatching {
-        Color(android.graphics.Color.parseColor(card.courseColor))
+        Color(card.courseColor.toColorInt())
     }.getOrDefault(WaterBlue)
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -92,12 +92,9 @@ import com.anish18.classflow.core.designsystem.components.LiquidFloatingActionOr
 import com.anish18.classflow.core.designsystem.components.LiquidSearchMenu
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
 import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdrop
-import com.anish18.classflow.core.designsystem.components.LocalTutorialController
 import com.anish18.classflow.core.designsystem.components.LocalUndoManager
 import com.anish18.classflow.core.designsystem.components.MorphingActionOrbIcon
 import com.anish18.classflow.core.designsystem.components.MorphingAddActionMenu
-import com.anish18.classflow.core.designsystem.components.TutorialController
-import com.anish18.classflow.core.designsystem.components.TutorialOverlay
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.glass.agsl.sources.liquidGlassLayer
 import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidCanvasSource
@@ -372,17 +369,14 @@ class MainViewModel @Inject constructor(
 @Composable
 fun MainScreen(
     @Suppress("UNUSED_PARAMETER") backgroundStyle: String,
+    modifier: Modifier = Modifier,
     initialRoute: String? = null,
-    onRouteConsumed: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onRouteConsumed: () -> Unit = {}
 ) {
     val mainViewModel: MainViewModel = hiltViewModel()
     val appSettings: AppSettings = mainViewModel.appSettings
     val undoManager: GlobalUndoManager = mainViewModel.undoManager
     val hasSeenOnboarding by appSettings.hasSeenOnboarding.collectAsStateWithLifecycle()
-
-    // Tutorial controller — survives recompositions; lives at root level
-    val tutorialController = remember { TutorialController() }
 
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -510,12 +504,12 @@ fun MainScreen(
     val sheetPortalState = remember {
         com.anish18.classflow.core.designsystem.components.LiquidSheetPortalState()
     }
+    val bgDensity = LocalDensity.current
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val layoutSpec = rememberClassFlowLayoutSpec(maxWidth, maxHeight)
         CompositionLocalProvider(
             LocalClassFlowLayoutSpec provides layoutSpec,
-            LocalTutorialController provides tutorialController,
             LocalUndoManager provides undoManager,
             LocalBackdrop provides rootBackdrop,
             LocalLiquidGlassBackdrop provides safeWallpaperLiquidGlassBackdrop,
@@ -525,7 +519,6 @@ fun MainScreen(
             Box(modifier = Modifier.fillMaxSize()) {
             // Background mesh layer — recorded once without nested GraphicsLayer.record() calls
             // so wallpaperLiquidGlassBackdrop and rootBackdrop never drop pixels across transitions.
-            val bgDensity = LocalDensity.current
             Box(
                 modifier = Modifier
                     .fillMaxSize()

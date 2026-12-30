@@ -6,7 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.net.Uri
+import androidx.core.graphics.createBitmap
+import androidx.core.net.toUri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -91,7 +92,7 @@ fun AboutScreen(
                 val drawable = context.packageManager.getApplicationIcon(context.packageName)
                 val width = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth.coerceAtMost(512) else 256
                 val height = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight.coerceAtMost(512) else 256
-                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                val bitmap = createBitmap(width, height)
                 val canvas = Canvas(bitmap)
                 drawable.setBounds(0, 0, canvas.width, canvas.height)
                 drawable.draw(canvas)
@@ -274,7 +275,7 @@ fun AboutScreen(
                             onClick = {
                                 try {
                                     val intent = Intent(Intent.ACTION_SENDTO).apply {
-                                        data = Uri.parse("mailto:anish.kmr0509@gmail.com")
+                                        data = "mailto:anish.kmr0509@gmail.com".toUri()
                                         putExtra(Intent.EXTRA_SUBJECT, "ClassFlow Feedback")
                                     }
                                     context.startActivity(intent)
@@ -416,8 +417,8 @@ private fun AboutGroupedLinkRow(
 @Composable
 private fun AboutVersionPill(
     text: String,
-    onClick: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onClick: () -> Unit = {},
     backdrop: Backdrop = LocalBackdrop.current
 ) {
     val isDark = ThemeState.isDark
@@ -489,7 +490,7 @@ private fun AboutVersionPill(
 
 private fun openUrlHelper(context: Context, url: String) {
     try {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
         context.startActivity(intent)
     } catch (e: Exception) {
         Toast.makeText(context, "Could not open link", Toast.LENGTH_SHORT).show()

@@ -172,7 +172,7 @@ fun LiquidButton(
             .then(
                 if (isInteractive) {
                     Modifier
-                        .then(buttonMotion.highlightModifier { buttonShape })
+                        .liquidGlassButtonHighlight(buttonMotion) { buttonShape }
                         .liquidGlassButtonInput(
                             motion = buttonMotion,
                             enabled = enabled,
@@ -383,7 +383,7 @@ fun LiquidIconButton(
                 shape = shape
             )
             .clip(shape)
-            .then(buttonMotion.highlightModifier { shape })
+            .liquidGlassButtonHighlight(buttonMotion) { shape }
             .liquidGlassButtonInput(
                 motion = buttonMotion,
                 enabled = enabled,
@@ -452,7 +452,7 @@ fun LiquidTransparentIconButton(
                 shape = CircleShape
             )
             .clip(CircleShape)
-            .then(buttonMotion.highlightModifier { CircleShape })
+            .liquidGlassButtonHighlight(buttonMotion) { CircleShape }
             .liquidGlassButtonInput(
                 motion = buttonMotion,
                 enabled = enabled,
@@ -589,7 +589,7 @@ fun LiquidGlassIconButton(
                 ),
                 shape = CircleShape
             )
-            .then(buttonMotion.highlightModifier { CircleShape })
+            .liquidGlassButtonHighlight(buttonMotion) { CircleShape }
             .liquidGlassButtonInput(
                 motion = buttonMotion,
                 enabled = enabled,
@@ -668,7 +668,7 @@ fun LiquidBackCircleButton(
                 onDrawSurface = { drawRect(surfaceColor) }
             )
             .clip(CircleShape)
-            .then(buttonMotion.highlightModifier { CircleShape })
+            .liquidGlassButtonHighlight(buttonMotion) { CircleShape }
             .border(0.8.dp, borderBrush, CircleShape)
             .liquidGlassButtonInput(
                 motion = buttonMotion,
@@ -735,7 +735,7 @@ fun LiquidHeaderTextPillButton(
                     { drawRect(glassFallbackSurfaceColor(!isDark)) }
                 }
             )
-            .then(buttonMotion.highlightModifier { CircleShape })
+            .liquidGlassButtonHighlight(buttonMotion) { CircleShape }
             .liquidGlassButtonInput(
                 motion = buttonMotion,
                 consumesDrag = true,
@@ -801,7 +801,7 @@ fun LiquidFlowAiOrbButton(
                     { drawRect(glassFallbackSurfaceColor(!isDark)) }
                 }
             )
-            .then(buttonMotion.highlightModifier { CircleShape })
+            .liquidGlassButtonHighlight(buttonMotion) { CircleShape }
             .liquidGlassButtonInput(
                 motion = buttonMotion,
                 consumesDrag = true,

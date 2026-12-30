@@ -2,7 +2,8 @@ package com.anish18.classflow.core.designsystem.components
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
+import androidx.core.graphics.toColorInt
+import androidx.core.net.toUri
 import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -59,7 +60,7 @@ fun BackgroundMesh(
             "solid" -> {
                 val parsedColor = remember(colorHex, isDark) {
                     try {
-                        Color(android.graphics.Color.parseColor(colorHex))
+                        Color(colorHex.toColorInt())
                     } catch (_: Exception) {
                         if (isDark) Color(0xFF000000) else Color(0xFFFFFFFF)
                     }
@@ -115,7 +116,7 @@ fun BackgroundMesh(
                     val decoded = withContext(Dispatchers.IO) {
                         try {
                             val bitmap: Bitmap? = if (imageUri.startsWith("/") || imageUri.startsWith("file:")) {
-                                val cleanPath = Uri.parse(imageUri).path ?: imageUri.removePrefix("file://").removePrefix("file:")
+                                val cleanPath = imageUri.toUri().path ?: imageUri.removePrefix("file://").removePrefix("file:")
                                 val file = File(cleanPath)
                                 if (file.exists()) {
                                     val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -128,7 +129,7 @@ fun BackgroundMesh(
                                     BitmapFactory.decodeFile(file.absolutePath, opts)
                                 } else null
                             } else {
-                                val uri = Uri.parse(imageUri)
+                                val uri = imageUri.toUri()
                                 val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                                 context.contentResolver.openInputStream(uri)?.use { stream ->
                                     BitmapFactory.decodeStream(stream, null, boundsOpts)

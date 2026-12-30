@@ -43,5 +43,5 @@ data class GlassShapes(
     }
 }
 
-val defaultIOS27Shapes = GlassShapes()
-val LocalIOS27Shapes = staticCompositionLocalOf { defaultIOS27Shapes }
+val defaultGlassShapes = GlassShapes()
+val LocalGlassShapes = staticCompositionLocalOf { defaultGlassShapes }

@@ -2,6 +2,7 @@ package com.anish18.classflow.core.sync
 
 import android.content.Context
 import android.net.Uri
+import androidx.core.net.toUri
 import android.provider.DocumentsContract
 import android.util.Log
 import com.google.gson.Gson
@@ -333,7 +334,7 @@ object AutoBackupManager {
         content: String
     ): Boolean {
         val resolver = context.contentResolver
-        val treeUri = Uri.parse(treeUriStr)
+        val treeUri = treeUriStr.toUri()
         val docId = DocumentsContract.getTreeDocumentId(treeUri)
         val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)

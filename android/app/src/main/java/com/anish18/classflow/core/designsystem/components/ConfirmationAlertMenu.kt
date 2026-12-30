@@ -25,6 +25,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -215,7 +217,7 @@ private fun LiquidAlertDialogContent(
         if (supportsGlass) GlassRenderer(composeDensity.density, composeDensity.density * AlertFieldStepDp) else null
     }
     val nodes = remember(supportsGlass) {
-        if (supportsGlass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (supportsGlass) {
             AlertRenderNodesHolder()
         } else {
             null
@@ -238,15 +240,15 @@ private fun LiquidAlertDialogContent(
     val recordState = remember { AlertDrawFlags() }
     var hostCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var hostOriginInWindow by remember { mutableStateOf(Offset.Zero) }
-    var cardWidthPx by remember { mutableStateOf(0) }
-    var cardHeightPx by remember { mutableStateOf(0) }
+    var cardWidthPx by remember { mutableIntStateOf(0) }
+    var cardHeightPx by remember { mutableIntStateOf(0) }
     var cardRect by remember { mutableStateOf(RectF()) }
     var frameTick by remember { mutableLongStateOf(0L) }
-    var activeRowIndex by remember { mutableStateOf(-1) }
+    var activeRowIndex by remember { mutableIntStateOf(-1) }
     var plateVisible by remember { mutableStateOf(false) }
-    var grabAwayX by remember { mutableStateOf(1f) }
-    var grabAwayY by remember { mutableStateOf(1f) }
-    var stackOffsetY by remember { mutableStateOf(0f) }
+    var grabAwayX by remember { mutableFloatStateOf(1f) }
+    var grabAwayY by remember { mutableFloatStateOf(1f) }
+    var stackOffsetY by remember { mutableFloatStateOf(0f) }
 
     val latestActions by rememberUpdatedState(actions)
     val latestOnDismiss by rememberUpdatedState(onDismiss)
@@ -604,7 +606,6 @@ private fun LiquidAlertDialogContent(
             captureBounds.inset(-marginPx, -marginPx)
 
             if (supportsGlass &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 nativeCanvas.isHardwareAccelerated &&
                 renderer != null &&
                 nodes != null

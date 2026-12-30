@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
+import androidx.core.graphics.toColorInt
 import android.graphics.ImageDecoder
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
@@ -274,7 +275,7 @@ private fun TodayScheduleCardView(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             card.entries.forEachIndexed { index, entry ->
                 val entryColor = runCatching {
-                    Color(android.graphics.Color.parseColor(entry.courseColor))
+                    Color(entry.courseColor.toColorInt())
                 }.getOrDefault(if (isDark) Color.White else Color.Black)
 
                 Row(
@@ -520,7 +521,7 @@ private fun AttendanceCardView(card: ActionCard.AttendanceCard) {
                 }
 
                 val courseColor = runCatching {
-                    Color(android.graphics.Color.parseColor(row.courseColor))
+                    Color(row.courseColor.toColorInt())
                 }.getOrDefault(if (isDark) Color.White else Color.Black)
 
                 Column(

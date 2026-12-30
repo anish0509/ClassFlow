@@ -35,7 +35,7 @@ const float3 LUMA_WEIGHTS = float3(0.2126, 0.7152, 0.0722);
 const float GLINT_PEAK = 0.252;
 const float GLINT_BLEED_REACH = 4.0;
 
-float3 ios27TintTone(float3 tintRgb, float lum) {
+float3 glassTintTone(float3 tintRgb, float lum) {
     float y = clamp(lum, 0.0001, 1.0);
     float lo = toneLow.x + toneLow.y * pow(clamp(y / max(toneLow.z, 0.0001), 0.0001, 1.0), toneLow.w);
     float hi = toneHigh.x + toneHigh.y * pow(clamp(y / max(toneHigh.z, 0.0001), 0.0001, 1.0), toneHigh.w);
@@ -57,7 +57,7 @@ half4 main(float2 coord) {
     float signedEdgeDistance = -glassSdRoundRect(centeredCoord, halfSize, radius);
     float inward = max(signedEdgeDistance, 0.0);
 
-    // 1. Measured iOS 27 color transfer (emission + lifted luminance transmission + chroma)
+    // 1. Glass color transfer (emission + lifted luminance transmission + chroma)
     float backdropLum = clamp(dot(bg, LUMA_WEIGHTS), 0.0, 1.0);
     float transmittedLum = clamp(backdropLum * (1.0 + luminanceLift * (1.0 - backdropLum)), 0.0, 1.0);
     float3 neutralTransmission =
@@ -74,7 +74,7 @@ half4 main(float2 coord) {
     float3 baseColor = neutralBase;
     float3 transmittedColor = neutralTransmission;
     if (tintColor.a >= 0.001) {
-        float3 mappedTint = ios27TintTone(tintColor.rgb, backdropLum);
+        float3 mappedTint = glassTintTone(tintColor.rgb, backdropLum);
         baseColor = mix(neutralBase, mappedTint, tintColor.a);
         transmittedColor = neutralTransmission * (1.0 - tintColor.a);
     }

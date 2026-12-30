@@ -64,7 +64,7 @@ data class GlassTypography(
     val caption2Emphasized: TextStyle
 )
 
-fun defaultIOS27Typography(): GlassTypography = GlassTypography(
+fun defaultGlassTypography(): GlassTypography = GlassTypography(
     largeTitle = TextStyle(
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
@@ -272,4 +272,4 @@ fun defaultIOS27Typography(): GlassTypography = GlassTypography(
     )
 )
 
-val LocalIOS27Typography = staticCompositionLocalOf { defaultIOS27Typography() }
+val LocalGlassTypography = staticCompositionLocalOf { defaultGlassTypography() }

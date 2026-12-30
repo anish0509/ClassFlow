@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -108,7 +109,7 @@ class MainActivity : ComponentActivity() {
             if (!alreadyPrompted &&
                 androidx.core.content.ContextCompat.checkSelfPermission(this, permission) != android.content.pm.PackageManager.PERMISSION_GRANTED
             ) {
-                prefs.edit().putBoolean("notification_permission_prompted", true).apply()
+                prefs.edit { putBoolean("notification_permission_prompted", true) }
                 androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(permission), 101)
             }
         }

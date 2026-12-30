@@ -136,6 +136,7 @@ import com.anish18.classflow.core.designsystem.components.glassSheetBackground
 import com.anish18.classflow.core.designsystem.components.iosClickable
 import com.anish18.classflow.core.designsystem.components.liquidFormPickerBorderColor
 import com.anish18.classflow.core.designsystem.components.liquidFormPickerSurfaceColor
+import com.anish18.classflow.core.designsystem.components.liquidGlassButtonHighlight
 import com.anish18.classflow.core.designsystem.components.liquidGlassButtonInput
 import com.anish18.classflow.core.designsystem.components.liquidIosGroupedCardColor
 import com.anish18.classflow.core.designsystem.components.rememberInlineLargeTitleState
@@ -911,8 +912,8 @@ fun <T> SegmentedControl(
     items: List<Pair<T, String>>,
     selectedItem: T,
     onItemSelected: (T) -> Unit,
-    enabled: Boolean = true,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     Row(
         modifier = modifier
@@ -978,7 +979,7 @@ internal fun SettingsMenuPillButton(
             .clip(CircleShape)
             .background(tint.copy(alpha = 0.14f))
             .border(0.75.dp, tint.copy(alpha = 0.26f), CircleShape)
-            .then(pillMotion.highlightModifier { CircleShape })
+            .liquidGlassButtonHighlight(pillMotion) { CircleShape }
             .liquidGlassButtonInput(
                 motion = pillMotion,
                 enabled = !originHidden,

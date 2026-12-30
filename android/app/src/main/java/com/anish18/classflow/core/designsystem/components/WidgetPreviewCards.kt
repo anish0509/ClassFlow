@@ -142,8 +142,8 @@ fun ClassesWidgetPreviewCard(
     classes: List<ClassSession>,
     courses: List<Course>,
     holidays: List<Holiday>,
-    compact: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val isDark = ThemeState.isDark
     val today = remember { LocalDate.now() }

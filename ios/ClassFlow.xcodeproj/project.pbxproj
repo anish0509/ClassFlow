@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		01AFF62D9E7941ACA52912AC /* ScheduleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25F789C364704B68A0370A3D /* ScheduleView.swift */; };
+		CF6000000000000000000006 /* ScheduleView+Blocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF5000000000000000000006 /* ScheduleView+Blocks.swift */; };
+		CF6000000000000000000007 /* ScheduleView+Layout.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF5000000000000000000007 /* ScheduleView+Layout.swift */; };
 		0A38613895FA4936B69C7AFA /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 588F78BCE4EF41D1845ECABB /* HomeView.swift */; };
 		0BB12A5C27894AB4BCCAEEB4 /* ClassSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A9DADEA809649F3A03A334D /* ClassSession.swift */; };
 		0D93BBDB18C3462885B69051 /* ScheduleTimelineCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6FF3A313B4846FB923A860E /* ScheduleTimelineCards.swift */; };
@@ -44,6 +46,9 @@
 		CF1000000000000000000002 /* WidgetSnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000002 /* WidgetSnapshotStore.swift */; };
 		CF1000000000000000000003 /* SettingsSearchOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000003 /* SettingsSearchOverlay.swift */; };
 		CF1000000000000000000004 /* SettingsSubpages.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000004 /* SettingsSubpages.swift */; };
+		CF6000000000000000000008 /* SettingsSubpages+Notifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF5000000000000000000008 /* SettingsSubpages+Notifications.swift */; };
+		CF6000000000000000000009 /* SettingsSubpages+AppearanceAndWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF5000000000000000000009 /* SettingsSubpages+AppearanceAndWidgets.swift */; };
+		CF600000000000000000000A /* SettingsSubpages+About.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF500000000000000000000A /* SettingsSubpages+About.swift */; };
 		CF1000000000000000000006 /* ClassFlowTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000006 /* ClassFlowTheme.swift */; };
 		CF1000000000000000000007 /* LiveClassActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000007 /* LiveClassActivityManager.swift */; };
 		CF1000000000000000000008 /* ClassFlowLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = WD2000000000000000000008 /* ClassFlowLiveActivityAttributes.swift */; };
@@ -53,12 +58,16 @@
 		CF100000000000000000000C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = CF200000000000000000000C /* PrivacyInfo.xcprivacy */; };
 		WD100000000000000000000A /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = WD200000000000000000000A /* PrivacyInfo.xcprivacy */; };
 		D50E452595374B07BCF2A7CE /* CourseDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2722E572B6E4412DB1351889 /* CourseDetailView.swift */; };
+		CF600000000000000000000D /* CourseDetailView+Sections.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF500000000000000000000D /* CourseDetailView+Sections.swift */; };
+		CF600000000000000000000E /* CourseDetailView+Modifiers.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF500000000000000000000E /* CourseDetailView+Modifiers.swift */; };
 		D64ADAE2EFF748D0B271ED16 /* AddClassSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F94E415D46CF42678082D3C3 /* AddClassSheet.swift */; };
 		D731909346764F84BB6D6584 /* Semester.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD465022CA55425E8A17ED24 /* Semester.swift */; };
 		DB1000000000000000000001 /* CourseAttachment.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000001 /* CourseAttachment.swift */; };
 		DB1000000000000000000002 /* SQLiteEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000002 /* SQLiteEngine.swift */; };
 		DB1000000000000000000003 /* TimetableSchema.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000003 /* TimetableSchema.swift */; };
 		DB1000000000000000000004 /* TimetableDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000004 /* TimetableDatabase.swift */; };
+		CF600000000000000000000B /* TimetableDatabase+Operations.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF500000000000000000000B /* TimetableDatabase+Operations.swift */; };
+		CF600000000000000000000C /* TimetableDatabase+Backup.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF500000000000000000000C /* TimetableDatabase+Backup.swift */; };
 		DB1000000000000000000005 /* SemesterDao.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000005 /* SemesterDao.swift */; };
 		DB1000000000000000000006 /* CourseDao.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000006 /* CourseDao.swift */; };
 		DB1000000000000000000007 /* ClassSessionDao.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000007 /* ClassSessionDao.swift */; };
@@ -75,6 +84,11 @@
 		DB1000000000000000000012 /* MonthCalendarGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000012 /* MonthCalendarGrid.swift */; };
 		DEBD74B055FD44F1A3A80B81 /* AttendanceRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 081D9BFECCD4443B83062488 /* AttendanceRing.swift */; };
 		F9A0C324B4FC406EBCFF5512 /* TimetableStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90D032EF055140859B3C3974 /* TimetableStore.swift */; };
+		CF6000000000000000000001 /* TimetableStore+Queries.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF5000000000000000000001 /* TimetableStore+Queries.swift */; };
+		CF6000000000000000000002 /* TimetableStore+Mutations.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF5000000000000000000002 /* TimetableStore+Mutations.swift */; };
+		CF6000000000000000000003 /* TimetableStore+Syllabus.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF5000000000000000000003 /* TimetableStore+Syllabus.swift */; };
+		CF6000000000000000000004 /* TimetableStore+Integrations.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF5000000000000000000004 /* TimetableStore+Integrations.swift */; };
+		CF6000000000000000000005 /* TimetableStore+Export.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF5000000000000000000005 /* TimetableStore+Export.swift */; };
 		FE1000000000000000000001 /* AttendanceAndSwipeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000001 /* AttendanceAndSwipeUITests.swift */; };
 		FE1000000000000000000002 /* SettingsWidgetsAnd24hWeekUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000002 /* SettingsWidgetsAnd24hWeekUITests.swift */; };
 		WD1000000000000000000001 /* WidgetSnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2000000000000000000002 /* WidgetSnapshotStore.swift */; };
@@ -130,7 +144,11 @@
 		081D9BFECCD4443B83062488 /* AttendanceRing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttendanceRing.swift; sourceTree = "<group>"; };
 		1B0C02BBF5884C13BA165420 /* Course.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Course.swift; sourceTree = "<group>"; };
 		25F789C364704B68A0370A3D /* ScheduleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleView.swift; sourceTree = "<group>"; };
+		CF5000000000000000000006 /* ScheduleView+Blocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ScheduleView+Blocks.swift"; sourceTree = "<group>"; };
+		CF5000000000000000000007 /* ScheduleView+Layout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ScheduleView+Layout.swift"; sourceTree = "<group>"; };
 		2722E572B6E4412DB1351889 /* CourseDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseDetailView.swift; sourceTree = "<group>"; };
+		CF500000000000000000000D /* CourseDetailView+Sections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CourseDetailView+Sections.swift"; sourceTree = "<group>"; };
+		CF500000000000000000000E /* CourseDetailView+Modifiers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CourseDetailView+Modifiers.swift"; sourceTree = "<group>"; };
 		3A9DADEA809649F3A03A334D /* ClassSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassSession.swift; sourceTree = "<group>"; };
 		3FF4FD77857944CBA88648C2 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		42151B05578B4806A74C7503 /* Exam.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Exam.swift; sourceTree = "<group>"; };
@@ -152,6 +170,11 @@
 		CF3000000000000000000006 /* SettingsAuxiliarySheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsAuxiliarySheets.swift; sourceTree = "<group>"; };
 		CF3000000000000000000004 /* FlowAiOfflineAssistant.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiOfflineAssistant.swift; sourceTree = "<group>"; };
 		90D032EF055140859B3C3974 /* TimetableStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableStore.swift; sourceTree = "<group>"; };
+		CF5000000000000000000001 /* TimetableStore+Queries.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TimetableStore+Queries.swift"; sourceTree = "<group>"; };
+		CF5000000000000000000002 /* TimetableStore+Mutations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TimetableStore+Mutations.swift"; sourceTree = "<group>"; };
+		CF5000000000000000000003 /* TimetableStore+Syllabus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TimetableStore+Syllabus.swift"; sourceTree = "<group>"; };
+		CF5000000000000000000004 /* TimetableStore+Integrations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TimetableStore+Integrations.swift"; sourceTree = "<group>"; };
+		CF5000000000000000000005 /* TimetableStore+Export.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TimetableStore+Export.swift"; sourceTree = "<group>"; };
 		93E3190109E8468E869B1D89 /* CoursesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoursesView.swift; sourceTree = "<group>"; };
 		A11E48301548483B89912001 /* NativeGlassControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeGlassControls.swift; sourceTree = "<group>"; };
 		A22E48301548483B89912002 /* NavigationCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationCoordinator.swift; sourceTree = "<group>"; };
@@ -162,6 +185,9 @@
 		CF2000000000000000000002 /* WidgetSnapshotStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshotStore.swift; sourceTree = "<group>"; };
 		CF2000000000000000000003 /* SettingsSearchOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSearchOverlay.swift; sourceTree = "<group>"; };
 		CF2000000000000000000004 /* SettingsSubpages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSubpages.swift; sourceTree = "<group>"; };
+		CF5000000000000000000008 /* SettingsSubpages+Notifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsSubpages+Notifications.swift"; sourceTree = "<group>"; };
+		CF5000000000000000000009 /* SettingsSubpages+AppearanceAndWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsSubpages+AppearanceAndWidgets.swift"; sourceTree = "<group>"; };
+		CF500000000000000000000A /* SettingsSubpages+About.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsSubpages+About.swift"; sourceTree = "<group>"; };
 		CF2000000000000000000005 /* ClassFlow.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ClassFlow.entitlements; sourceTree = "<group>"; };
 		CF2000000000000000000006 /* ClassFlowTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassFlowTheme.swift; sourceTree = "<group>"; };
 		CF2000000000000000000007 /* LiveClassActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveClassActivityManager.swift; sourceTree = "<group>"; };
@@ -178,6 +204,8 @@
 		DB2000000000000000000002 /* SQLiteEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLiteEngine.swift; sourceTree = "<group>"; };
 		DB2000000000000000000003 /* TimetableSchema.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableSchema.swift; sourceTree = "<group>"; };
 		DB2000000000000000000004 /* TimetableDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableDatabase.swift; sourceTree = "<group>"; };
+		CF500000000000000000000B /* TimetableDatabase+Operations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TimetableDatabase+Operations.swift"; sourceTree = "<group>"; };
+		CF500000000000000000000C /* TimetableDatabase+Backup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TimetableDatabase+Backup.swift"; sourceTree = "<group>"; };
 		DB2000000000000000000005 /* SemesterDao.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SemesterDao.swift; sourceTree = "<group>"; };
 		DB2000000000000000000006 /* CourseDao.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseDao.swift; sourceTree = "<group>"; };
 		DB2000000000000000000007 /* ClassSessionDao.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassSessionDao.swift; sourceTree = "<group>"; };
@@ -290,6 +318,8 @@
 			children = (
 				93E3190109E8468E869B1D89 /* CoursesView.swift */,
 				2722E572B6E4412DB1351889 /* CourseDetailView.swift */,
+				CF500000000000000000000D /* CourseDetailView+Sections.swift */,
+				CF500000000000000000000E /* CourseDetailView+Modifiers.swift */,
 			);
 			path = Courses;
 			sourceTree = "<group>";
@@ -326,6 +356,8 @@
 			isa = PBXGroup;
 			children = (
 				25F789C364704B68A0370A3D /* ScheduleView.swift */,
+				CF5000000000000000000006 /* ScheduleView+Blocks.swift */,
+				CF5000000000000000000007 /* ScheduleView+Layout.swift */,
 				DB2000000000000000000012 /* MonthCalendarGrid.swift */,
 			);
 			path = Schedule;
@@ -335,6 +367,11 @@
 			isa = PBXGroup;
 			children = (
 				90D032EF055140859B3C3974 /* TimetableStore.swift */,
+				CF5000000000000000000001 /* TimetableStore+Queries.swift */,
+				CF5000000000000000000002 /* TimetableStore+Mutations.swift */,
+				CF5000000000000000000003 /* TimetableStore+Syllabus.swift */,
+				CF5000000000000000000004 /* TimetableStore+Integrations.swift */,
+				CF5000000000000000000005 /* TimetableStore+Export.swift */,
 				62E1C9BBF4BA446AB7329AED /* ThemeManager.swift */,
 				A22E48301548483B89912002 /* NavigationCoordinator.swift */,
 				CF2000000000000000000001 /* NotificationManager.swift */,
@@ -363,6 +400,9 @@
 				ED21A302330242BA86A3D067 /* TimetableQrCode.swift */,
 				CF2000000000000000000003 /* SettingsSearchOverlay.swift */,
 				CF2000000000000000000004 /* SettingsSubpages.swift */,
+				CF5000000000000000000008 /* SettingsSubpages+Notifications.swift */,
+				CF5000000000000000000009 /* SettingsSubpages+AppearanceAndWidgets.swift */,
+				CF500000000000000000000A /* SettingsSubpages+About.swift */,
 			);
 			path = Settings;
 			sourceTree = "<group>";
@@ -429,6 +469,8 @@
 				DB2000000000000000000002 /* SQLiteEngine.swift */,
 				DB2000000000000000000003 /* TimetableSchema.swift */,
 				DB2000000000000000000004 /* TimetableDatabase.swift */,
+				CF500000000000000000000B /* TimetableDatabase+Operations.swift */,
+				CF500000000000000000000C /* TimetableDatabase+Backup.swift */,
 			);
 			path = Database;
 			sourceTree = "<group>";
@@ -663,6 +705,11 @@
 				98DB7B8786C54AD8B806A446 /* Holiday.swift in Sources */,
 				D731909346764F84BB6D6584 /* Semester.swift in Sources */,
 				F9A0C324B4FC406EBCFF5512 /* TimetableStore.swift in Sources */,
+				CF6000000000000000000001 /* TimetableStore+Queries.swift in Sources */,
+				CF6000000000000000000002 /* TimetableStore+Mutations.swift in Sources */,
+				CF6000000000000000000003 /* TimetableStore+Syllabus.swift in Sources */,
+				CF6000000000000000000004 /* TimetableStore+Integrations.swift in Sources */,
+				CF6000000000000000000005 /* TimetableStore+Export.swift in Sources */,
 				119D423E0D2F422481E6266F /* ThemeManager.swift in Sources */,
 				69B60F9C592B481C9FB76E41 /* ClassFlowState.swift in Sources */,
 				7AE57A01732E480EA409E429 /* GlassSurfaceModifier.swift in Sources */,
@@ -676,8 +723,12 @@
 				C11E48301548483B89912004 /* AddHolidaySheet.swift in Sources */,
 				0A38613895FA4936B69C7AFA /* HomeView.swift in Sources */,
 				01AFF62D9E7941ACA52912AC /* ScheduleView.swift in Sources */,
+				CF6000000000000000000006 /* ScheduleView+Blocks.swift in Sources */,
+				CF6000000000000000000007 /* ScheduleView+Layout.swift in Sources */,
 				C6DE19C906CC46DBA008D939 /* CoursesView.swift in Sources */,
 				D50E452595374B07BCF2A7CE /* CourseDetailView.swift in Sources */,
+				CF600000000000000000000D /* CourseDetailView+Sections.swift in Sources */,
+				CF600000000000000000000E /* CourseDetailView+Modifiers.swift in Sources */,
 				C791AC8DF1934B83BE9C5282 /* SettingsView.swift in Sources */,
 				CF4000000000000000000006 /* SettingsAuxiliarySheets.swift in Sources */,
 				14BC5092FF204B3C957C4021 /* TimetableQrCode.swift in Sources */,
@@ -694,6 +745,8 @@
 				DB1000000000000000000002 /* SQLiteEngine.swift in Sources */,
 				DB1000000000000000000003 /* TimetableSchema.swift in Sources */,
 				DB1000000000000000000004 /* TimetableDatabase.swift in Sources */,
+				CF600000000000000000000B /* TimetableDatabase+Operations.swift in Sources */,
+				CF600000000000000000000C /* TimetableDatabase+Backup.swift in Sources */,
 				DB1000000000000000000005 /* SemesterDao.swift in Sources */,
 				DB1000000000000000000006 /* CourseDao.swift in Sources */,
 				DB1000000000000000000007 /* ClassSessionDao.swift in Sources */,
@@ -710,6 +763,9 @@
 				CF1000000000000000000002 /* WidgetSnapshotStore.swift in Sources */,
 				CF1000000000000000000003 /* SettingsSearchOverlay.swift in Sources */,
 				CF1000000000000000000004 /* SettingsSubpages.swift in Sources */,
+				CF6000000000000000000008 /* SettingsSubpages+Notifications.swift in Sources */,
+				CF6000000000000000000009 /* SettingsSubpages+AppearanceAndWidgets.swift in Sources */,
+				CF600000000000000000000A /* SettingsSubpages+About.swift in Sources */,
 				CF1000000000000000000006 /* ClassFlowTheme.swift in Sources */,
 				CF1000000000000000000007 /* LiveClassActivityManager.swift in Sources */,
 				CF1000000000000000000008 /* ClassFlowLiveActivityAttributes.swift in Sources */,

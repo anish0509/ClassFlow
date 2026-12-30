@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.sp
 import com.anish18.classflow.core.data.repository.AppSettings
 import com.anish18.classflow.core.designsystem.components.AttendanceProgressRing
 import com.anish18.classflow.core.designsystem.components.BackgroundMesh
+import com.anish18.classflow.core.designsystem.components.liquidGlassButtonHighlight
 import com.anish18.classflow.core.designsystem.components.liquidGlassButtonInput
 import com.anish18.classflow.core.designsystem.components.rememberLiquidGlassButtonMotion
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlass
@@ -445,7 +446,7 @@ fun OnboardingScreen(
                                     }
                                 }
                             )
-                            .then(skipMotion.highlightModifier { CircleShape })
+                            .liquidGlassButtonHighlight(skipMotion) { CircleShape }
                             .liquidGlassButtonInput(
                                 motion = skipMotion,
                                 consumesDrag = true,
@@ -602,7 +603,7 @@ fun OnboardingScreen(
                                         }
                                     }
                                 )
-                                .then(backMotion.highlightModifier { CircleShape })
+                                .liquidGlassButtonHighlight(backMotion) { CircleShape }
                                 .liquidGlassButtonInput(
                                     motion = backMotion,
                                     consumesDrag = true,
@@ -664,7 +665,7 @@ fun OnboardingScreen(
                                     { drawRect(animatedAccent) }
                                 }
                             )
-                            .then(ctaMotion.highlightModifier { CircleShape })
+                            .liquidGlassButtonHighlight(ctaMotion) { CircleShape }
                             .liquidGlassButtonInput(
                                 motion = ctaMotion,
                                 consumesDrag = true,

@@ -1,6 +1,5 @@
 package com.anish18.classflow.core.designsystem.components
 
-import android.graphics.drawable.ColorDrawable
 import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
@@ -70,6 +69,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.zIndex
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlass
@@ -279,7 +279,7 @@ internal fun configureEdgeToEdgeDialogWindow(
         WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
     )
-    win.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+    win.setBackgroundDrawable(android.graphics.Color.TRANSPARENT.toDrawable())
     if (adjustResize) {
         @Suppress("DEPRECATION")
         win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)

@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import android.media.AudioManager
 import android.os.Build
 import android.util.Log
@@ -287,9 +288,9 @@ object AlarmScheduler {
     }
 
     private fun saveTrackedIds(prefs: SharedPreferences, key: String, ids: Set<Int>) {
-        prefs.edit()
-            .putStringSet(key, ids.map { it.toString() }.toSet())
-            .apply()
+        prefs.edit {
+            putStringSet(key, ids.map { it.toString() }.toSet())
+        }
     }
 
     private fun cancelAllTrackedAndExtra(
@@ -1027,14 +1028,14 @@ object AlarmScheduler {
     ) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (isShifted) {
-            prefs.edit().putBoolean("last_fired_shift_${classId}_$occurrenceDate", true).apply()
+            prefs.edit { putBoolean("last_fired_shift_${classId}_$occurrenceDate", true) }
         } else {
             val value = if (!scheduledStartTime.isNullOrBlank()) {
                 "$occurrenceDate|$scheduledStartTime"
             } else {
                 occurrenceDate
             }
-            prefs.edit().putString("last_fired_occ_$classId", value).apply()
+            prefs.edit { putString("last_fired_occ_$classId", value) }
         }
     }
 
@@ -1126,7 +1127,7 @@ object AlarmScheduler {
                 if (saved != -1) {
                     val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
                     audioManager.setRingerMode(saved)
-                    prefs.edit().putInt("saved_ringer_mode", -1).apply()
+                    prefs.edit { putInt("saved_ringer_mode", -1) }
                     Log.d(TAG, "Restored ringer mode: $saved")
                 }
             }
@@ -1149,7 +1150,7 @@ object AlarmScheduler {
                 val current = audioManager.ringerMode
                 val savedRinger = prefs.getInt("saved_ringer_mode", -1)
                 if (savedRinger == -1) {
-                    prefs.edit().putInt("saved_ringer_mode", current).apply()
+                    prefs.edit { putInt("saved_ringer_mode", current) }
                 }
                 if (current != targetMode) {
                     audioManager.setRingerMode(targetMode)

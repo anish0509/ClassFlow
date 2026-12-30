@@ -5,6 +5,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import android.graphics.Color as AndroidColor
 import android.graphics.ImageDecoder
 import android.graphics.pdf.PdfRenderer
@@ -340,11 +342,9 @@ internal fun decodeSafeSoftwareBitmap(
             val longest = maxOf(raw.width, raw.height)
             val scaled = if (longest > maxDimension && longest > 0) {
                 val scale = maxDimension.toFloat() / longest.toFloat()
-                Bitmap.createScaledBitmap(
-                    raw,
+                raw.scale(
                     (raw.width * scale).toInt().coerceAtLeast(1),
-                    (raw.height * scale).toInt().coerceAtLeast(1),
-                    true
+                    (raw.height * scale).toInt().coerceAtLeast(1)
                 )
             } else raw
             if (scaled.config != Bitmap.Config.ARGB_8888) {
@@ -370,7 +370,7 @@ internal fun renderPdfPagesToBitmaps(
                         val scale = if (page.width > 0) (maxWidth.toFloat() / page.width).coerceAtMost(2f) else 1f
                         val targetW = (page.width * scale).toInt().coerceAtLeast(1)
                         val targetH = (page.height * scale).toInt().coerceAtLeast(1)
-                        val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                        val bmp = createBitmap(targetW, targetH)
                         Canvas(bmp).drawColor(AndroidColor.WHITE)
                         page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                         result += bmp

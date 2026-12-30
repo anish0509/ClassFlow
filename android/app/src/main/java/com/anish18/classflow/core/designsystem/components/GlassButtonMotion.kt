@@ -217,7 +217,7 @@ class LiquidGlassButtonMotion(
      * Draws fingertip-tracking spotlight clipped cleanly to [shape], tuned separately for light
      * and dark glass so white pills show clear tactile depth instead of clipping to flat white.
      */
-    fun highlightModifier(shape: () -> Shape): Modifier = Modifier.drawWithContent {
+    internal fun Modifier.applyHighlight(shape: () -> Shape): Modifier = drawWithContent {
         drawContent()
         elementSize = size
         val rawProgress = pressProgressAnim.value
@@ -449,6 +449,14 @@ fun Modifier.liquidGlassButtonInput(
             }
         }
 }
+
+/**
+ * Draws fingertip-tracking spotlight clipped cleanly to [shape] using [motion].
+ */
+fun Modifier.liquidGlassButtonHighlight(
+    motion: LiquidGlassButtonMotion,
+    shape: () -> Shape
+): Modifier = with(motion) { applyHighlight(shape) }
 
 private fun outlineToPath(outline: Outline, out: Path) {
     when (outline) {

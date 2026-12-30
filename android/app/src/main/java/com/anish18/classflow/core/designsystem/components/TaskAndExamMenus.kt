@@ -46,6 +46,7 @@ fun TaskActionDialog(
     onToggleComplete: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
     onOpenCourse: (() -> Unit)? = null,
     isOverdue: Boolean = false,
     courseColorHex: String? = null,
@@ -53,7 +54,6 @@ fun TaskActionDialog(
     showAnchorContent: Boolean = true,
     anchorBounds: Rect? = null,
     onOriginVisibilityChanged: ((Boolean) -> Unit)? = null,
-    modifier: Modifier = Modifier,
     backdrop: Backdrop = LocalBackdrop.current,
     onDismissFinished: (() -> Unit)? = null
 ) {
@@ -207,13 +207,13 @@ fun ExamActionDialog(
     onToggleComplete: () -> Unit,
     onViewDetails: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
     onEdit: (() -> Unit)? = null,
     onOpenCourse: (() -> Unit)? = null,
     headerLabel: String? = null,
     showAnchorContent: Boolean = true,
     anchorBounds: Rect? = null,
     onOriginVisibilityChanged: ((Boolean) -> Unit)? = null,
-    modifier: Modifier = Modifier,
     backdrop: Backdrop = LocalBackdrop.current,
     onDismissFinished: (() -> Unit)? = null
 ) {

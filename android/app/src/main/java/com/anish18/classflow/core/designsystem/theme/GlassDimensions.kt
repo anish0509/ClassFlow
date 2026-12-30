@@ -87,5 +87,5 @@ data class GlassDimensions(
     val tabletBreakpoint: Dp = 600.dp
 )
 
-val defaultIOS27Dimensions = GlassDimensions()
-val LocalIOS27Dimensions = staticCompositionLocalOf { defaultIOS27Dimensions }
+val defaultGlassDimensions = GlassDimensions()
+val LocalGlassDimensions = staticCompositionLocalOf { defaultGlassDimensions }

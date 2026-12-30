@@ -74,6 +74,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.core.graphics.toColorInt
+import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anish18.classflow.core.data.model.AttendanceStatus
@@ -86,6 +88,7 @@ import com.anish18.classflow.core.designsystem.components.GlassTopAppBar
 import com.anish18.classflow.core.designsystem.components.LiquidDeleteConfirmationDialog
 import com.anish18.classflow.core.designsystem.components.LocalBackdrop
 import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.components.liquidGlassButtonHighlight
 import com.anish18.classflow.core.designsystem.components.liquidGlassButtonInput
 import com.anish18.classflow.core.designsystem.components.rememberLiquidGlassButtonMotion
 import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
@@ -347,7 +350,7 @@ fun CourseDetailScreen(
     val activeCourse = course
     val courseColor = remember(activeCourse?.color) {
         try {
-            Color(android.graphics.Color.parseColor(activeCourse?.color ?: "#0A84FF"))
+            Color((activeCourse?.color ?: "#0A84FF").toColorInt())
         } catch (_: Exception) {
             WaterBlue
         }
@@ -602,7 +605,7 @@ fun CourseDetailScreen(
                                             onClick = {
                                                 try {
                                                     context.startActivity(
-                                                        Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$email")).apply {
+                                                        Intent(Intent.ACTION_SENDTO, "mailto:$email".toUri()).apply {
                                                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                                         }
                                                     )
@@ -620,7 +623,7 @@ fun CourseDetailScreen(
                                             onClick = {
                                                 try {
                                                     context.startActivity(
-                                                        Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")).apply {
+                                                        Intent(Intent.ACTION_DIAL, "tel:$phone".toUri()).apply {
                                                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                                         }
                                                     )
@@ -641,7 +644,7 @@ fun CourseDetailScreen(
                                                         syllabusUrl
                                                     } else "https://$syllabusUrl"
                                                     context.startActivity(
-                                                        Intent(Intent.ACTION_VIEW, Uri.parse(normalized)).apply {
+                                                        Intent(Intent.ACTION_VIEW, normalized.toUri()).apply {
                                                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                                         }
                                                     )
@@ -1266,7 +1269,7 @@ private fun CourseHeaderGlassPill(
                     { drawRect(glassFallbackSurfaceColor(!isDark)) }
                 }
             )
-            .then(buttonMotion.highlightModifier { CircleShape })
+            .liquidGlassButtonHighlight(buttonMotion) { CircleShape }
             .liquidGlassButtonInput(
                 motion = buttonMotion,
                 consumesDrag = true,
