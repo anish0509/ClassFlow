@@ -1,109 +1,94 @@
 <div align="center">
 
-<img src="docs/assets/hero-banner.svg" alt="ClassFlow — Local-first academic timetable, smart attendance forecaster, and Flow AI planner for Android & iOS" width="100%" />
-
-<br />
+<img src="docs/assets/hero-banner.svg" alt="ClassFlow — Local-first academic timetable, attendance forecaster, and Flow AI planner" width="100%" />
 
 <p>
-  <a href="https://github.com/anish0509/ClassFlow/releases/tag/v1.0.0">
-    <img src="https://img.shields.io/badge/Release-v1.0.0-0A84FF?style=for-the-badge" alt="Release v1.0.0" />
-  </a>
-  <a href="android/">
-    <img src="https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android Kotlin Compose" />
-  </a>
-  <a href="ios/">
-    <img src="https://img.shields.io/badge/iOS-SwiftUI%20%2B%20WidgetKit-111111?style=for-the-badge&logo=apple&logoColor=white" alt="iOS SwiftUI" />
-  </a>
-  <a href="https://github.com/anish0509/ClassFlow/actions/workflows/ci.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/anish0509/ClassFlow/ci.yml?style=for-the-badge&label=CI" alt="CI Status" />
-  </a>
-  <img src="https://img.shields.io/badge/Tests-64%2F64%20passing-30D158?style=for-the-badge" alt="Tests 64 of 64 passing" />
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-All%20Rights%20Reserved-64748B?style=for-the-badge" alt="All Rights Reserved" />
-  </a>
+  <a href="https://github.com/anish0509/ClassFlow/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/release-v1.0.0-0A84FF?style=flat-square" alt="Release v1.0.0" /></a>
+  <a href="android/"><img src="https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android Kotlin Compose" /></a>
+  <a href="ios/"><img src="https://img.shields.io/badge/iOS-SwiftUI%20%2B%20WidgetKit-111111?style=flat-square&logo=apple&logoColor=white" alt="iOS SwiftUI" /></a>
+  <a href="https://github.com/anish0509/ClassFlow/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/anish0509/ClassFlow/ci.yml?style=flat-square&label=CI" alt="CI Status" /></a>
+  <img src="https://img.shields.io/badge/tests-64%2F64%20passing-30D158?style=flat-square" alt="Tests 64 of 64 passing" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-All%20Rights%20Reserved-64748B?style=flat-square" alt="All Rights Reserved" /></a>
 </p>
 
 <p>
-  <a href="https://github.com/anish0509/ClassFlow/releases/download/v1.0.0/ClassFlow-v1.0.0-android.apk"><strong>⬇ Download Android APK (v1.0.0)</strong></a>
-  &nbsp;•&nbsp;
-  <a href="https://github.com/anish0509/ClassFlow/releases/download/v1.0.0/ClassFlow-v1.0.0-ios-simulator.app.zip"><strong>⬇ Download iOS Simulator App</strong></a>
-  &nbsp;•&nbsp;
-  <a href="https://github.com/anish0509/ClassFlow/releases/tag/v1.0.0"><strong>Release Notes</strong></a>
+  <a href="https://github.com/anish0509/ClassFlow/releases/download/v1.0.0/ClassFlow-v1.0.0-android.apk"><strong>Download Android APK</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/anish0509/ClassFlow/releases/download/v1.0.0/ClassFlow-v1.0.0-ios-simulator.app.zip"><strong>Download iOS Simulator App</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/anish0509/ClassFlow/releases/tag/v1.0.0">Release Notes</a>
 </p>
 
 <p>
-  <a href="#-live-walkthrough">Walkthrough</a> •
-  <a href="#-feature-matrix">Features</a> •
-  <a href="#-screenshots">Screenshots</a> •
-  <a href="#-architecture">Architecture</a> •
-  <a href="#-flow-ai-commands">Flow AI</a> •
-  <a href="#-building--running">Build &amp; Run</a> •
-  <a href="#-faq">FAQ</a>
+  <a href="#overview">Overview</a> ·
+  <a href="#preview">Preview</a> ·
+  <a href="#key-features">Features</a> ·
+  <a href="#flow-ai">Flow AI</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#building--running">Build &amp; Run</a> ·
+  <a href="#faq">FAQ</a>
 </p>
 
 </div>
 
 <img src="docs/assets/divider.svg" alt="" width="100%" />
 
-## ✨ Why ClassFlow?
+## Overview
 
-Most student planners lock basic attendance math behind accounts, ads, or sluggish cross-platform web views. **ClassFlow** is built **100% natively on both Android and iOS**, keeps every lecture, log, deadline, and exam **strictly on your device**, and wraps everything in smooth, responsive **Liquid Glass** surfaces.
+**ClassFlow** brings iOS-grade **Liquid Glass** ergonomics and strict **local-first privacy** to university schedule management. Everything — semesters, classes, attendance logs, tasks, exams, holidays, and syllabus progress — lives locally on your device in **Room / SQLite**, with zero accounts, zero ads, and zero cloud tracking.
 
-- **Zero accounts, zero ads, zero telemetry** — Room (SQLite) on Android, native SQLite3 on iOS.
-- **Native GPU glass rendering** — Custom AGSL `RuntimeShader` optical refraction (`API 33+`) on Android with smooth `RenderEffect` fallbacks; native SwiftUI materials on iOS.
-- **Instant offline assistance** — Query schedules, calculate safe bunks, create tasks, or add holidays with zero API key; optionally bring your own **Gemini 2.5** key for photo/PDF timetable import and revision planning.
-- **Always one glance away** — Transparent home widgets, lock-screen attendance buttons, ongoing live countdown notifications, and iOS Dynamic Island Live Activities.
+On Android, custom **AGSL RuntimeShaders** (`API 33+`) with smooth `RenderEffect` fallbacks drive optical lens refraction, specular highlights, and fluid spring menus. On iOS, native **SwiftUI**, **SQLite3**, **WidgetKit**, and **ActivityKit** power interactive Dynamic Island live countdowns and matching Liquid Glass chrome across both compact phones and tablets.
 
 ---
 
-## 🎬 Live Walkthrough
+## Preview
 
 <div align="center">
-  <img src="docs/assets/walkthrough.gif" alt="ClassFlow interactive walkthrough showcasing Today, Week Schedule, Course Details, Flow AI, Widgets, and Settings" width="92%" />
-</div>
-
----
-
-## 📱 Screenshots
-
-<div align="center">
-
-| Today Timeline | Week Schedule | Course Details & Goal |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/today.png" width="225" alt="Today View" /> | <img src="docs/screenshots/week.png" width="225" alt="Week Schedule" /> | <img src="docs/screenshots/course-details.png" width="225" alt="Course Details & Attendance Goal" /> |
-
-| Flow AI Planner | Home Screen Widgets | Settings & Backups |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/flow-ai.png" width="225" alt="Flow AI Assistant" /> | <img src="docs/screenshots/widgets.png" width="225" alt="Home Screen Widgets" /> | <img src="docs/screenshots/settings.png" width="225" alt="Settings" /> |
-
+  <img src="docs/assets/walkthrough.gif" alt="ClassFlow Walkthrough — Today, Week Schedule, Course Details, Flow AI, Widgets, and Settings" width="96%" />
+  <br />
+  <sub>
+    Full resolution:
+    <a href="docs/screenshots/today.png">Today</a> ·
+    <a href="docs/screenshots/week.png">Week Schedule</a> ·
+    <a href="docs/screenshots/course-details.png">Course Details</a> ·
+    <a href="docs/screenshots/flow-ai.png">Flow AI</a> ·
+    <a href="docs/screenshots/widgets.png">Widgets</a> ·
+    <a href="docs/screenshots/settings.png">Settings</a>
+  </sub>
 </div>
 
 <img src="docs/assets/divider.svg" alt="" width="100%" />
 
-## 📊 Feature Matrix
+## Key Features
 
-| Capability | Android (`android/`) | iOS (`ios/`) |
-| :--- | :---: | :---: |
-| Active-semester scoping & multi-semester switching | ✅ | ✅ |
-| 1-Day / 3-Day / Week / Month schedule views | ✅ | ✅ |
-| Academic holidays, extra classes, slot shifting & cancellation | ✅ | ✅ |
-| Attendance goals (`60%–100%`) + safe bunk / recovery math | ✅ | ✅ |
-| Tasks (priorities, overdue alerts, inline completion) & Exams | ✅ | ✅ |
-| Lock-screen quick actions (`Present` / `Absent` / `Cancelled`) | ✅ | ✅ |
-| Live ongoing-class countdown | ✅ Notification Chronometer | ✅ Dynamic Island / Live Activity |
-| Transparent Home Widgets (Classes & Pending Tasks) | ✅ Jetpack Glance | ✅ WidgetKit |
-| Flow AI offline command parser + BYOK Gemini 2.5 | ✅ | ✅ |
-| Timetable screenshot / PDF import & syllabus revision plans | ✅ | ✅ |
-| QR code sharing & screenshot scanning | ✅ ML Kit / ZXing | ✅ VisionKit / CoreImage |
-| `.json` / `.cf1` backups, auto-backup & `.ics` calendar export | ✅ | ✅ |
-| Responsive tablet & compact phone layouts | ✅ | ✅ |
+- **Liquid Glass UI System:** Native AGSL lens refraction, progressive top-bar edge blur, spring-physics bottom bar tabs, and search/add orbs on Android; adaptive glass surfaces and matching Dark/Light theme switching on iOS.
+- **Timetable, Holidays & Class Shifting:** Active-semester scoping, 1-Day / 3-Day / Week / Month views, academic holiday skipping, extra classes, class cancellation, and one-tap slot shifting.
+- **Smart Attendance & Safe Bunk Forecasting:** Track `Present`, `Absent`, `Cancelled`, or unmarked lectures with per-course target goals (`60%–100%`), animated progress rings, and instant *"can miss X classes"* or *"attend next Y consecutive classes"* calculations.
+- **Lock-Screen & Live Class Actions:** Mark **Present**, **Absent**, or **Cancelled** directly from class notification action buttons, alongside a persistent ongoing-class countdown (Android chronometer notification and iOS Dynamic Island / Live Activity).
+- **Tasks, Exams & Academic Calendar:** Manage priority deadlines with overdue alerts and inline completion, upcoming exams with room and timing badges, and responsive layouts tuned for compact phones and tablets.
+- **Transparent Home Widgets:** Minimalist Jetpack Glance (Android) and WidgetKit (iOS) widgets for Today's Classes and Pending Tasks, with quick attendance/task callbacks on Android and App Group timeline snapshots on iOS.
+- **Portable Backups & Calendar Export:** Share or import schedules via **QR Code**, **QR Screenshot scanning** (ML Kit / ZXing on Android, VisionKit on iOS), `.json`, or compact `.cf1` archives — with optional **Auto-Backup (`.cf1`)** folder mirroring and RFC 5545 **`.ics` Calendar Export**.
 
 ---
 
-## 🧠 Architecture
+## Flow AI
+
+Flow AI works immediately **offline** via a deterministic local command orchestrator for schedule queries, attendance stats, and quick actions. Optionally bring your own key from [Google AI Studio](https://aistudio.google.com/app/apikey) in **Settings → Flow AI & Gemini** (`gemini-2.5-flash`, `gemini-2.5-flash-lite`, or `gemini-2.5-pro`) to extract timetables from screenshots/PDFs, generate structured **Syllabus Unit/Topic Checklists**, and schedule revision blocks into free gaps. Batch and destructive changes always display a confirmation preview card before modifying your database.
+
+| Task | Example Prompt |
+| :--- | :--- |
+| Daily overview | `"Daily briefing"` · `"What's my schedule today?"` |
+| Attendance math | `"Which courses are below 75%?"` · `"How many CS-201 classes can I skip?"` |
+| Semesters & holidays | `"Create semester sem 7 and switch to it"` · `"Add holiday New Year Day on 2027-01-01"` |
+| Tasks & exams | `"Add task Lab Report 3 for PHYS-110 due tomorrow high priority"` |
+| Photo / PDF import | Attach a timetable screenshot and ask `"Extract and import these classes into sem 7"` |
+
+<img src="docs/assets/divider.svg" alt="" width="100%" />
+
+## Architecture
 
 <div align="center">
-  <img src="docs/assets/architecture-flow.svg" alt="ClassFlow Local-First Data and AI Architecture Flow" width="100%" />
+  <img src="docs/assets/architecture-flow.svg" alt="ClassFlow Local-First Architecture Flow" width="100%" />
 </div>
 
 <br />
@@ -116,10 +101,10 @@ Most student planners lock basic attendance math behind accounts, ads, or sluggi
 | **DI & State** | Hilt `2.50`, Kotlin Coroutines & `StateFlow` | `ObservableObject` stores (`TimetableStore`, `ThemeManager`) |
 | **AI & Scanning** | Direct Gemini REST client, ML Kit Barcode, ZXing | URLSession Gemini client, `VisionKit`, `CoreImage`, `PDFKit` |
 | **Widgets & Live UI** | Jetpack Glance `1.0.0`, Notification actions & chronometer | `WidgetKit`, `ActivityKit` (Dynamic Island & Lock Screen), `UserNotifications` |
-| **Tests** | **34** JUnit tests (`backup`, `AI`, `notifications`, `responsive`, `revision planner`) | **30** XCTest tests (`DatabaseTests` + `FlowAiTests`) + XCUITest targets |
+| **Verification** | **34** JUnit tests (`backup`, `AI`, `notifications`, `responsive`, `revision planner`) | **30** XCTest tests (`DatabaseTests`, `FlowAiTests`) + XCUITest targets |
 
 <details>
-<summary><strong>📂 Repository Structure</strong></summary>
+<summary><strong>Repository Structure</strong></summary>
 
 ```text
 ClassFlow/
@@ -148,8 +133,8 @@ ClassFlow/
 │   ├── MacPreview/                    # macOS SwiftPM preview host (ClassFlowPreview)
 │   └── Tests/                         # 30 XCTest unit tests + UI test suites
 ├── docs/
-│   ├── assets/                        # Animated SVG banners, divider, walkthrough GIF & icon
-│   └── screenshots/                   # Verified v1.0.0 screenshots
+│   ├── assets/                        # SVG banner, architecture flow, divider, GIF & icon
+│   └── screenshots/                   # Full-resolution v1.0.0 screenshots
 ├── .github/                           # Issue/PR templates & GitHub Actions CI
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
@@ -161,30 +146,13 @@ ClassFlow/
 
 </details>
 
-<img src="docs/assets/divider.svg" alt="" width="100%" />
-
-## 🤖 Flow AI Commands
-
-Flow AI works immediately offline — and unlocks natural multi-turn reasoning, image/PDF timetable extraction, and study plan generation once you add your own key in **Settings → Flow AI & Gemini** (get a free key at [Google AI Studio](https://aistudio.google.com/app/apikey)).
-
-| Goal | Example Prompt |
-| :--- | :--- |
-| Daily overview | `"Daily briefing"` or `"What's my schedule today?"` |
-| Attendance & bunks | `"Which courses are below 75%?"` · `"How many CS-201 classes can I skip?"` |
-| Manage semesters | `"Create new semester sem 7 and switch to it"` |
-| Add classes / tasks | `"Add task Lab Report 3 for PHYS-110 due tomorrow high priority"` |
-| Schedule exams & breaks | `"Add Midterm Exam for MATH-204 on 2027-01-12 at 10:00 in Hall C"` · `"Add holiday New Year Day on 2027-01-01"` |
-| Import timetable photo | Attach a timetable screenshot and ask `"Extract and import these classes into sem 7"` |
-
-> Batch and destructive operations always display an interactive **confirmation preview card** before modifying your database.
-
 ---
 
-## 📦 Building & Running
+## Building & Running
 
 ### Android
 
-**Prerequisites:** Android Studio Ladybug+ (or JDK 17 + Android SDK Platform 35, `minSdk 26`).
+Requires Android Studio Ladybug+ (or JDK 17 + Android SDK Platform 35, `minSdk 26`).
 
 ```bash
 cd android
@@ -195,19 +163,19 @@ cd android
 # Build debug APK
 ./gradlew assembleDebug
 
-# Build minified release APK (uses signing config from local.properties if set)
+# Build minified release APK (uses signing config from local.properties when set)
 ./gradlew assembleRelease
 ```
 
 ### iOS & macOS Preview
 
-**Prerequisites:** Xcode (`IPHONEOS_DEPLOYMENT_TARGET = 26.0`, Apple Silicon Mac) for iOS targets, or Swift 6 / macOS 15+ for the desktop preview.
+Requires Xcode (`IPHONEOS_DEPLOYMENT_TARGET = 26.0`, Apple Silicon Mac) for iOS targets, or Swift 6 / macOS 15+ for the desktop preview.
 
 ```bash
 # macOS Swift 6 Preview build
 swift build --package-path ios --product ClassFlowPreview
 
-# iOS Simulator build & unit tests
+# iOS Simulator build & test bundle
 xcodebuild -project ios/ClassFlow.xcodeproj \
   -scheme ClassFlow \
   -destination 'generic/platform=iOS Simulator' \
@@ -217,56 +185,52 @@ xcodebuild -project ios/ClassFlow.xcodeproj \
 
 ---
 
-## ❓ FAQ
+## FAQ
 
 <details>
-<summary><strong>Does ClassFlow require an internet connection or account?</strong></summary>
+<summary>Does ClassFlow require an account or internet connection?</summary>
 <br />
-No. Everything — timetable management, attendance math, tasks, exams, reminders, widgets, backups, and offline Flow AI commands — works completely offline with zero account creation.
+No. Timetable management, attendance forecasting, tasks, exams, reminders, widgets, backups, and offline Flow AI commands all work completely offline with zero account creation.
 </details>
 
 <details>
-<summary><strong>Where is my Gemini API key stored?</strong></summary>
+<summary>Where is my Gemini API key stored?</summary>
 <br />
-Only on your device, encrypted via <strong>Android Keystore (AES-256-GCM)</strong> or the <strong>iOS Keychain</strong>. Keys are excluded from <code>.cf1</code> backups, <code>.json</code> exports, and QR codes. See <a href="SECURITY.md">SECURITY.md</a> for full details.
+Only on your device, encrypted via <strong>Android Keystore (AES-256-GCM)</strong> or the <strong>iOS Keychain</strong>. Keys are excluded from <code>.cf1</code> backups, <code>.json</code> exports, and QR codes. See <a href="SECURITY.md">SECURITY.md</a> for details.
 </details>
 
 <details>
-<summary><strong>How do I install the iOS Simulator release build?</strong></summary>
+<summary>How do I install the iOS Simulator release build?</summary>
 <br />
-Download and extract <code>ClassFlow-v1.0.0-ios-simulator.app.zip</code>, then drag <code>ClassFlow.app</code> onto a booted iOS Simulator (or run <code>xcrun simctl install booted ClassFlow.app</code>). To install on a physical iPhone, open <code>ios/ClassFlow.xcodeproj</code> in Xcode and sign with your own Apple Developer team.
+Extract <code>ClassFlow-v1.0.0-ios-simulator.app.zip</code>, then drag <code>ClassFlow.app</code> onto a booted iOS Simulator (or run <code>xcrun simctl install booted ClassFlow.app</code>). To install on a physical iPhone, open <code>ios/ClassFlow.xcodeproj</code> in Xcode and sign with your own Apple Developer team.
 </details>
 
 <details>
-<summary><strong>Why is the Android release APK flagged during sideloading?</strong></summary>
+<summary>Why does Android warn when sideloading the v1.0.0 APK?</summary>
 <br />
 The published <code>v1.0.0</code> APK is signed with a local debug keystore rather than a Google Play release certificate. Build from source with your own keystore for production distribution.
 </details>
 
 ---
 
-## 🔒 Security, Changelog & License
+## Documentation & License
 
-- **Security & Privacy:** See [SECURITY.md](SECURITY.md) — zero developer servers, zero analytics, local encryption.
-- **Changelog:** See [CHANGELOG.md](CHANGELOG.md) for the full `v1.0.0` release summary.
-- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) for issue templates and PR guidelines.
-- **License:** Copyright © 2026 **Anish Kumar**. **All Rights Reserved.** See [LICENSE](LICENSE) for full terms — source code is available for viewing only, and no permission is granted to copy, modify, redistribute, or sell ClassFlow without prior written permission. Third-party library and component notices remain listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+- [SECURITY.md](SECURITY.md) — local-first privacy architecture and API key handling.
+- [CHANGELOG.md](CHANGELOG.md) — `v1.0.0` release notes and changes.
+- [CONTRIBUTING.md](CONTRIBUTING.md) — issue templates and contribution guidelines.
+- [LICENSE](LICENSE) — Copyright © 2026 **Anish Kumar**. **All Rights Reserved.** Source code is available for viewing only; no permission is granted to copy, modify, redistribute, or sell ClassFlow without prior written permission. Third-party notices remain in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 <img src="docs/assets/divider.svg" alt="" width="100%" />
 
 <div align="center">
 
-<img src="docs/assets/icon.png" alt="ClassFlow Icon" width="52" height="52" />
+<img src="docs/assets/icon.png" alt="ClassFlow App Icon" width="48" height="48" />
 
 **Built by Anish Kumar**
 
-[![GitHub](https://img.shields.io/badge/GitHub-anish0509-181717?style=for-the-badge&logo=github)](https://github.com/anish0509)
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-Anish%20Kumar-0A66C2?style=for-the-badge&logo=linkedin)](https://www.linkedin.com/in/anish-kumar-94331a324)
-[![Instagram](https://img.shields.io/badge/Instagram-%40anish.___18__-E4405F?style=for-the-badge&logo=instagram&logoColor=white)](https://www.instagram.com/anish.___18__)
-[![Email](https://img.shields.io/badge/Email-anish.kmr0509%40gmail.com-EA4335?style=for-the-badge&logo=gmail&logoColor=white)](mailto:anish.kmr0509@gmail.com)
-
-<br />
-
-<sub>If you like ClassFlow, consider giving the repo a ⭐ on GitHub!</sub>
+[![GitHub](https://img.shields.io/badge/GitHub-anish0509-181717?style=flat-square&logo=github)](https://github.com/anish0509)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Anish%20Kumar-0A66C2?style=flat-square&logo=linkedin)](https://www.linkedin.com/in/anish-kumar-94331a324)
+[![Instagram](https://img.shields.io/badge/Instagram-%40anish.___18__-E4405F?style=flat-square&logo=instagram&logoColor=white)](https://www.instagram.com/anish.___18__)
+[![Email](https://img.shields.io/badge/Email-anish.kmr0509%40gmail.com-EA4335?style=flat-square&logo=gmail&logoColor=white)](mailto:anish.kmr0509@gmail.com)
 
 </div>
