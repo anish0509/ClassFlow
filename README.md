@@ -10,7 +10,7 @@
 
 <p>
   <a href="https://github.com/anish0509/ClassFlow/releases">
-    <img src="https://img.shields.io/badge/version-1.0.1-0A84FF?style=for-the-badge" alt="Version 1.0.1" />
+    <img src="https://img.shields.io/badge/version-1.0.0-0A84FF?style=for-the-badge" alt="Version 1.0.0" />
   </a>
   <a href="android/">
     <img src="https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android Kotlin Compose" />
@@ -116,7 +116,7 @@ ClassFlow/
 │   └── Tests/                         # XCTest database, store & UI test suites
 ├── docs/
 │   ├── assets/                        # README launcher artwork
-│   └── screenshots/                   # Verified v1.0.1 screenshots
+│   └── screenshots/                   # Verified v1.0.0 screenshots
 ├── .github/                           # Issue/PR templates & GitHub Actions CI
 ├── CONTRIBUTING.md
 ├── LICENSE

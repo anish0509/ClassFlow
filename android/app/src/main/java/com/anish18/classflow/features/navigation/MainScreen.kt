@@ -557,13 +557,12 @@ fun MainScreen(
                 BackgroundMesh()
             }
 
-            // First-launch gate: show onboarding if not yet seen
+            // First-launch gate: show onboarding if not yet seen; skip legacy 7-step dialog tour.
             if (!hasSeenOnboarding) {
                 OnboardingScreen(
                     appSettings = appSettings,
                     onFinished = {
-                        // Immediately start the interactive tutorial after onboarding
-                        tutorialController.start()
+                        appSettings.setHasSeenTutorial(true)
                     }
                 )
             } else {
@@ -731,9 +730,7 @@ fun MainScreen(
                                             settingsSearchQuery = ""
                                             showFlowAiSheet = true
                                         },
-                                        onStartTutorial = {
-                                            tutorialController.start()
-                                        },
+                                        onStartTutorial = {},
                                         searchQuery = settingsSearchQuery,
                                         onSearchResultSelected = {
                                             isSettingsSearchOpen = false
@@ -777,7 +774,6 @@ fun MainScreen(
                                         onBack = { navController.popBackStack() },
                                         onStartTutorial = {
                                             navController.popBackStack()
-                                            tutorialController.start()
                                         }
                                     )
                                 }
@@ -794,15 +790,6 @@ fun MainScreen(
                                 }
                             }
                         }
-
-                        // Tutorial overlay — rendered BELOW the nav bar so the glass pill
-                        // always sits on top of the scrim and is never dimmed/blackened.
-                        TutorialOverlay(
-                            controller = tutorialController,
-                            onDone = {
-                                appSettings.setHasSeenTutorial(true)
-                            }
-                        )
 
                         CompositionLocalProvider(
                             LocalBackdrop provides rootBackdrop,
