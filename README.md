@@ -1,28 +1,19 @@
 <div align="center">
 
-<img src="docs/assets/app-icon.png" alt="ClassFlow App Icon" width="88" height="88" />
+<img src="docs/assets/classflow-hero.png" alt="ClassFlow — Local-first academic timetable, smart attendance forecaster, and Flow AI planner for Android & iOS" width="100%" />
 
-# ClassFlow
-
-**Local-first academic timetable, smart attendance forecaster, and Flow AI planner.**
-
-<sub>Native Kotlin + Compose &amp; AGSL Glass on Android &nbsp;·&nbsp; Native SwiftUI, WidgetKit &amp; Live Activities on iOS</sub>
-
-<br /><br />
+<br />
 
 <p>
-  <a href="https://github.com/anish0509/ClassFlow/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/release-v1.0.0-0A84FF?style=flat-square" alt="Release v1.0.0" /></a>
-  <a href="android/"><img src="https://img.shields.io/badge/Android-API%2026%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android API 26+" /></a>
-  <a href="ios/"><img src="https://img.shields.io/badge/iOS-SwiftUI-1F2328?style=flat-square&logo=apple&logoColor=white" alt="iOS SwiftUI" /></a>
-  <a href="https://github.com/anish0509/ClassFlow/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/anish0509/ClassFlow/ci.yml?style=flat-square&label=CI" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/tests-64%2F64%20passing-30D158?style=flat-square" alt="64 of 64 tests passing" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-All%20Rights%20Reserved-6E7681?style=flat-square" alt="All Rights Reserved" /></a>
+  <a href="https://github.com/anish0509/ClassFlow/releases/download/v1.0.0/ClassFlow-v1.0.0-android.apk"><img src="docs/assets/download-android.svg" alt="Download Android APK" height="40" /></a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/anish0509/ClassFlow/releases/download/v1.0.0/ClassFlow-v1.0.0-ios-simulator.app.zip"><img src="docs/assets/download-ios.svg" alt="Download iOS Simulator App" height="40" /></a>
 </p>
 
 <p>
-  <a href="https://github.com/anish0509/ClassFlow/releases/download/v1.0.0/ClassFlow-v1.0.0-android.apk"><img src="https://img.shields.io/badge/Download%20APK-Android%20v1.0.0-0A84FF?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
+  <a href="https://github.com/anish0509/ClassFlow/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/anish0509/ClassFlow/ci.yml?style=flat-square&label=CI" alt="CI Status" /></a>
   &nbsp;
-  <a href="https://github.com/anish0509/ClassFlow/releases/download/v1.0.0/ClassFlow-v1.0.0-ios-simulator.app.zip"><img src="https://img.shields.io/badge/Download%20App-iOS%20Simulator-1F2328?style=for-the-badge&logo=apple&logoColor=white" alt="Download iOS Simulator App" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-All%20Rights%20Reserved-6E7681?style=flat-square" alt="All Rights Reserved" /></a>
 </p>
 
 <p>

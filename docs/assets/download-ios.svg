@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 242 46" width="242" height="46" role="img" aria-label="Download iOS Simulator App">
+  <rect x="0.5" y="0.5" width="241" height="45" rx="23" fill="#1C2128" stroke="#FFFFFF" stroke-opacity="0.2"/>
+  <path d="M29 15.5 v11 m-4.5 -4 l4.5 4.5 l4.5 -4.5 M22 30.5 h14" fill="none" stroke="#E6EDF3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="50" y="28" fill="#F0F6FC" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Inter, sans-serif" font-size="14" font-weight="600">iOS Simulator (v1.0.0)</text>
+</svg>
