@@ -31,6 +31,9 @@ extension FlowAiView {
         let dateStr = ClassSession.dateString(for: today)
         let weekday = ClassSession.dayName(for: today).capitalized
         let semName = store.activeSemester()?.name ?? "No active semester"
+        let allSemestersSummary = store.semesters.map { s in
+            "• \(Self.sanitizeContextText(s.name)) (\(s.startDate) to \(s.endDate))\(s.isActive ? " [ACTIVE]" : "")"
+        }.joined(separator: "\n")
         let nowFmt = DateFormatter()
         nowFmt.locale = Locale(identifier: "en_US_POSIX")
         nowFmt.dateFormat = "HH:mm"
@@ -96,7 +99,10 @@ extension FlowAiView {
         Today: \(weekday), \(dateStr) at \(currentTime)
         Active Semester: \(semName)
 
-        Enrolled Courses:
+        All Semesters:
+        \(allSemestersSummary.isEmpty ? "(none)" : allSemestersSummary)
+
+        Enrolled Courses (in active semester):
         \(coursesSummary.isEmpty ? "(none)" : coursesSummary)
 
         Today's Timetable:
@@ -135,6 +141,11 @@ extension FlowAiView {
         Format responses clearly with concise markdown bolding and bullet lists. Never print raw JSON or internal tool names.
         ALWAYS call the matching query tool (`getScheduleForDate`, `getUpcomingTasks`, `getUpcomingExams`, `getHolidays`, `getAttendanceSummary`, `getLowAttendance`, `getStats`, `getExamReadiness`, `getWeeklyWorkload`, `getSyllabusStatus`) whenever the student asks to see their schedule, daily briefing, tasks, exams, holidays, attendance, exam readiness, syllabus, or weekly workload—because calling those tools renders interactive UI widget cards in the chat! When a card renders, keep your text summary concise (1–2 sentences).
         When the student attaches a timetable photo or PDF (or lists multiple classes), use `batchImportTimetable` to add all sessions cleanly in one call.
+        NATURAL LANGUAGE & SEMESTER MANAGEMENT:
+        - Fluently understand student shorthand and typos: "sem 7" / "7th sem" -> "Semester 7", "tt"/"sched" -> timetable/schedule, "tmrw"/"tom" -> tomorrow, "hw"/"assgn" -> assignment, "att"/"attendence" -> attendance, "slots"/"lecs"/"tuts" -> class sessions.
+        - Use `listSemesters`, `createSemester`, `switchSemester`, and `deleteSemester` for semester management.
+        - CRITICAL: If the student asks to create or target a specific semester AND import classes (e.g. "create new sem 7 and add these courses and slots"), pass `targetSemesterName: "Semester 7"`, `createSemesterIfMissing: true`, and `activateSemester: true` directly into `batchImportTimetable` so it happens atomically in one confirmation card!
+        - TRUTHFULNESS RULE: Never claim you created/switched a semester or imported sessions unless the tool/parameter was actually called and confirmed by the tool result JSON. Echo exact `targetSemester`, `willCreateSemester`, `addedCount`, and `skipped` details.
         When the student attaches a syllabus PDF/image or pasted outline, extract clear Unit/Topic items and call `saveSyllabusTopics`; if they also ask for a study/revision plan, call `generateRevisionPlan`.
         Use `updateCourseSettings` to change a course's minimum attendance goal, room, or instructor; `deleteTask` to remove a task; `markExamDone` or `deleteExam` for exams; `addHoliday` / `removeHoliday` for holidays; `getExamReadiness` for readiness checks; `getWeeklyWorkload` for weekly hours/clashes; `simulateAttendance` for "what if I skip..." questions; `reportClassCancelled` when a lecture is cancelled; `swapClasses` to exchange two slots; `declareHolidayRange` for holiday date ranges; `getAppGuidance` when asked how to use ClassFlow screens; and `revertLastAction` to undo.
         When adding a single class, if repeat frequency isn't specified yet, ask briefly whether it repeats weekly or is one-time before calling `addClass`.
@@ -154,7 +165,11 @@ extension FlowAiView {
             if let lastRole = contents.last?["role"] as? String, lastRole == role {
                 continue
             }
-            contents.append(["role": role, "parts": [["text": msg.text]]])
+            var enrichedText = msg.text
+            if !msg.isUser, let badge = msg.actionBadge, !badge.isEmpty {
+                enrichedText += "\n[Action Result: \(badge)]"
+            }
+            contents.append(["role": role, "parts": [["text": enrichedText]]])
         }
         if let firstRole = contents.first?["role"] as? String, firstRole == "model" {
             contents.removeFirst()
@@ -182,6 +197,7 @@ extension FlowAiView {
         var lastCanUndo = false
         var lastInlineCard: FlowAiInlineCard? = nil
         var lastToolName: String? = nil
+        var turnTargetSemesterHint: String? = nil
 
         for _ in 0..<5 {
             try Task.checkCancellation()
@@ -213,18 +229,22 @@ extension FlowAiView {
                 for call in functionCalls {
                     guard let fnName = call["name"] as? String else { continue }
                     let args = call["args"] as? [String: Any] ?? [:]
+                    if fnName == "createSemester", let semN = (args["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !semN.isEmpty {
+                        turnTargetSemesterHint = semN
+                    }
 
                     // Require explicit user confirmation for destructive and batch mutations.
                     if Self.destructiveToolNames.contains(fnName) {
-                        let summary = describeToolConfirmation(name: fnName, args: args)
+                        let summary = describeToolConfirmation(name: fnName, args: args, turnTargetSemesterHint: turnTargetSemesterHint)
                         let capturedName = fnName
                         let capturedArgs = args
+                        let capturedSemHint = turnTargetSemesterHint
                         let confirmation = PendingDestructiveConfirmation(
                             title: summary.title,
                             detail: summary.detail,
                             confirmLabel: summary.confirmLabel
                         ) {
-                            let res = executeTool(name: capturedName, args: capturedArgs)
+                            let res = executeTool(name: capturedName, args: capturedArgs, turnTargetSemesterHint: capturedSemHint)
                             let msg = (res.json["error"] as? String) ?? res.badge ?? "Action completed."
                             appendAssistantMessage(
                                 text: msg,
@@ -242,14 +262,15 @@ extension FlowAiView {
                                 "response": ["result": [
                                     "ok": false,
                                     "status": "awaiting_confirmation",
-                                    "detail": "Waiting for explicit user confirmation before applying: \(summary.detail)"
+                                    "detail": "Waiting for explicit user confirmation before applying: \(summary.detail)",
+                                    "confirmationDetail": summary.detail
                                 ]]
                             ]
                         ])
                         continue
                     }
 
-                    let exec = executeTool(name: fnName, args: args)
+                    let exec = executeTool(name: fnName, args: args, turnTargetSemesterHint: turnTargetSemesterHint)
                     lastToolName = fnName
                     if let badge = exec.badge {
                         lastActionBadge = badge
@@ -317,8 +338,8 @@ extension FlowAiView {
         }
 
         var genConfig: [String: Any] = [
-            "temperature": 0.3,
-            "maxOutputTokens": 2048
+            "temperature": 0.25,
+            "maxOutputTokens": 4096
         ]
         // Prevent 2.5 Flash thinking budget from consuming all output tokens on quick queries.
         if model.contains("2.5-flash") {
@@ -368,7 +389,7 @@ extension FlowAiView {
         return parsed
     }
 
-    private func geminiFunctionDeclarations() -> [[String: Any]] {
+    func geminiFunctionDeclarations() -> [[String: Any]] {
         [
             [
                 "name": "getScheduleForDate",
@@ -392,7 +413,8 @@ extension FlowAiView {
                         "startTime": ["type": "STRING", "description": "24-hour HH:mm start time"],
                         "endTime": ["type": "STRING", "description": "24-hour HH:mm end time"],
                         "room": ["type": "STRING", "description": "Optional room"],
-                        "repeatMode": ["type": "STRING", "description": "'weekly' or 'once'"]
+                        "repeatMode": ["type": "STRING", "description": "'weekly' or 'once'"],
+                        "semesterName": ["type": "STRING", "description": "Optional target semester name e.g. 'Semester 7'"]
                     ],
                     "required": ["courseQuery", "dayOfWeek", "startTime", "endTime"]
                 ]
@@ -491,18 +513,67 @@ extension FlowAiView {
             ],
             [
                 "name": "batchImportTimetable",
-                "description": "Import multiple weekly or one-time class sessions from a timetable photo/PDF or multi-line routine in one call",
+                "description": "Import multiple weekly or one-time class sessions from a timetable photo/PDF or multi-line routine in one call. Can atomically create and activate a target semester (e.g. 'create new sem 7 and add these courses and slots').",
                 "parameters": [
                     "type": "OBJECT",
                     "properties": [
-                        "entriesJson": ["type": "STRING", "description": "JSON array of objects: [{\"courseName\":\"Operating Systems\",\"shortName\":\"CS305\",\"dayOfWeek\":\"monday\",\"startTime\":\"09:00\",\"endTime\":\"10:00\",\"room\":\"A13\",\"repeatMode\":\"weekly\"}]"]
+                        "entriesJson": ["type": "STRING", "description": "JSON array of objects: [{\"courseName\":\"Operating Systems\",\"shortName\":\"CS305\",\"professor\":\"Dr. Rao\",\"dayOfWeek\":\"monday\",\"startTime\":\"09:00\",\"endTime\":\"10:00\",\"room\":\"A13\",\"repeatMode\":\"weekly\"}]"],
+                        "targetSemesterName": ["type": "STRING", "description": "Optional target semester name e.g. 'Semester 7'. Always set when user names a new/specific semester."],
+                        "createSemesterIfMissing": ["type": "BOOLEAN", "description": "Set true when user asked to create a new semester for these classes."],
+                        "activateSemester": ["type": "BOOLEAN", "description": "Set true (default) to switch to targetSemesterName."],
+                        "startDate": ["type": "STRING", "description": "Optional YYYY-MM-DD start date when creating a new semester."],
+                        "endDate": ["type": "STRING", "description": "Optional YYYY-MM-DD end date when creating a new semester."]
                     ],
                     "required": ["entriesJson"]
                 ]
             ],
             [
+                "name": "listSemesters",
+                "description": "List all saved semesters with date ranges and active status",
+                "parameters": [
+                    "type": "OBJECT",
+                    "properties": [:]
+                ]
+            ],
+            [
+                "name": "createSemester",
+                "description": "Create a new semester (e.g. 'Semester 7', 'Fall 2026') and optionally switch to it. For 'create new sem X and add/import these classes', prefer passing targetSemesterName + createSemesterIfMissing=true on batchImportTimetable.",
+                "parameters": [
+                    "type": "OBJECT",
+                    "properties": [
+                        "name": ["type": "STRING", "description": "Semester name e.g. 'Semester 7'"],
+                        "startDate": ["type": "STRING", "description": "Optional YYYY-MM-DD start date"],
+                        "endDate": ["type": "STRING", "description": "Optional YYYY-MM-DD end date"],
+                        "makeActive": ["type": "BOOLEAN", "description": "Switch to this semester immediately (default true)"]
+                    ],
+                    "required": ["name"]
+                ]
+            ],
+            [
+                "name": "switchSemester",
+                "description": "Switch the active semester (supports shorthand like 'sem 5', '7th sem')",
+                "parameters": [
+                    "type": "OBJECT",
+                    "properties": [
+                        "name": ["type": "STRING", "description": "Target semester name or shorthand"]
+                    ],
+                    "required": ["name"]
+                ]
+            ],
+            [
+                "name": "deleteSemester",
+                "description": "Delete a semester and its associated data (confirmation-gated)",
+                "parameters": [
+                    "type": "OBJECT",
+                    "properties": [
+                        "name": ["type": "STRING", "description": "Name of semester to delete"]
+                    ],
+                    "required": ["name"]
+                ]
+            ],
+            [
                 "name": "addCourse",
-                "description": "Create a new academic course in the active semester",
+                "description": "Create a new academic course in the active semester (or a named target semester)",
                 "parameters": [
                     "type": "OBJECT",
                     "properties": [
@@ -510,7 +581,8 @@ extension FlowAiView {
                         "shortName": ["type": "STRING", "description": "Course code e.g. CS305"],
                         "professor": ["type": "STRING", "description": "Optional instructor"],
                         "room": ["type": "STRING", "description": "Optional default room"],
-                        "credits": ["type": "INTEGER", "description": "Credit hours, default 3"]
+                        "credits": ["type": "INTEGER", "description": "Credit hours, default 3"],
+                        "semesterName": ["type": "STRING", "description": "Optional target semester name e.g. 'Semester 7'"]
                     ],
                     "required": ["name"]
                 ]

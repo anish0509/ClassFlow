@@ -222,13 +222,26 @@ class FlowAiTest {
     }
 
     @Test
-    fun `gemini rest tools expose all 36 declarations and parse function calls preserving signatures`() {
+    fun `gemini rest tools expose all 40 declarations and parse function calls preserving signatures`() {
         val decls = GeminiTools.functionDeclarationsJson
-        assertEquals(36, decls.length())
+        assertEquals(40, decls.length())
         val names = (0 until decls.length()).map { decls.getJSONObject(it).getString("name") }.toSet()
         assertTrue("deleteClasses" in names)
         assertTrue("batchImportTimetable" in names)
         assertTrue("getTodaySchedule" in names)
+        assertTrue("listSemesters" in names)
+        assertTrue("createSemester" in names)
+        assertTrue("switchSemester" in names)
+        assertTrue("deleteSemester" in names)
+
+        val batchProps = (0 until decls.length())
+            .map { decls.getJSONObject(it) }
+            .first { it.getString("name") == "batchImportTimetable" }
+            .getJSONObject("parameters")
+            .getJSONObject("properties")
+        assertTrue(batchProps.has("targetSemesterName"))
+        assertTrue(batchProps.has("createSemesterIfMissing"))
+        assertTrue(batchProps.has("activateSemester"))
 
         val sample = """
             {
@@ -251,5 +264,44 @@ class FlowAiTest {
         assertEquals("CS-305", parsed.functionCalls[0].args["courseName"])
         assertEquals("today", parsed.functionCalls[0].args["scope"])
         assertEquals("sig123", parsed.modelContent!!.getJSONArray("parts").getJSONObject(2).getString("thoughtSignature"))
+    }
+
+    @Test
+    fun `intent parser understands semester creation, switching, and casual student shorthand`() {
+        val createSem = IntentParser.parse("create new sem 7 and add these courses and slots")
+        assertTrue(createSem is UserIntent.CreateSemester)
+        assertEquals("Semester 7", (createSem as UserIntent.CreateSemester).name)
+
+        val createOrdinal = IntentParser.parse("start 8th sem")
+        assertTrue(createOrdinal is UserIntent.CreateSemester)
+        assertEquals("Semester 8", (createOrdinal as UserIntent.CreateSemester).name)
+
+        val switchSem = IntentParser.parse("switch to sem 5")
+        assertTrue(switchSem is UserIntent.SwitchSemester)
+        assertEquals("Semester 5", (switchSem as UserIntent.SwitchSemester).nameHint)
+
+        assertTrue(IntentParser.parse("show my sems") is UserIntent.QuerySemesters)
+        assertTrue(IntentParser.parse("show tt for tmrw") is UserIntent.QueryScheduleForDate)
+        assertTrue(IntentParser.parse("check CS-305 attendence") is UserIntent.QueryAttendance)
+        val hwTask = IntentParser.parse("add hw submit lab report due tmrw")
+        assertTrue(hwTask is UserIntent.AddTask)
+        assertEquals("submit lab report", (hwTask as UserIntent.AddTask).title)
+        assertFalse(IntentParser.isOffTopic("sem 7 tt"))
+    }
+
+    @Test
+    fun `markdown block parser turns horizontal rules into dividers and keeps fenced code blocks`() {
+        val blocks = com.anish18.classflow.features.assistant.parseMarkdownBlocks(
+            "Intro\n---\n---\n```kotlin\nval x = 1\n```\nDone"
+        )
+        assertEquals(
+            listOf(
+                com.anish18.classflow.features.assistant.MarkdownBlock.TextBlock("Intro"),
+                com.anish18.classflow.features.assistant.MarkdownBlock.Divider,
+                com.anish18.classflow.features.assistant.MarkdownBlock.CodeBlock("val x = 1"),
+                com.anish18.classflow.features.assistant.MarkdownBlock.TextBlock("Done")
+            ),
+            blocks
+        )
     }
 }

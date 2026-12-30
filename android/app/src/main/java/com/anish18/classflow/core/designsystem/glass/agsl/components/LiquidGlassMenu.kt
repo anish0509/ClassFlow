@@ -549,7 +549,9 @@ private fun LiquidGlassMenuOverlaySurface(
     ) {
         val screenW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val screenH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-        val marginPx = with(composeDensity) { MenuScreenMargin.toPx() }
+        val marginPx = with(composeDensity) {
+            (if (screenW / composeDensity.density < 360f) 10.dp else MenuScreenMargin).toPx()
+        }
         val gapPx = with(composeDensity) { outsideAnchorGap.toPx() }
         val availW = (screenW - marginPx * 2f).coerceAtLeast(1f)
         val topLimit = topInsetPx + marginPx * 0.5f

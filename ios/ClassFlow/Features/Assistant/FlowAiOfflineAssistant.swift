@@ -53,8 +53,43 @@ extension FlowAiView {
         }
     }
 
+    func normalizeOfflineShorthand(_ lower: String) -> String {
+        var s = lower
+        let pairs: [(String, String)] = [
+            (#"(?<![a-z0-9\-])(\d+)(?:st|nd|rd|th)\s*(?:sem|semester)(?![a-z0-9\-])"#, "semester $1"),
+            (#"(?<![a-z0-9\-])(?:sem|sems)(?![a-z0-9\-])"#, "semester"),
+            (#"(?<![a-z0-9\-])attendence(?![a-z0-9\-])"#, "attendance"),
+            (#"(?<![a-z0-9\-])att(?![a-z0-9\-])"#, "attendance"),
+            (#"(?<![a-z0-9\-])(?:tmrw|tomm|tomorow|tom)(?![a-z0-9\-])"#, "tomorrow"),
+            (#"(?<![a-z0-9\-])tdy(?![a-z0-9\-])"#, "today"),
+            (#"(?<![a-z0-9\-])tt(?![a-z0-9\-])"#, "timetable"),
+            (#"(?<![a-z0-9\-])sched(?![a-z0-9\-])"#, "schedule"),
+            (#"(?<![a-z0-9\-])hw(?![a-z0-9\-])"#, "homework"),
+            (#"(?<![a-z0-9\-])(?:assgn|asmt)(?![a-z0-9\-])"#, "assignment")
+        ]
+        for (pat, rep) in pairs {
+            s = s.replacingOccurrences(of: pat, with: rep, options: .regularExpression)
+        }
+        return s
+    }
+
+    func extractOfflineSemesterName(from text: String) -> String? {
+        if let m = extractFirstMatch(pattern: #"\b(?:sem|semester)\s*[-_]?\s*(\d{1,2})\b"#, in: text) {
+            let digits = m.filter { $0.isNumber }
+            return digits.isEmpty ? nil : "Semester \(digits)"
+        }
+        if let m = extractFirstMatch(pattern: #"\b(\d{1,2})(?:st|nd|rd|th)\s*(?:sem|semester)\b"#, in: text) {
+            let digits = m.filter { $0.isNumber }
+            return digits.isEmpty ? nil : "Semester \(digits)"
+        }
+        if let m = extractFirstMatch(pattern: #"\b(?:fall|spring|summer|winter|autumn|monsoon)\s+\d{4}\b"#, in: text) {
+            return m.capitalized
+        }
+        return nil
+    }
+
     func processLocally(for trimmed: String) -> (reply: String, actionBadge: String?, suggestions: [String], canUndo: Bool, inlineCard: FlowAiInlineCard?) {
-        let lower = trimmed.lowercased()
+        let lower = normalizeOfflineShorthand(trimmed.lowercased())
 
         // 0. Undo / Revert last action
         if lower.contains("revert") || lower.contains("undo") || lower.contains("bring back") {
@@ -67,6 +102,28 @@ extension FlowAiView {
                 false,
                 nil
             )
+        }
+
+        // 0.25 Semester Management (list / switch / create — before AddCourse!)
+        if lower.contains("show semester") || lower.contains("list semester") || lower.contains("my semester") || lower.contains("which semester") || lower.contains("current semester") || lower == "semesters" {
+            let lines = store.semesters.map { "• **\($0.name)** (\($0.startDate) → \($0.endDate))\($0.isActive ? " — **Active**" : "")" }.joined(separator: "\n")
+            return (lines.isEmpty ? "No semesters set up yet." : "**Your Semesters:**\n\(lines)", nil, ["Today's schedule", "Attendance status"], false, nil)
+        }
+        if (lower.contains("switch") || lower.contains("open") || lower.contains("activate") || lower.contains("change")) && lower.contains("semester"),
+           let semName = extractOfflineSemesterName(from: trimmed) {
+            let res = executeTool(name: "switchSemester", args: ["name": semName])
+            let ok = (res.json["ok"] as? Bool) == true
+            return (ok ? "Switched to **\(res.json["name"] as? String ?? semName)**." : (res.json["error"] as? String ?? "Semester not found."), res.badge, ["Today's schedule", "Undo"], res.canUndo, nil)
+        }
+        if (lower.contains("create") || lower.contains("add") || lower.contains("new") || lower.contains("start") || lower.contains("make")) && lower.contains("semester"),
+           let semName = extractOfflineSemesterName(from: trimmed) {
+            let res = executeTool(name: "createSemester", args: ["name": semName, "makeActive": true])
+            let ok = (res.json["ok"] as? Bool) == true
+            let wasCreated = (res.json["created"] as? Bool) == true
+            let msg = ok
+                ? (wasCreated ? "Created **\(semName)** and set it as active." : "**\(semName)** is now your active semester.")
+                : (res.json["error"] as? String ?? "Could not create semester.")
+            return (msg, res.badge, ["Today's schedule", "Undo"], res.canUndo, nil)
         }
 
         // 0.5 Toggle syllabus topic (before general attendance/task "mark"/"complete" matching)

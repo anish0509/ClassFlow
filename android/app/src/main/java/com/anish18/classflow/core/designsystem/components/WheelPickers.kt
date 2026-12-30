@@ -493,7 +493,9 @@ fun PickerDialog(
         visible = visible,
         onDismissRequest = onDismissRequest,
         modifier = Modifier.fillMaxWidth(),
-        captureEnabled = true
+        captureEnabled = true,
+        containerColor = liquidIosSheetBackground(),
+        solidContainer = true
     ) {
         content()
     }

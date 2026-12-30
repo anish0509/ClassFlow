@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -70,6 +71,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,6 +95,8 @@ import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdr
 import com.anish18.classflow.core.designsystem.components.ShiftClassLiquidDialog
 import com.anish18.classflow.core.designsystem.components.TaskActionDialog
 import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.layout.LocalClassFlowLayoutSpec
+import com.anish18.classflow.core.designsystem.layout.responsiveMaxWidth
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlass
 import com.anish18.classflow.core.designsystem.glass.agsl.depth.LiquidDepthShadow
 import com.anish18.classflow.core.designsystem.glass.agsl.drawLiquidGlass
@@ -324,6 +328,7 @@ fun HomeScreen(
         activeListState?.dispatchRawDelta(delta) ?: 0f
     }
 
+    val layoutSpec = LocalClassFlowLayoutSpec.current
     Box(modifier = modifier.fillMaxSize()) {
         // Scrollable Home canvas (Cards + Collapsing Header/Date Strip) captured cleanly behind CupertinoTopAppBar
         Box(
@@ -408,36 +413,48 @@ fun HomeScreen(
                     overdueTasks.isEmpty()
 
                 if (hasNothingForDay) {
-                    LazyColumn(
-                        state = pageListState,
+                    Box(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(top = headerTopOffsetDp, start = 16.dp, end = 16.dp, bottom = 130.dp)
+                        contentAlignment = Alignment.TopCenter
                     ) {
-                        item(key = "home_empty_spacer_$targetDateStr") {
-                            Spacer(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(headerBlockHeightDp)
+                        LazyColumn(
+                            state = pageListState,
+                            modifier = Modifier
+                                .responsiveMaxWidth(layoutSpec.contentMaxWidth)
+                                .fillMaxHeight(),
+                            contentPadding = PaddingValues(
+                                top = headerTopOffsetDp,
+                                start = layoutSpec.horizontalPadding,
+                                end = layoutSpec.horizontalPadding,
+                                bottom = layoutSpec.bottomScrollPadding
                             )
-                        }
-                        item(key = "home_empty_card_$targetDateStr") {
-                            Box(
-                                modifier = Modifier
-                                    .fillParentMaxHeight(0.66f)
-                                    .fillMaxWidth(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                EmptyDayCelebrationCard(
-                                    isHoliday = isHolidayTargetDay,
-                                    holidayTitle = currentHoliday?.reason,
-                                    date = targetDate,
-                                    modifier = if (isHolidayTargetDay) {
-                                        Modifier.clickable {
-                                            selectedHolidayForEdit = currentHoliday
-                                            showHolidayDialog = true
-                                        }
-                                    } else Modifier
+                        ) {
+                            item(key = "home_empty_spacer_$targetDateStr") {
+                                Spacer(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(headerBlockHeightDp)
                                 )
+                            }
+                            item(key = "home_empty_card_$targetDateStr") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillParentMaxHeight(0.66f)
+                                        .fillMaxWidth(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    EmptyDayCelebrationCard(
+                                        isHoliday = isHolidayTargetDay,
+                                        holidayTitle = currentHoliday?.reason,
+                                        date = targetDate,
+                                        modifier = if (isHolidayTargetDay) {
+                                            Modifier.clickable {
+                                                selectedHolidayForEdit = currentHoliday
+                                                showHolidayDialog = true
+                                            }
+                                        } else Modifier
+                                    )
+                                }
                             }
                         }
                     }
@@ -520,22 +537,27 @@ fun HomeScreen(
                         if (size.height > 0 && size.height != headerBlockHeightPx) {
                             headerBlockHeightPx = size.height
                         }
-                    }
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .responsiveMaxWidth(layoutSpec.contentMaxWidth)
                         .heightIn(min = 44.dp)
                         .padding(
-                            start = 20.dp,
-                            end = if (!isTodaySelected) 144.dp else 72.dp
+                            start = if (layoutSpec.isSmallWidth) 14.dp else 20.dp,
+                            end = if (layoutSpec.isSmallWidth) {
+                                if (!isTodaySelected) 128.dp else 62.dp
+                            } else {
+                                if (!isTodaySelected) 144.dp else 72.dp
+                            }
                         )
                         .graphicsLayer { alpha = largeTitleAlpha },
                     contentAlignment = Alignment.CenterStart
                 ) {
                     Text(
                         text = dateTitle,
-                        fontSize = 29.sp,
+                        fontSize = layoutSpec.titleFontSize,
                         fontWeight = FontWeight.Bold,
                         fontFamily = InterFontFamily,
                         letterSpacing = (-0.6).sp,
@@ -549,8 +571,10 @@ fun HomeScreen(
 
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
+                        .responsiveMaxWidth(
+                            if (layoutSpec.isTabletOrFoldable) 580.dp else Dp.Unspecified
+                        )
+                        .padding(horizontal = layoutSpec.horizontalPadding)
                         .drawLiquidGlass(
                             backdrop = rootLiquidBackdrop,
                             shape = { dateCapsuleShape },

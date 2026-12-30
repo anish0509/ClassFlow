@@ -153,13 +153,22 @@ suspend fun ActionExecutor.addClass(
     startTime: String?,
     endTime: String?,
     roomHint: String?,
-    repeatMode: String
+    repeatMode: String,
+    semesterName: String? = null
 ): ActionCard.ConfirmationCard {
-    val activeSemester = getOrCreateActiveSemester()
-        ?: return ActionCard.ConfirmationCard("No Active Semester", "Please set up a semester first.")
+    val targetSemester = if (!semesterName.isNullOrBlank()) {
+        resolveSemesterByName(semesterName)
+            ?: return ActionCard.ConfirmationCard(
+                action = "Semester Not Found",
+                detail = "Semester \"$semesterName\" doesn't exist yet. Create it first (e.g. \"create new $semesterName\").",
+                icon = "⚠️"
+            )
+    } else {
+        getOrCreateActiveSemester()
+            ?: return ActionCard.ConfirmationCard("No Active Semester", "Please set up a semester first.")
+    }
 
-    val course = getOrCreateCourse(courseHint, roomHint)
-        ?: return ActionCard.ConfirmationCard("Error", "Could not find or create course.")
+    val course = getOrCreateCourseInSemester(targetSemester.id, courseHint, roomHint = roomHint).first
 
     val dayOfWeek = (dayHint ?: LocalDate.now().dayOfWeek.name.lowercase())
         .replaceFirstChar { it.uppercase() }
@@ -187,7 +196,7 @@ suspend fun ActionExecutor.addClass(
         startTime = start,
         endTime = end,
         room = finalRoom,
-        semesterId = activeSemester.id,
+        semesterId = targetSemester.id,
         isExtra = isExtra,
         extraDate = extraDate,
         repeatMode = if (isExtra) "once" else "weekly"
@@ -202,12 +211,12 @@ suspend fun ActionExecutor.addClass(
         )
     )
 
-    val conflict = checkTimeConflict(activeSemester.id, dayOfWeek, start, end, session.id)
+    val conflict = checkTimeConflict(targetSemester.id, dayOfWeek, start, end, session.id)
     val conflictMsg = if (conflict != null) "\n⚠️ Note: Overlaps with $conflict" else ""
 
     return ActionCard.ConfirmationCard(
         action = "Class Added ✓",
-        detail = "${course.name} · $dayOfWeek $start – $end" +
+        detail = "${course.name} (${targetSemester.name}) · $dayOfWeek $start – $end" +
             (session.room?.let { " · Room $it" } ?: "") +
             (if (isExtra) " (One-time on ${extraDate ?: "today"})" else " (Weekly)") +
             conflictMsg,
@@ -586,12 +595,22 @@ suspend fun ActionExecutor.addCourse(
     shortNameHint: String?,
     professorHint: String?,
     roomHint: String?,
-    credits: Int
+    credits: Int,
+    semesterName: String? = null
 ): ActionCard.ConfirmationCard {
-    val activeSemester = getOrCreateActiveSemester()
-        ?: return ActionCard.ConfirmationCard("No Active Semester", "Please set up a semester first.")
+    val targetSemester = if (!semesterName.isNullOrBlank()) {
+        resolveSemesterByName(semesterName)
+            ?: return ActionCard.ConfirmationCard(
+                action = "Semester Not Found",
+                detail = "Semester \"$semesterName\" doesn't exist yet. Create it first (e.g. \"create new $semesterName\").",
+                icon = "⚠️"
+            )
+    } else {
+        getOrCreateActiveSemester()
+            ?: return ActionCard.ConfirmationCard("No Active Semester", "Please set up a semester first.")
+    }
 
-    val existing = repo.getCoursesBySemester(activeSemester.id)
+    val existing = repo.getCoursesBySemester(targetSemester.id)
     val name = nameHint?.ifBlank { null } ?: "New Course ${existing.size + 1}"
     val shortName = shortNameHint ?: name.split(" ").mapNotNull { it.firstOrNull()?.uppercase() }.joinToString("").take(6)
     val color = vibrantColors[existing.size % vibrantColors.size]
@@ -604,14 +623,126 @@ suspend fun ActionExecutor.addCourse(
         credits = credits.coerceIn(1, 10),
         room = roomHint ?: "TBA",
         color = color,
-        semesterId = activeSemester.id,
+        semesterId = targetSemester.id,
         minAttendanceRequirement = 75
     )
     repo.insertCourse(course)
 
     return ActionCard.ConfirmationCard(
         action = "Course Added ✓",
-        detail = "${course.name} (${course.shortName}) · ${course.credits} Credits · 75% Target"
+        detail = "${course.name} (${course.shortName}) in ${targetSemester.name} · ${course.credits} Credits · 75% Target"
+    )
+}
+
+suspend fun ActionExecutor.createSemester(
+    nameHint: String,
+    startDateHint: String? = null,
+    endDateHint: String? = null,
+    activate: Boolean = true
+): ActionCard.ConfirmationCard {
+    val cleanName = nameHint.trim().ifBlank { return ActionCard.ConfirmationCard("Missing Name", "Please provide a semester name.", "⚠️") }
+    val existing = resolveSemesterByName(cleanName)
+    if (existing != null) {
+        val previous = repo.getActiveSemester()
+        if (activate && previous?.id != existing.id) {
+            repo.setActiveSemester(existing.id)
+            if (previous != null) {
+                undoStack.push(UndoAction.SwitchedSemester(previous.id, previous.name, existing.name))
+            }
+            return ActionCard.ConfirmationCard(
+                action = "Switched to ${existing.name} ✓",
+                detail = "'${existing.name}' already exists (${existing.startDate} to ${existing.endDate}), so I switched to it instead of creating a duplicate.",
+                icon = "📚",
+                canUndo = previous != null
+            )
+        }
+        return ActionCard.ConfirmationCard(
+            action = "Semester Already Exists",
+            detail = "'${existing.name}' (${existing.startDate} to ${existing.endDate}) is already available${if (existing.isActive) " and active" else ""}.",
+            icon = "ℹ️"
+        )
+    }
+
+    val previousActive = repo.getActiveSemester()
+    val today = LocalDate.now()
+    val start = startDateHint?.takeIf { it.isNotBlank() }?.let { parseFlexibleDate(it) } ?: today
+    val end = endDateHint?.takeIf { it.isNotBlank() }?.let { parseFlexibleDate(it) } ?: start.plusMonths(6)
+    val (actualStart, actualEnd) = if (end.isBefore(start)) start to start.plusMonths(6) else start to end
+
+    val newSem = Semester(
+        id = UUID.randomUUID().toString(),
+        name = cleanName,
+        startDate = actualStart.toString(),
+        endDate = actualEnd.toString(),
+        isActive = false
+    )
+    repo.insertSemester(newSem)
+    if (activate) {
+        repo.setActiveSemester(newSem.id)
+    }
+    undoStack.push(UndoAction.CreatedSemester(newSem.copy(isActive = activate), previousActive?.id))
+    return ActionCard.ConfirmationCard(
+        action = "Semester Created ✓",
+        detail = "'${newSem.name}' (${newSem.startDate} to ${newSem.endDate})${if (activate) " is now your active semester." else " created."}",
+        icon = "🎓",
+        canUndo = true
+    )
+}
+
+suspend fun ActionExecutor.switchSemester(nameHint: String): ActionCard.ConfirmationCard {
+    val clean = nameHint.trim()
+    if (clean.isEmpty()) {
+        return ActionCard.ConfirmationCard("Specify Semester", "Which semester would you like to switch to?", "ℹ️")
+    }
+    val target = resolveSemesterByName(clean)
+    if (target == null) {
+        val available = getAllSemesters().joinToString(", ") { it.name }.ifBlank { "none" }
+        return ActionCard.ConfirmationCard(
+            action = "Semester Not Found",
+            detail = "Couldn't find \"$clean\". Available semesters: $available.",
+            icon = "⚠️"
+        )
+    }
+    val previous = repo.getActiveSemester()
+    if (previous?.id == target.id) {
+        return ActionCard.ConfirmationCard(
+            action = "Already Active",
+            detail = "'${target.name}' is already your active semester.",
+            icon = "ℹ️"
+        )
+    }
+    repo.setActiveSemester(target.id)
+    if (previous != null) {
+        undoStack.push(UndoAction.SwitchedSemester(previous.id, previous.name, target.name))
+    }
+    return ActionCard.ConfirmationCard(
+        action = "Switched Semester ✓",
+        detail = "Now viewing '${target.name}' (${target.startDate} to ${target.endDate}).",
+        icon = "📚",
+        canUndo = previous != null
+    )
+}
+
+suspend fun ActionExecutor.deleteSemester(nameHint: String): ActionCard.ConfirmationCard {
+    val target = resolveSemesterByName(nameHint)
+        ?: return ActionCard.ConfirmationCard("Semester Not Found", "Couldn't find a semester matching \"$nameHint\".", "⚠️")
+    val all = getAllSemesters()
+    if (all.size <= 1) {
+        return ActionCard.ConfirmationCard(
+            action = "Cannot Delete Only Semester",
+            detail = "Create another semester before deleting '${target.name}'.",
+            icon = "⚠️"
+        )
+    }
+    val replacement = all.firstOrNull { it.id != target.id }
+    if (target.isActive && replacement != null) {
+        repo.setActiveSemester(replacement.id)
+    }
+    repo.deleteSemester(target)
+    return ActionCard.ConfirmationCard(
+        action = "Semester Deleted ✓",
+        detail = "Deleted '${target.name}'${if (target.isActive && replacement != null) " and switched to '${replacement.name}'." else "."}",
+        icon = "🗑️"
     )
 }
 
@@ -1122,25 +1253,75 @@ internal suspend fun ActionExecutor.generateRevisionPlanForCourse(
  * skipping exact time collisions, and recording a single undoable batch action.
  */
 
-suspend fun ActionExecutor.batchImportTimetable(inputs: List<BatchClassInput>): ActionCard.ConfirmationCard {
+suspend fun ActionExecutor.batchImportTimetable(
+    inputs: List<BatchClassInput>,
+    targetSemesterName: String? = null,
+    createSemesterIfMissing: Boolean = false,
+    activateSemester: Boolean = true,
+    startDateHint: String? = null,
+    endDateHint: String? = null
+): ActionCard.ConfirmationCard {
     if (inputs.isEmpty()) {
         return ActionCard.ConfirmationCard("Nothing to Import", "Provide at least one class entry.", "ℹ️")
     }
-    val activeSemester = getOrCreateActiveSemester()
-        ?: return ActionCard.ConfirmationCard("No Active Semester", "Please set up a semester first.", "⚠️")
+    val previousActive = repo.getActiveSemester()
+    var createdSemester: Semester? = null
+    val targetSemester: Semester = if (!targetSemesterName.isNullOrBlank()) {
+        val existingSem = resolveSemesterByName(targetSemesterName)
+        if (existingSem != null) {
+            if (activateSemester && previousActive?.id != existingSem.id) {
+                repo.setActiveSemester(existingSem.id)
+            }
+            existingSem
+        } else if (createSemesterIfMissing) {
+            val today = LocalDate.now()
+            val start = startDateHint?.takeIf { it.isNotBlank() }?.let { parseFlexibleDate(it) } ?: today
+            val end = endDateHint?.takeIf { it.isNotBlank() }?.let { parseFlexibleDate(it) } ?: start.plusMonths(6)
+            val (actualStart, actualEnd) = if (end.isBefore(start)) start to start.plusMonths(6) else start to end
+            val newSem = Semester(
+                id = UUID.randomUUID().toString(),
+                name = targetSemesterName.trim(),
+                startDate = actualStart.toString(),
+                endDate = actualEnd.toString(),
+                isActive = false
+            )
+            repo.insertSemester(newSem)
+            if (activateSemester) {
+                repo.setActiveSemester(newSem.id)
+            }
+            createdSemester = newSem.copy(isActive = activateSemester)
+            newSem
+        } else {
+            return ActionCard.ConfirmationCard(
+                action = "Semester Not Found",
+                detail = "Semester \"$targetSemesterName\" does not exist yet. Say \"create new $targetSemesterName and import\" to create it first.",
+                icon = "⚠️"
+            )
+        }
+    } else {
+        previousActive ?: getOrCreateActiveSemester()
+            ?: return ActionCard.ConfirmationCard("No Active Semester", "Please set up a semester first.", "⚠️")
+    }
 
     val inserted = mutableListOf<ClassSession>()
+    val createdCourses = mutableListOf<Course>()
     val createdCourseNames = mutableListOf<String>()
     val skippedConflicts = mutableListOf<String>()
-    val existingCourseIds = repo.getCoursesBySemester(activeSemester.id).map { it.id }.toMutableSet()
+    val existingCourseIds = repo.getCoursesBySemester(targetSemester.id).map { it.id }.toMutableSet()
 
     for (entry in inputs) {
         val cleanName = entry.courseName.trim()
         if (cleanName.isBlank()) continue
 
-        val course = getOrCreateCourse(cleanName, entry.room) ?: continue
+        val (course, wasCreated) = getOrCreateCourseInSemester(
+            semesterId = targetSemester.id,
+            courseHint = cleanName,
+            shortNameHint = entry.shortName,
+            professorHint = entry.professor,
+            roomHint = entry.room
+        )
         var resolvedCourse = course
-        if (existingCourseIds.add(course.id)) {
+        if (wasCreated || existingCourseIds.add(course.id)) {
             val updated = course.copy(
                 shortName = entry.shortName?.trim()?.takeIf { it.isNotBlank() } ?: course.shortName,
                 professor = entry.professor?.trim()?.takeIf { it.isNotBlank() } ?: course.professor
@@ -1149,15 +1330,16 @@ suspend fun ActionExecutor.batchImportTimetable(inputs: List<BatchClassInput>): 
                 repo.updateCourse(updated)
                 resolvedCourse = updated
             }
+            createdCourses += resolvedCourse
             createdCourseNames += resolvedCourse.shortName
         }
 
         val dayName = normalizeDayName(entry.dayOfWeek)
         val start = normalizeHhMm(entry.startTime, "09:00")
         val end = normalizeHhMm(entry.endTime, addMinutes(start, 60))
-        val conflict = checkTimeConflict(activeSemester.id, dayName, start, end)
+        val conflict = checkTimeConflict(targetSemester.id, dayName, start, end)
         if (conflict != null) {
-            skippedConflicts += "${resolvedCourse.shortName} $dayName $start (clashes with $conflict)"
+            skippedConflicts += "${resolvedCourse.shortName} ${dayName.take(3)} $start (clashes with $conflict)"
             continue
         }
 
@@ -1170,7 +1352,7 @@ suspend fun ActionExecutor.batchImportTimetable(inputs: List<BatchClassInput>): 
             endTime = end,
             room = entry.room?.trim()?.takeIf { it.isNotBlank() }
                 ?: resolvedCourse.room.takeIf { it.isNotBlank() && !it.equals("TBA", ignoreCase = true) },
-            semesterId = activeSemester.id,
+            semesterId = targetSemester.id,
             isExtra = isOnce,
             extraDate = if (isOnce) parseFlexibleDate(entry.dayOfWeek)?.toString() ?: LocalDate.now().toString() else null,
             repeatMode = if (isOnce) "once" else "weekly"
@@ -1179,20 +1361,36 @@ suspend fun ActionExecutor.batchImportTimetable(inputs: List<BatchClassInput>): 
         inserted += session
     }
 
-    if (inserted.isNotEmpty()) {
-        undoStack.push(UndoAction.BatchAddedClasses(inserted, "${inserted.size} imported slots"))
+    if (inserted.isNotEmpty() || createdSemester != null || createdCourses.isNotEmpty()) {
+        undoStack.push(
+            UndoAction.BatchAddedClasses(
+                sessions = inserted,
+                description = "${inserted.size} imported slots in ${targetSemester.name}",
+                createdCourses = createdCourses,
+                createdSemester = createdSemester,
+                previousActiveSemesterId = previousActive?.id
+            )
+        )
     }
 
     val detail = buildString {
-        append("Added ${inserted.size} class session(s)")
+        if (createdSemester != null) append("Created '${targetSemester.name}' · ")
+        append("Added ${inserted.size} class session(s) to '${targetSemester.name}'")
         if (createdCourseNames.isNotEmpty()) append(" · Created ${createdCourseNames.distinct().joinToString(", ")}")
-        if (skippedConflicts.isNotEmpty()) append(" · Skipped ${skippedConflicts.size} conflict(s)")
+        if (skippedConflicts.isNotEmpty()) {
+            append(" · Skipped ${skippedConflicts.size} conflict(s)")
+            val sample = skippedConflicts.take(3).joinToString("; ")
+            append(" ($sample${if (skippedConflicts.size > 3) ", ..." else ""})")
+            if (inserted.isEmpty()) {
+                append("\nTip: Ask to \"create new semester and import\" to keep them separate from '${targetSemester.name}'.")
+            }
+        }
     }
     return ActionCard.ConfirmationCard(
         action = if (inserted.isNotEmpty()) "Timetable Imported ✓" else "Import Skipped Conflicts",
         detail = detail,
         icon = if (inserted.isNotEmpty()) "📅" else "⚠️",
-        canUndo = inserted.isNotEmpty()
+        canUndo = inserted.isNotEmpty() || createdSemester != null || createdCourses.isNotEmpty()
     )
 }
 

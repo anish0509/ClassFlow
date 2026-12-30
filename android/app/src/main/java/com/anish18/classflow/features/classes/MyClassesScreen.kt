@@ -61,6 +61,8 @@ import com.anish18.classflow.core.designsystem.components.parseMinutesFromTimeSt
 import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberLayerBackdrop
 import com.anish18.classflow.core.designsystem.glass.engine.backdrops.rememberCombinedBackdrop
 import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
+import com.anish18.classflow.core.designsystem.layout.LocalClassFlowLayoutSpec
+import com.anish18.classflow.core.designsystem.layout.responsiveMaxWidth
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.anish18.classflow.core.designsystem.theme.*
 import kotlinx.coroutines.delay
@@ -210,19 +212,27 @@ fun MyClassesScreen(
     val scrollEdgeProgress = headerState.scrollEdgeProgress
     val navTitleVisible = headerState.navTitleVisible
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        val layoutSpec = LocalClassFlowLayoutSpec.current
         val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val columnCount = layoutSpec.courseGridColumns.coerceAtLeast(1)
+        val courseRows = remember(courses, columnCount) { courses.chunked(columnCount) }
+
         // Main Scrollable Screen Content
         LazyColumn(
             state = listState,
             modifier = modifier
-                .fillMaxSize()
+                .responsiveMaxWidth(layoutSpec.wideContentMaxWidth)
+                .fillMaxHeight()
                 .layerBackdrop(classesContentBackdrop),
             contentPadding = PaddingValues(
                 top = statusBarHeight + 10.dp,
-                bottom = 130.dp,
-                start = 16.dp,
-                end = 16.dp
+                bottom = layoutSpec.bottomScrollPadding,
+                start = layoutSpec.horizontalPadding,
+                end = layoutSpec.horizontalPadding
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -235,7 +245,7 @@ fun MyClassesScreen(
                 ) {
                     Text(
                         text = "My Courses",
-                        fontSize = 32.sp,
+                        fontSize = layoutSpec.largeTitleFontSize,
                         fontWeight = FontWeight.Bold,
                         fontFamily = InterFontFamily,
                         color = TextPrimary,
@@ -280,50 +290,65 @@ fun MyClassesScreen(
                 }
             }
 
-                itemsIndexed(courses, key = { _, course -> course.id }) { index, course ->
-                    val courseSemester = course.semesterId?.let { semestersById[it] } ?: activeSemester
-                    val courseClasses = remember(classesByCourseId, course.id) {
-                        classesByCourseId[course.id].orEmpty()
-                    }
-                    val courseAttendanceLogs = remember(courseClasses, attendanceByCourseId, course.id) {
-                        val sessionIds = courseClasses.map { it.id }.toSet()
-                        attendanceByCourseId[course.id].orEmpty().filter {
-                            (it.classId != null && it.classId in sessionIds) || it.classId == null
+            itemsIndexed(
+                items = courseRows,
+                key = { _, row -> row.joinToString("_") { it.id } }
+            ) { rowIndex, rowCourses ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateItem(
+                            placementSpec = spring(
+                                stiffness = Spring.StiffnessLow,
+                                dampingRatio = Spring.DampingRatioMediumBouncy
+                            )
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    rowCourses.forEachIndexed { colIndex, course ->
+                        val itemIndex = rowIndex * columnCount + colIndex
+                        val courseSemester = course.semesterId?.let { semestersById[it] } ?: activeSemester
+                        val courseClasses = remember(classesByCourseId, course.id) {
+                            classesByCourseId[course.id].orEmpty()
+                        }
+                        val courseAttendanceLogs = remember(courseClasses, attendanceByCourseId, course.id) {
+                            val sessionIds = courseClasses.map { it.id }.toSet()
+                            attendanceByCourseId[course.id].orEmpty().filter {
+                                (it.classId != null && it.classId in sessionIds) || it.classId == null
+                            }
+                        }
+                        val attendanceStats = remember(courseClasses, courseAttendanceLogs, courseSemester, holidays, today, nowTime.hour, nowTime.minute) {
+                            computeCourseAttendanceStats(
+                                courseClasses = courseClasses,
+                                courseAttendanceLogs = courseAttendanceLogs,
+                                courseSemester = courseSemester,
+                                holidays = holidays,
+                                today = today,
+                                nowTime = nowTime
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .liquidCascadeItem(index = itemIndex, key = courses.size)
+                        ) {
+                            CourseAttendanceGlassCard(
+                                course = course,
+                                attended = attendanceStats.attended,
+                                held = attendanceStats.held,
+                                percentage = attendanceStats.percentage,
+                                targetGoal = course.minAttendanceRequirement ?: 75,
+                                onClick = { onCourseClick(course.id) }
+                            )
                         }
                     }
-                    val attendanceStats = remember(courseClasses, courseAttendanceLogs, courseSemester, holidays, today, nowTime.hour, nowTime.minute) {
-                        computeCourseAttendanceStats(
-                            courseClasses = courseClasses,
-                            courseAttendanceLogs = courseAttendanceLogs,
-                            courseSemester = courseSemester,
-                            holidays = holidays,
-                            today = today,
-                            nowTime = nowTime
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .liquidCascadeItem(index = index, key = courses.size)
-                            .animateItem(
-                                placementSpec = spring(
-                                    stiffness = Spring.StiffnessLow,
-                                    dampingRatio = Spring.DampingRatioMediumBouncy
-                                )
-                            )
-                    ) {
-                        CourseAttendanceGlassCard(
-                            course = course,
-                            attended = attendanceStats.attended,
-                            held = attendanceStats.held,
-                            percentage = attendanceStats.percentage,
-                            targetGoal = course.minAttendanceRequirement ?: 75,
-                            onClick = { onCourseClick(course.id) }
-                        )
+                    repeat(columnCount - rowCourses.size) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
+        }
 
             CupertinoTopAppBar(
                 title = "My Courses",

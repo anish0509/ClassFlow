@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -88,6 +89,8 @@ import com.anish18.classflow.core.designsystem.components.LocalLiquidGlassBackdr
 import com.anish18.classflow.core.designsystem.components.liquidGlassButtonInput
 import com.anish18.classflow.core.designsystem.components.rememberLiquidGlassButtonMotion
 import com.anish18.classflow.core.designsystem.components.toLiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.layout.LocalClassFlowLayoutSpec
+import com.anish18.classflow.core.designsystem.layout.responsiveMaxWidth
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlass
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
 import com.anish18.classflow.core.designsystem.glass.agsl.drawLiquidGlass
@@ -449,18 +452,22 @@ fun CourseDetailsScreen(
                 LocalBackdrop provides screenBackdrop,
                 LocalLiquidGlassBackdrop provides liquidContentBackdrop
             ) {
+            val layoutSpec = LocalClassFlowLayoutSpec.current
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .layerBackdrop(contentBackdrop)
-                    .background(DarkBackground)
+                    .background(DarkBackground),
+                contentAlignment = Alignment.TopCenter
             ) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .responsiveMaxWidth(layoutSpec.contentMaxWidth)
+                    .fillMaxHeight(),
                 contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
+                    start = layoutSpec.horizontalPadding,
+                    end = layoutSpec.horizontalPadding,
                     top = if (isModalSheet) 56.dp else statusBarHeight + 62.dp,
                     bottom = navBarBottom + 30.dp
                 ),

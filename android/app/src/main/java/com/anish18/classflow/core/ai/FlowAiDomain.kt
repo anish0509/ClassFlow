@@ -57,7 +57,9 @@ enum class PendingActionKind {
     DECLARE_HOLIDAY_RANGE,
     BATCH_IMPORT_TIMETABLE,
     SAVE_SYLLABUS_TOPICS,
-    UPDATE_COURSE_SETTINGS
+    UPDATE_COURSE_SETTINGS,
+    CREATE_SEMESTER,
+    DELETE_SEMESTER
 }
 
 // ── Message ───────────────────────────────────────────────────────────────────
@@ -95,6 +97,7 @@ sealed class UserIntent {
     object QueryDailyBriefing : UserIntent()
     data class QuerySyllabusStatus(val courseHint: String? = null) : UserIntent()
     object QueryHolidays : UserIntent()
+    object QuerySemesters : UserIntent()
 
     // Mutations
     data class AddTask(
@@ -199,6 +202,13 @@ sealed class UserIntent {
     data class CompleteExam(val titleHint: String) : UserIntent()
     data class DeleteExam(val titleHint: String) : UserIntent()
     data class SaveSyllabusText(val courseHint: String?, val rawTopicsText: String) : UserIntent()
+    data class CreateSemester(
+        val name: String,
+        val startDateHint: String? = null,
+        val endDateHint: String? = null,
+        val makeActive: Boolean = true
+    ) : UserIntent()
+    data class SwitchSemester(val nameHint: String) : UserIntent()
 
     // Meta & App Scope
     data class OffTopic(val rawText: String, val category: String? = null) : UserIntent()

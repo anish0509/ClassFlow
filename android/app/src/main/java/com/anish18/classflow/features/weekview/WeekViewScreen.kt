@@ -80,6 +80,7 @@ import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackS
 import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FloatingChromeDepthShadow
 import com.anish18.classflow.core.designsystem.glass.agsl.shapes.LiquidCapsule
 import com.anish18.classflow.core.designsystem.icons.AppIcons
+import com.anish18.classflow.core.designsystem.layout.LocalClassFlowLayoutSpec
 import com.anish18.classflow.core.designsystem.theme.*
 import kotlinx.coroutines.launch
 import java.io.File
@@ -276,6 +277,7 @@ fun WeekViewScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        val layoutSpec = LocalClassFlowLayoutSpec.current
         val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val isDark = ThemeState.isDark
 
@@ -291,7 +293,7 @@ fun WeekViewScreen(
                     .layerBackdrop(weekContentBackdrop)
             ) {
                 val totalWidth = maxWidth
-                val timelineWidth = 44.dp
+                val timelineWidth = layoutSpec.timeAxisWidth
                 val contentWidth = totalWidth - timelineWidth
 
                 Row(
@@ -1637,6 +1639,8 @@ fun WeekViewScreen(
                 onDismissRequest = { selectedTaskForDetail = null },
                 title = activeTask.title,
                 avoidNavBar = true,
+                containerColor = liquidIosSheetBackground(),
+                solidContainer = true,
                 backdrop = combinedBackdrop
             ) {
                 Column(
@@ -1829,7 +1833,7 @@ fun WeekViewScreen(
     }
 }
 
-private sealed interface WeekGridItem {
+internal sealed interface WeekGridItem {
     val id: String
     val startMin: Int
     val endMin: Int
@@ -1856,309 +1860,3 @@ private sealed interface WeekGridItem {
     ) : WeekGridItem
 }
 
-private data class WeekPlacedItem(
-    val item: WeekGridItem,
-    val columnIndex: Int,
-    val laneCount: Int
-)
-
-private fun layoutWeekDayItems(items: List<WeekGridItem>): List<WeekPlacedItem> {
-    if (items.isEmpty()) return emptyList()
-    val sorted = items.sortedWith(compareBy<WeekGridItem>({ it.startMin }, { it.endMin }, { it.id }))
-    val result = mutableListOf<WeekPlacedItem>()
-
-    val clusters = mutableListOf<List<WeekGridItem>>()
-    var currentCluster = mutableListOf<WeekGridItem>()
-    var clusterEnd = Int.MIN_VALUE
-
-    for (item in sorted) {
-        if (currentCluster.isEmpty()) {
-            currentCluster.add(item)
-            clusterEnd = item.endMin
-        } else if (item.startMin < clusterEnd) {
-            currentCluster.add(item)
-            clusterEnd = maxOf(clusterEnd, item.endMin)
-        } else {
-            clusters.add(currentCluster)
-            currentCluster = mutableListOf(item)
-            clusterEnd = item.endMin
-        }
-    }
-    if (currentCluster.isNotEmpty()) {
-        clusters.add(currentCluster)
-    }
-
-    for (cluster in clusters) {
-        val laneEnds = mutableListOf<Int>()
-        val assigned = mutableListOf<Pair<WeekGridItem, Int>>()
-        for (item in cluster) {
-            var laneIndex = -1
-            for (i in laneEnds.indices) {
-                if (laneEnds[i] <= item.startMin) {
-                    laneIndex = i
-                    laneEnds[i] = item.endMin
-                    break
-                }
-            }
-            if (laneIndex == -1) {
-                laneIndex = laneEnds.size
-                laneEnds.add(item.endMin)
-            }
-            assigned.add(item to laneIndex)
-        }
-        val laneCount = laneEnds.size.coerceAtLeast(1)
-        for ((item, laneIdx) in assigned) {
-            result.add(WeekPlacedItem(item = item, columnIndex = laneIdx, laneCount = laneCount))
-        }
-    }
-
-    return result
-}
-
-private fun timeToMinutes(timeStr: String): Int {
-    return try {
-        val cleanTime = timeStr.trim()
-        val parts = cleanTime.split(":")
-        var hours = parts[0].toInt()
-
-        val secondPart = parts[1]
-        val minutes = secondPart.filter { it.isDigit() }.toInt()
-
-        if (cleanTime.contains("PM", ignoreCase = true)) {
-            if (hours < 12) {
-                hours += 12
-            }
-        } else if (cleanTime.contains("AM", ignoreCase = true)) {
-            if (hours == 12) {
-                hours = 0
-            }
-        }
-        hours * 60 + minutes
-    } catch (e: Exception) {
-        0
-    }
-}
-
-private fun captureAndShareScreenshot(context: Context, view: View, bounds: Rect?) {
-    try {
-        fun Context.findActivity(): Activity? = when (this) {
-            is Activity -> this
-            is ContextWrapper -> baseContext.findActivity()
-            else -> null
-        }
-
-        val activity = context.findActivity()
-        if (activity == null) {
-            Toast.makeText(context, "Could not find Activity", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val window = activity.window
-
-        val density = context.resources.displayMetrics.density
-        val bottomBarHeightPx = (74 * density).toInt()
-        val navBarInsets = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            view.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.navigationBars())?.bottom ?: 0
-        } else {
-            @Suppress("DEPRECATION")
-            view.rootWindowInsets?.stableInsetBottom ?: 0
-        }
-        val cropBottomAmount = bottomBarHeightPx + navBarInsets
-
-        val rect = if (bounds != null) {
-            val cropBottom = (bounds.bottom - cropBottomAmount).toInt()
-            android.graphics.Rect(
-                bounds.left.toInt(),
-                bounds.top.toInt(),
-                bounds.right.toInt(),
-                maxOf(bounds.top.toInt() + 10, cropBottom)
-            )
-        } else {
-            val locationOfViewInWindow = IntArray(2)
-            view.getLocationInWindow(locationOfViewInWindow)
-            val fullHeight = view.height - cropBottomAmount
-            android.graphics.Rect(
-                locationOfViewInWindow[0],
-                locationOfViewInWindow[1],
-                locationOfViewInWindow[0] + view.width,
-                locationOfViewInWindow[1] + maxOf(10, fullHeight)
-            )
-        }
-
-        val width = rect.width()
-        val height = rect.height()
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-
-        PixelCopy.request(
-            window,
-            rect,
-            bitmap,
-            { copyResult ->
-                if (copyResult == PixelCopy.SUCCESS) {
-                    saveAndShare(context, bitmap)
-                } else {
-                    fallbackCaptureAndShare(context, view, bounds)
-                }
-            },
-            Handler(Looper.getMainLooper())
-        )
-    } catch (e: Exception) {
-        android.util.Log.e("WeekViewScreen", "Failed screenshot capture", e)
-        fallbackCaptureAndShare(context, view, bounds)
-    }
-}
-
-private fun fallbackCaptureAndShare(context: Context, view: View, bounds: Rect?) {
-    try {
-        val fullBitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(fullBitmap)
-        view.draw(canvas)
-
-        val density = context.resources.displayMetrics.density
-        val bottomBarHeightPx = (74 * density).toInt()
-        val navBarInsets = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            view.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.navigationBars())?.bottom ?: 0
-        } else {
-            @Suppress("DEPRECATION")
-            view.rootWindowInsets?.stableInsetBottom ?: 0
-        }
-        val cropBottomAmount = bottomBarHeightPx + navBarInsets
-
-        val croppedBitmap = if (bounds != null) {
-            val cropBottom = (bounds.bottom - cropBottomAmount).toInt()
-            val left = bounds.left.toInt().coerceIn(0, view.width - 1)
-            val top = bounds.top.toInt().coerceIn(0, view.height - 1)
-            val right = bounds.right.toInt().coerceIn(left + 1, view.width)
-            val bottom = cropBottom.coerceIn(top + 1, view.height)
-            Bitmap.createBitmap(fullBitmap, left, top, right - left, bottom - top)
-        } else {
-            val croppedHeight = (view.height - cropBottomAmount).coerceIn(1, view.height)
-            Bitmap.createBitmap(fullBitmap, 0, 0, view.width, croppedHeight)
-        }
-
-        saveAndShare(context, croppedBitmap)
-    } catch (e: Exception) {
-        android.util.Log.e("WeekViewScreen", "Fallback capture failed", e)
-        Toast.makeText(context, "Failed to capture schedule", Toast.LENGTH_SHORT).show()
-    }
-}
-
-private fun saveAndShare(context: Context, bitmap: Bitmap) {
-    try {
-        val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val imageFile = File(exportDir, "week_schedule.png")
-        FileOutputStream(imageFile).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-        }
-
-        val contentUri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            imageFile
-        )
-
-        if (contentUri != null) {
-            val shareIntent = Intent().apply {
-                action = Intent.ACTION_SEND
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                putExtra(Intent.EXTRA_STREAM, contentUri)
-                type = "image/png"
-            }
-            context.startActivity(Intent.createChooser(shareIntent, "Share Week Schedule"))
-        }
-    } catch (e: Exception) {
-        android.util.Log.e("WeekViewScreen", "Failed saving or sharing screenshot", e)
-        Toast.makeText(context, "Failed to share schedule image", Toast.LENGTH_SHORT).show()
-    }
-}
-
-@Composable
-private fun WeekViewModePillContent(
-    icon: ImageVector,
-    isDark: Boolean
-) {
-    val contentTint = if (isDark) Color.White.copy(alpha = 0.94f) else Color(0xFF1C1C1E)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = contentTint,
-            modifier = Modifier.size(16.5.dp)
-        )
-        Icon(
-            imageVector = Icons.Default.KeyboardArrowDown,
-            contentDescription = null,
-            tint = if (isDark) Color.White.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.55f),
-            modifier = Modifier.size(14.dp)
-        )
-    }
-}
-
-private data class WeekBlockStyle(
-    val fill: Color,
-    val border: Color,
-    val stripe: Color,
-    val title: Color,
-    val expandedTitle: Color,
-    val subtitle: Color
-)
-
-private fun weekBlockStyle(
-    baseColor: Color,
-    isDark: Boolean,
-    isSuspended: Boolean,
-    isEmphasizedBorder: Boolean = false
-): WeekBlockStyle {
-    val hsv = FloatArray(3)
-    android.graphics.Color.colorToHSV(baseColor.toArgb(), hsv)
-    val hue = hsv[0]
-    val origSat = hsv[1]
-    val origVal = hsv[2]
-    val isChromatic = origSat > 0.12f
-
-    return if (isDark) {
-        val accentSat = if (isChromatic) (origSat * 1.06f).coerceIn(0.52f, 0.94f) else origSat
-        val accentVal = origVal.coerceAtLeast(0.92f)
-        val accent = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, accentSat, accentVal)))
-        val fill = lerp(Color(0xFF101013), accent, if (isSuspended) 0.11f else 0.25f)
-        val borderAlpha = when {
-            isEmphasizedBorder -> 0.78f
-            isSuspended -> 0.28f
-            else -> 0.46f
-        }
-        val title = lerp(accent, Color.White, 0.36f).copy(alpha = if (isSuspended) 0.60f else 1f)
-        WeekBlockStyle(
-            fill = fill,
-            border = accent.copy(alpha = borderAlpha),
-            stripe = accent.copy(alpha = if (isSuspended) 0.48f else 0.98f),
-            title = title,
-            expandedTitle = Color.White.copy(alpha = if (isSuspended) 0.62f else 0.96f),
-            subtitle = Color.White.copy(alpha = if (isSuspended) 0.45f else 0.78f)
-        )
-    } else {
-        val accentSat = if (isChromatic) (origSat * 1.04f).coerceIn(0.45f, 0.92f) else origSat
-        val accentVal = origVal.coerceAtMost(0.86f)
-        val accent = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, accentSat, accentVal)))
-        val fill = lerp(Color.White, accent, if (isSuspended) 0.08f else 0.15f)
-        val borderAlpha = when {
-            isEmphasizedBorder -> 0.68f
-            isSuspended -> 0.22f
-            else -> 0.34f
-        }
-        val titleSat = if (isChromatic) origSat.coerceAtLeast(0.62f) else origSat
-        val titleVal = origVal.coerceAtMost(0.46f)
-        val title = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, titleSat, titleVal)))
-            .copy(alpha = if (isSuspended) 0.58f else 1f)
-        WeekBlockStyle(
-            fill = fill,
-            border = accent.copy(alpha = borderAlpha),
-            stripe = accent.copy(alpha = if (isSuspended) 0.45f else 0.95f),
-            title = title,
-            expandedTitle = Color(0xFF111113).copy(alpha = if (isSuspended) 0.58f else 0.95f),
-            subtitle = lerp(title, Color(0xFF1C1C1E), 0.35f).copy(alpha = if (isSuspended) 0.45f else 0.78f)
-        )
-    }
-}

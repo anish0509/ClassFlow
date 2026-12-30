@@ -63,6 +63,12 @@ internal object GeminiRestClient {
                     JSONArray().put(JSONObject().put("functionDeclarations", functionDeclarations))
                 )
             }
+            put(
+                "generationConfig",
+                JSONObject()
+                    .put("temperature", 0.25)
+                    .put("maxOutputTokens", 4096)
+            )
         }
 
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {

@@ -174,6 +174,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.anish18.classflow.core.designsystem.components.WheelDatePickerContent
 import com.anish18.classflow.core.designsystem.components.WheelDatePickerInline
 import com.anish18.classflow.core.designsystem.components.iosClickable
+import com.anish18.classflow.core.designsystem.layout.LocalClassFlowLayoutSpec
+import com.anish18.classflow.core.designsystem.layout.responsiveMaxWidth
 import com.anish18.classflow.core.designsystem.theme.*
 import java.io.File
 import com.anish18.classflow.core.alarm.NotificationHelper
@@ -494,7 +496,10 @@ fun SettingsScreen(
     ) { page ->
         when (page) {
             SettingsPage.MAIN -> {
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
                     val q = searchQuery.trim().lowercase()
                     val showAll = q.isEmpty()
                     val headerState = rememberInlineLargeTitleState(mainScrollState)
@@ -510,24 +515,26 @@ fun SettingsScreen(
                     CompositionLocalProvider(
                         LocalOverscrollConfiguration provides null
                     ) {
+                        val layoutSpec = LocalClassFlowLayoutSpec.current
                         val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
                         LazyColumn(
                             state = mainScrollState,
                             modifier = modifier
-                                .fillMaxSize()
+                                .responsiveMaxWidth(layoutSpec.contentMaxWidth)
+                                .fillMaxHeight()
                                 .layerBackdrop(mainContentBackdrop, captureEnabled = mainNeedsCapture),
                             contentPadding = PaddingValues(
                                 top = statusBarHeight + 10.dp,
-                                bottom = if (imeBottom > 0.dp) imeBottom + 70.dp else 130.dp,
-                                start = 16.dp,
-                                end = 16.dp
+                                bottom = if (imeBottom > 0.dp) imeBottom + 70.dp else layoutSpec.bottomScrollPadding,
+                                start = layoutSpec.horizontalPadding,
+                                end = layoutSpec.horizontalPadding
                             ),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             item(key = "settings_navigation_title") {
                                 Text(
                                     text = "Settings",
-                                    fontSize = 32.sp,
+                                    fontSize = layoutSpec.largeTitleFontSize,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = InterFontFamily,
                                     color = TextPrimary,
@@ -2229,7 +2236,9 @@ fun SettingsScreen(
     LiquidDialog(
         visible = showShareDialog,
         onDismissRequest = { showShareDialog = false },
-        title = "Share Timetable"
+        title = "Share Timetable",
+        containerColor = liquidIosSheetBackground(),
+        solidContainer = true
     ) {
             Column(
                 modifier = Modifier
@@ -2300,7 +2309,9 @@ fun SettingsScreen(
     LiquidDialog(
         visible = showImportDialog,
         onDismissRequest = { showImportDialog = false },
-        title = "Import Timetable"
+        title = "Import Timetable",
+        containerColor = liquidIosSheetBackground(),
+        solidContainer = true
     ) {
             Column(
                 modifier = Modifier
@@ -2387,7 +2398,9 @@ fun SettingsScreen(
     LiquidDialog(
         visible = showQrCodeDisplay && qrBitmap != null,
         onDismissRequest = { showQrCodeDisplay = false },
-        title = "Semester QR Code"
+        title = "Semester QR Code",
+        containerColor = liquidIosSheetBackground(),
+        solidContainer = true
     ) {
              Column(
                  modifier = Modifier
@@ -2445,7 +2458,9 @@ fun SettingsScreen(
     LiquidDialog(
         visible = showDndPermissionDialog,
         onDismissRequest = { showDndPermissionDialog = false },
-        title = "Do Not Disturb Access"
+        title = "Do Not Disturb Access",
+        containerColor = liquidIosSheetBackground(),
+        solidContainer = true
     ) {
         Column(
             modifier = Modifier

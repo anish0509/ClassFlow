@@ -161,24 +161,87 @@ internal fun Modifier.iosSpringClickable(
 
 
 private val MarkdownHeadingRegex = Regex("""(?m)^#{1,4}\s+(.+)$""")
+private val MarkdownRuleRegex = Regex("""^(\s*[-*_]\s*){3,}$""")
 private val MarkdownSpanRegex = Regex("""\*\*(.+?)\*\*|~~(.+?)~~|`([^`]+)`|\*([^*\n]+)\*""")
+
+internal sealed interface MarkdownBlock {
+    data class TextBlock(val text: String) : MarkdownBlock
+    data class CodeBlock(val code: String) : MarkdownBlock
+    data object Divider : MarkdownBlock
+}
+
+internal fun parseMarkdownBlocks(raw: String): List<MarkdownBlock> {
+    val lines = raw.lines()
+    val blocks = mutableListOf<MarkdownBlock>()
+    val textBuffer = mutableListOf<String>()
+    val codeBuffer = mutableListOf<String>()
+    var inCodeFence = false
+
+    fun flushText() {
+        val joined = textBuffer.joinToString("\n").trimEnd('\n')
+        if (joined.isNotBlank()) {
+            blocks.add(MarkdownBlock.TextBlock(joined.trimStart('\n')))
+        }
+        textBuffer.clear()
+    }
+
+    for (line in lines) {
+        val trimmed = line.trim()
+        if (trimmed.startsWith("```")) {
+            if (inCodeFence) {
+                blocks.add(MarkdownBlock.CodeBlock(codeBuffer.joinToString("\n")))
+                codeBuffer.clear()
+                inCodeFence = false
+            } else {
+                flushText()
+                inCodeFence = true
+            }
+            continue
+        }
+        if (inCodeFence) {
+            codeBuffer.add(line)
+            continue
+        }
+        if (MarkdownRuleRegex.matches(trimmed)) {
+            flushText()
+            if (blocks.lastOrNull() != MarkdownBlock.Divider) {
+                blocks.add(MarkdownBlock.Divider)
+            }
+            continue
+        }
+        textBuffer.add(line)
+    }
+    if (inCodeFence && codeBuffer.isNotEmpty()) {
+        blocks.add(MarkdownBlock.CodeBlock(codeBuffer.joinToString("\n")))
+    } else {
+        flushText()
+    }
+    return blocks
+}
 
 internal fun buildMarkdownAnnotatedString(raw: String): androidx.compose.ui.text.AnnotatedString {
     val lines = raw.lines()
     val builder = androidx.compose.ui.text.AnnotatedString.Builder()
     lines.forEachIndexed { lineIdx, line ->
-        val headingMatch = MarkdownHeadingRegex.matchEntire(line.trimStart())
-        if (headingMatch != null) {
-            builder.pushStyle(
-                androidx.compose.ui.text.SpanStyle(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.5.sp
+        val trimmed = line.trim()
+        val headingMatch = MarkdownHeadingRegex.matchEntire(trimmed)
+        when {
+            headingMatch != null -> {
+                builder.pushStyle(
+                    androidx.compose.ui.text.SpanStyle(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.5.sp
+                    )
                 )
-            )
-            appendStyledInlineMarkdown(builder, headingMatch.groupValues[1])
-            builder.pop()
-        } else {
-            appendStyledInlineMarkdown(builder, line)
+                appendStyledInlineMarkdown(builder, headingMatch.groupValues[1])
+                builder.pop()
+            }
+            MarkdownRuleRegex.matches(trimmed) -> {
+                // Skip literal rule characters when rendered as plain annotated text.
+            }
+            else -> {
+                appendStyledInlineMarkdown(builder, line)
+            }
         }
         if (lineIdx < lines.lastIndex) builder.append("\n")
     }

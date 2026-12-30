@@ -24,6 +24,8 @@
 		CF4000000000000000000001 /* FlowAiModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3000000000000000000001 /* FlowAiModels.swift */; };
 		CF4000000000000000000002 /* FlowAiGeminiClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3000000000000000000002 /* FlowAiGeminiClient.swift */; };
 		CF4000000000000000000003 /* FlowAiToolExecutor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3000000000000000000003 /* FlowAiToolExecutor.swift */; };
+		CF4000000000000000000005 /* FlowAiToolCardsAndHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3000000000000000000005 /* FlowAiToolCardsAndHelpers.swift */; };
+		CF4000000000000000000006 /* SettingsSupportingSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3000000000000000000006 /* SettingsSupportingSheets.swift */; };
 		CF4000000000000000000004 /* FlowAiOfflineAssistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3000000000000000000004 /* FlowAiOfflineAssistant.swift */; };
 		8521F3E6714B480AB32BB238 /* LiquidGlassBottomTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05862D6DA1BB45AAB5FA64F6 /* LiquidGlassBottomTabs.swift */; };
 		87810323F7FE46D99A74A61E /* Course.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0C02BBF5884C13BA165420 /* Course.swift */; };
@@ -67,6 +69,7 @@
 		DB100000000000000000000C /* CourseAttachmentDao.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB200000000000000000000C /* CourseAttachmentDao.swift */; };
 		DB100000000000000000000D /* SettingsDao.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB200000000000000000000D /* SettingsDao.swift */; };
 		DB100000000000000000000E /* DatabaseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB200000000000000000000E /* DatabaseTests.swift */; };
+		DB100000000000000000000F /* FlowAiTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB200000000000000000000F /* FlowAiTests.swift */; };
 		DB1000000000000000000010 /* AttendanceMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000010 /* AttendanceMenu.swift */; };
 		DB1000000000000000000011 /* ShiftClassDialog.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000011 /* ShiftClassDialog.swift */; };
 		DB1000000000000000000012 /* MonthViewGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB2000000000000000000012 /* MonthViewGrid.swift */; };
@@ -145,6 +148,8 @@
 		CF3000000000000000000001 /* FlowAiModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiModels.swift; sourceTree = "<group>"; };
 		CF3000000000000000000002 /* FlowAiGeminiClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiGeminiClient.swift; sourceTree = "<group>"; };
 		CF3000000000000000000003 /* FlowAiToolExecutor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiToolExecutor.swift; sourceTree = "<group>"; };
+		CF3000000000000000000005 /* FlowAiToolCardsAndHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiToolCardsAndHelpers.swift; sourceTree = "<group>"; };
+		CF3000000000000000000006 /* SettingsSupportingSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSupportingSheets.swift; sourceTree = "<group>"; };
 		CF3000000000000000000004 /* FlowAiOfflineAssistant.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiOfflineAssistant.swift; sourceTree = "<group>"; };
 		90D032EF055140859B3C3974 /* TimetableStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimetableStore.swift; sourceTree = "<group>"; };
 		93E3190109E8468E869B1D89 /* ClassesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassesView.swift; sourceTree = "<group>"; };
@@ -183,6 +188,7 @@
 		DB200000000000000000000C /* CourseAttachmentDao.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseAttachmentDao.swift; sourceTree = "<group>"; };
 		DB200000000000000000000D /* SettingsDao.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsDao.swift; sourceTree = "<group>"; };
 		DB200000000000000000000E /* DatabaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatabaseTests.swift; sourceTree = "<group>"; };
+		DB200000000000000000000F /* FlowAiTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowAiTests.swift; sourceTree = "<group>"; };
 		DB2000000000000000000010 /* AttendanceMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttendanceMenu.swift; sourceTree = "<group>"; };
 		DB2000000000000000000011 /* ShiftClassDialog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShiftClassDialog.swift; sourceTree = "<group>"; };
 		DB2000000000000000000012 /* MonthViewGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonthViewGrid.swift; sourceTree = "<group>"; };
@@ -310,6 +316,7 @@
 				CF3000000000000000000001 /* FlowAiModels.swift */,
 				CF3000000000000000000002 /* FlowAiGeminiClient.swift */,
 				CF3000000000000000000003 /* FlowAiToolExecutor.swift */,
+				CF3000000000000000000005 /* FlowAiToolCardsAndHelpers.swift */,
 				CF3000000000000000000004 /* FlowAiOfflineAssistant.swift */,
 			);
 			path = Assistant;
@@ -352,6 +359,7 @@
 			isa = PBXGroup;
 			children = (
 				7CAE5FD82D014C8784B1EAD0 /* SettingsView.swift */,
+				CF3000000000000000000006 /* SettingsSupportingSheets.swift */,
 				ED21A302330242BA86A3D067 /* TimetableQR.swift */,
 				CF2000000000000000000003 /* SettingsSearchPopupOverlay.swift */,
 				CF2000000000000000000004 /* SettingsSubpages.swift */,
@@ -455,6 +463,7 @@
 			isa = PBXGroup;
 			children = (
 				DB200000000000000000000E /* DatabaseTests.swift */,
+				DB200000000000000000000F /* FlowAiTests.swift */,
 			);
 			path = ClassFlowTests;
 			sourceTree = "<group>";
@@ -670,11 +679,13 @@
 				C6DE19C906CC46DBA008D939 /* ClassesView.swift in Sources */,
 				D50E452595374B07BCF2A7CE /* CourseDetailView.swift in Sources */,
 				C791AC8DF1934B83BE9C5282 /* SettingsView.swift in Sources */,
+				CF4000000000000000000006 /* SettingsSupportingSheets.swift in Sources */,
 				14BC5092FF204B3C957C4021 /* TimetableQR.swift in Sources */,
 				80DF15F27BBB4FE0AF23523D /* FlowAiView.swift in Sources */,
 				CF4000000000000000000001 /* FlowAiModels.swift in Sources */,
 				CF4000000000000000000002 /* FlowAiGeminiClient.swift in Sources */,
 				CF4000000000000000000003 /* FlowAiToolExecutor.swift in Sources */,
+				CF4000000000000000000005 /* FlowAiToolCardsAndHelpers.swift in Sources */,
 				CF4000000000000000000004 /* FlowAiOfflineAssistant.swift in Sources */,
 				D64ADAE2EFF748D0B271ED16 /* AddClassDialog.swift in Sources */,
 				C11E48301548483B89912005 /* AddCourseDialog.swift in Sources */,
@@ -713,6 +724,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				DB100000000000000000000E /* DatabaseTests.swift in Sources */,
+				DB100000000000000000000F /* FlowAiTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

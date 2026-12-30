@@ -13,7 +13,7 @@ import UIKit
 
 public struct FlowAiView: View {
     @Environment(\.colorScheme) var colorScheme
-    @ObservedObject public var store = TimetableStore.shared
+    @ObservedObject public var store: TimetableStore
     @Environment(\.dismiss) var dismiss
 
     @State var queryText: String = ""
@@ -51,7 +51,7 @@ public struct FlowAiView: View {
     static let destructiveToolNames: Set<String> = [
         "deleteClasses", "deleteTask", "deleteExam", "removeHoliday",
         "declareHolidayRange", "batchImportTimetable", "saveSyllabusTopics",
-        "updateCourseSettings"
+        "updateCourseSettings", "deleteSemester"
     ]
 
     static let historyStorageKey = "flow_ai_chat_history_v1"
@@ -64,8 +64,9 @@ public struct FlowAiView: View {
 
     public let initialCourseContext: Course?
 
-    public init(initialCourseContext: Course? = nil) {
+    public init(initialCourseContext: Course? = nil, store: TimetableStore = .shared) {
         self.initialCourseContext = initialCourseContext
+        self.store = store
     }
 
     var isGeminiConfigured: Bool {
@@ -297,9 +298,7 @@ public struct FlowAiView: View {
                         }
                     }
 
-                    markdownText(msg.text)
-                        .font(.system(size: 15))
-                        .foregroundColor(msg.isUser ? .white : .primary)
+                    markdownBlocks(msg.text, isUser: msg.isUser)
                         .textSelection(.enabled)
 
                     if let card = msg.inlineCard, !msg.isUser {
@@ -325,6 +324,93 @@ public struct FlowAiView: View {
                 if !msg.isUser { Spacer(minLength: 32) }
             }
         }
+    }
+
+    @ViewBuilder
+    func markdownBlocks(_ raw: String, isUser: Bool) -> some View {
+        let blocks = parseMarkdownBlocks(raw)
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                switch block {
+                case .divider:
+                    Divider()
+                        .opacity(isUser ? 0.35 : 0.6)
+                case .code(let code):
+                    Text(code)
+                        .font(.system(size: 13, design: .monospaced))
+                        .foregroundColor(isUser ? .white : .primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Color.primary.opacity(isUser ? 0.16 : 0.08))
+                        )
+                case .text(let text):
+                    markdownText(text)
+                        .font(.system(size: 15))
+                        .foregroundColor(isUser ? .white : .primary)
+                }
+            }
+        }
+    }
+
+    enum MarkdownBlock: Equatable {
+        case text(String)
+        case code(String)
+        case divider
+    }
+
+    func parseMarkdownBlocks(_ raw: String) -> [MarkdownBlock] {
+        var blocks: [MarkdownBlock] = []
+        var textLines: [String] = []
+        var codeLines: [String] = []
+        var inCodeFence = false
+
+        func flushText() {
+            let joined = textLines.joined(separator: "\n")
+                .trimmingCharacters(in: CharacterSet.newlines)
+            if !joined.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                blocks.append(.text(joined))
+            }
+            textLines.removeAll()
+        }
+
+        for line in raw.components(separatedBy: .newlines) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") {
+                if inCodeFence {
+                    blocks.append(.code(codeLines.joined(separator: "\n")))
+                    codeLines.removeAll()
+                    inCodeFence = false
+                } else {
+                    flushText()
+                    inCodeFence = true
+                }
+                continue
+            }
+            if inCodeFence {
+                codeLines.append(line)
+                continue
+            }
+            let ruleChars = trimmed.replacingOccurrences(of: " ", with: "")
+            if ruleChars.count >= 3, Set(ruleChars).count == 1, let ch = ruleChars.first, "-*_".contains(ch) {
+                flushText()
+                if case .divider? = blocks.last {
+                    // collapse duplicate rules
+                } else {
+                    blocks.append(.divider)
+                }
+                continue
+            }
+            textLines.append(line)
+        }
+        if inCodeFence && !codeLines.isEmpty {
+            blocks.append(.code(codeLines.joined(separator: "\n")))
+        } else {
+            flushText()
+        }
+        return blocks
     }
 
     func markdownText(_ raw: String) -> Text {

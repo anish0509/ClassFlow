@@ -854,7 +854,9 @@ fun WheelOptionPickerDialog(
     LiquidDialog(
         visible = visible,
         onDismissRequest = onDismiss,
-        title = title
+        title = title,
+        containerColor = liquidIosSheetBackground(),
+        solidContainer = true
     ) {
         Column(
             modifier = Modifier

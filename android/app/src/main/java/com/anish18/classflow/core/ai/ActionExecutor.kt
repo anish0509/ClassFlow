@@ -92,7 +92,21 @@ class ActionExecutor @Inject constructor(
 
         data class BatchAddedClasses(
             val sessions: List<ClassSession>,
-            val description: String
+            val description: String,
+            val createdCourses: List<Course> = emptyList(),
+            val createdSemester: Semester? = null,
+            val previousActiveSemesterId: String? = null
+        ) : UndoAction()
+
+        data class CreatedSemester(
+            val semester: Semester,
+            val previousActiveSemesterId: String?
+        ) : UndoAction()
+
+        data class SwitchedSemester(
+            val previousActiveSemesterId: String,
+            val previousName: String,
+            val newName: String
         ) : UndoAction()
 
         data class AddedTask(
@@ -144,38 +158,83 @@ class ActionExecutor @Inject constructor(
 
     suspend fun getOrCreateCourse(courseHint: String?, roomHint: String? = null): Course? {
         val activeSemester = getOrCreateActiveSemester() ?: return null
-        val courses = repo.getCoursesBySemester(activeSemester.id)
-        return if (!courseHint.isNullOrBlank()) {
-            findCourseFuzzy(courses, courseHint) ?: run {
-                val newCourse = Course(
-                    id = UUID.randomUUID().toString(),
-                    name = courseHint.trim(),
-                    shortName = courseHint.take(8).trim(),
-                    professor = "TBA",
-                    credits = 3,
-                    room = roomHint ?: "TBA",
-                    color = vibrantColors[courses.size % vibrantColors.size],
-                    semesterId = activeSemester.id
-                )
-                repo.insertCourse(newCourse)
-                newCourse
+        return getOrCreateCourseInSemester(activeSemester.id, courseHint, roomHint = roomHint).first
+    }
+
+    suspend fun getOrCreateCourseInSemester(
+        semesterId: String,
+        courseHint: String?,
+        shortNameHint: String? = null,
+        professorHint: String? = null,
+        roomHint: String? = null
+    ): Pair<Course, Boolean> {
+        val courses = repo.getCoursesBySemester(semesterId)
+        val cleanName = courseHint?.trim().orEmpty()
+        val cleanShort = shortNameHint?.trim().orEmpty()
+        if (cleanName.isNotEmpty() || cleanShort.isNotEmpty()) {
+            val existing = (if (cleanName.isNotEmpty()) findCourseFuzzy(courses, cleanName) else null)
+                ?: (if (cleanShort.isNotEmpty()) findCourseFuzzy(courses, cleanShort) else null)
+            if (existing != null) {
+                return existing to false
             }
-        } else {
-            courses.firstOrNull() ?: run {
-                val newCourse = Course(
-                    id = UUID.randomUUID().toString(),
-                    name = "General Class",
-                    shortName = "GEN",
-                    professor = "TBA",
-                    credits = 3,
-                    room = roomHint ?: "TBA",
-                    color = vibrantColors.first(),
-                    semesterId = activeSemester.id
-                )
-                repo.insertCourse(newCourse)
-                newCourse
+            val displayName = cleanName.ifBlank { cleanShort }
+            val derivedShort = cleanShort.ifBlank {
+                displayName.split(Regex("""\s+"""))
+                    .mapNotNull { it.firstOrNull()?.uppercase() }
+                    .joinToString("")
+                    .take(6)
+                    .ifBlank { displayName.take(6).uppercase() }
             }
+            val newCourse = Course(
+                id = UUID.randomUUID().toString(),
+                name = displayName,
+                shortName = derivedShort,
+                professor = professorHint?.trim()?.takeIf { it.isNotBlank() } ?: "TBA",
+                credits = 3,
+                room = roomHint?.trim()?.takeIf { it.isNotBlank() } ?: "TBA",
+                color = vibrantColors[courses.size % vibrantColors.size],
+                semesterId = semesterId
+            )
+            repo.insertCourse(newCourse)
+            return newCourse to true
         }
+        val fallback = courses.firstOrNull()
+        if (fallback != null) return fallback to false
+        val general = Course(
+            id = UUID.randomUUID().toString(),
+            name = "General Class",
+            shortName = "GEN",
+            professor = "TBA",
+            credits = 3,
+            room = roomHint?.trim()?.takeIf { it.isNotBlank() } ?: "TBA",
+            color = vibrantColors.first(),
+            semesterId = semesterId
+        )
+        repo.insertCourse(general)
+        return general to true
+    }
+
+    suspend fun getAllSemesters(): List<Semester> = repo.allSemestersFlow.first()
+
+    internal fun normalizeSemesterKey(raw: String): String {
+        val lower = raw.trim().lowercase()
+        val ordinal = Regex("""^(\d+)(?:st|nd|rd|th)\s*(?:sem|semester)$""").find(lower)
+        if (ordinal != null) return "semester${ordinal.groupValues[1]}"
+        val semShort = Regex("""^(?:sem|semester)\s*[-_]?\s*(\d+)$""").find(lower)
+        if (semShort != null) return "semester${semShort.groupValues[1]}"
+        return lower.replace(Regex("""\bsem\b"""), "semester").replace(Regex("""[^a-z0-9]"""), "")
+    }
+
+    suspend fun resolveSemesterByName(hint: String?): Semester? {
+        val clean = hint?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        val targetKey = normalizeSemesterKey(clean)
+        val all = getAllSemesters()
+        return all.firstOrNull { normalizeSemesterKey(it.name) == targetKey }
+            ?: all.firstOrNull { it.name.equals(clean, ignoreCase = true) }
+            ?: all.firstOrNull {
+                val k = normalizeSemesterKey(it.name)
+                targetKey.length >= 4 && (k.contains(targetKey) || targetKey.contains(k))
+            }
     }
 
     // ── ADD CLASS ─────────────────────────────────────────────────────────────
@@ -289,10 +348,35 @@ class ActionExecutor @Inject constructor(
 
             is UndoAction.BatchAddedClasses -> {
                 action.sessions.forEach { repo.deleteClass(it) }
+                action.createdCourses.forEach { repo.deleteCourse(it) }
+                if (action.createdSemester != null) {
+                    action.previousActiveSemesterId?.let { repo.setActiveSemester(it) }
+                    repo.deleteSemester(action.createdSemester)
+                }
+                val semNote = action.createdSemester?.let { " and removed '${it.name}'" } ?: ""
                 ActionCard.ConfirmationCard(
                     action = "Batch Import Reverted ✓",
-                    detail = "Removed ${action.sessions.size} imported class session(s) (${action.description}).",
+                    detail = "Removed ${action.sessions.size} imported class session(s)$semNote (${action.description}).",
                     icon = "↩️"
+                )
+            }
+
+            is UndoAction.CreatedSemester -> {
+                action.previousActiveSemesterId?.let { repo.setActiveSemester(it) }
+                repo.deleteSemester(action.semester)
+                ActionCard.ConfirmationCard(
+                    action = "Semester Removed ✓",
+                    detail = "Deleted newly created '${action.semester.name}' and restored your previous semester.",
+                    icon = "↩️"
+                )
+            }
+
+            is UndoAction.SwitchedSemester -> {
+                repo.setActiveSemester(action.previousActiveSemesterId)
+                ActionCard.ConfirmationCard(
+                    action = "Switched Back ✓",
+                    detail = "Returned to '${action.previousName}' from '${action.newName}'.",
+                    icon = "🔄"
                 )
             }
 

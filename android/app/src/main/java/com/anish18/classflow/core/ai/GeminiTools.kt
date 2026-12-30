@@ -12,6 +12,7 @@ internal data class ToolParamSpec(
 private object Schema {
     fun str(name: String, description: String) = ToolParamSpec(name, "STRING", description)
     fun int(name: String, description: String) = ToolParamSpec(name, "INTEGER", description)
+    fun bool(name: String, description: String) = ToolParamSpec(name, "BOOLEAN", description)
 }
 
 private fun defineFunction(
@@ -63,7 +64,8 @@ object GeminiTools {
             Schema.str("startTime", "Start time in 24-hour HH:mm format e.g. 06:00, 09:00, 14:00"),
             Schema.str("endTime", "End time in 24-hour HH:mm format (must be after startTime) e.g. 07:00, 10:00, 15:00"),
             Schema.str("room", "Optional room, hall or lab name e.g. A13-1A"),
-            Schema.str("repeatMode", "Repeat mode: must be 'weekly' or 'once'")
+            Schema.str("repeatMode", "Repeat mode: must be 'weekly' or 'once'"),
+            Schema.str("semesterName", "Optional target semester name e.g. 'Semester 7' (defaults to active semester)")
         ),
         requiredParameters = listOf("courseName", "dayOfWeek", "startTime", "endTime", "repeatMode")
     )
@@ -258,11 +260,53 @@ object GeminiTools {
 
     val batchImportTimetable = defineFunction(
         name = "batchImportTimetable",
-        description = "Stage a confirmation card to batch import multiple class sessions from an attached timetable or multi-line list. Does NOT write until the user taps Confirm.",
+        description = "Stage a confirmation card to batch import multiple class sessions (and auto-create courses) from an attached timetable or multi-line list. Supports targeting or creating a brand-new semester atomically (e.g. 'create new sem 7 and add these courses and slots')! Does NOT write until the user taps Confirm.",
         parameters = listOf(
-            Schema.str("entriesJson", "JSON array of class objects [{\"courseName\":\"Operating Systems\",\"shortName\":\"CS305\",\"dayOfWeek\":\"Monday\",\"startTime\":\"09:00\",\"endTime\":\"10:00\",\"room\":\"A13-1A\",\"repeatMode\":\"weekly\"}]")
+            Schema.str("entriesJson", "JSON array of class objects [{\"courseName\":\"Operating Systems\",\"shortName\":\"CS305\",\"professor\":\"Dr. Rao\",\"dayOfWeek\":\"Monday\",\"startTime\":\"09:00\",\"endTime\":\"10:00\",\"room\":\"A13-1A\",\"repeatMode\":\"weekly\"}]"),
+            Schema.str("targetSemesterName", "Optional destination semester name e.g. 'Semester 7'. MUST be set when the user names a specific or new semester so classes never import into the wrong active semester."),
+            Schema.bool("createSemesterIfMissing", "Set true if the user asked to create a new semester (e.g. 'create new sem 7 and add these')."),
+            Schema.bool("activateSemester", "Set true (default) to switch to targetSemesterName when importing."),
+            Schema.str("startDate", "Optional ISO YYYY-MM-DD start date when creating a new semester."),
+            Schema.str("endDate", "Optional ISO YYYY-MM-DD end date when creating a new semester.")
         ),
         requiredParameters = listOf("entriesJson")
+    )
+
+    val listSemesters = defineFunction(
+        name = "listSemesters",
+        description = "List all semesters in ClassFlow with their active status and date range.",
+        parameters = emptyList(),
+        requiredParameters = emptyList()
+    )
+
+    val createSemester = defineFunction(
+        name = "createSemester",
+        description = "Create a new semester (e.g. 'Semester 7', 'Fall 2026') and optionally switch to it. For 'create new sem X and import/add these classes from photo', prefer passing targetSemesterName + createSemesterIfMissing=true directly to batchImportTimetable instead.",
+        parameters = listOf(
+            Schema.str("name", "Semester name e.g. 'Semester 7', 'Fall 2026'"),
+            Schema.str("startDate", "Optional ISO YYYY-MM-DD start date"),
+            Schema.str("endDate", "Optional ISO YYYY-MM-DD end date"),
+            Schema.bool("makeActive", "Whether to immediately activate this semester (default true)")
+        ),
+        requiredParameters = listOf("name")
+    )
+
+    val switchSemester = defineFunction(
+        name = "switchSemester",
+        description = "Switch the active semester (supports shorthand like 'sem 5', 'Semester 7', '5th sem').",
+        parameters = listOf(
+            Schema.str("name", "Target semester name or shorthand e.g. 'Semester 5', 'sem 7'")
+        ),
+        requiredParameters = listOf("name")
+    )
+
+    val deleteSemester = defineFunction(
+        name = "deleteSemester",
+        description = "Stage a destructive confirmation card to delete a semester and its data. Does NOT execute until the user taps Confirm.",
+        parameters = listOf(
+            Schema.str("name", "Name of the semester to delete")
+        ),
+        requiredParameters = listOf("name")
     )
 
     val getExamReadiness = defineFunction(
@@ -317,13 +361,14 @@ object GeminiTools {
 
     val addCourse = defineFunction(
         name = "addCourse",
-        description = "Create a new academic course in the active semester.",
+        description = "Create a new academic course in the active semester (or a specified semester).",
         parameters = listOf(
             Schema.str("name", "Course full name e.g. Distributed Systems"),
             Schema.str("shortName", "Course code e.g. CS-402"),
             Schema.str("professor", "Optional professor or instructor name"),
             Schema.str("room", "Optional default room"),
-            Schema.int("credits", "Credit hours (1-10), default 3")
+            Schema.int("credits", "Credit hours (1-10), default 3"),
+            Schema.str("semesterName", "Optional target semester name e.g. 'Semester 7' (defaults to active semester)")
         ),
         requiredParameters = listOf("name")
     )
@@ -397,6 +442,10 @@ object GeminiTools {
     val allToolDeclarations: List<JSONObject> = listOf(
             addClass,
             batchImportTimetable,
+            listSemesters,
+            createSemester,
+            switchSemester,
+            deleteSemester,
             addCourse,
             updateCourseSettings,
             deleteClasses,

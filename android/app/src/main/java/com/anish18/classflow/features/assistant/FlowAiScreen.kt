@@ -103,6 +103,8 @@ import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackS
 import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FallbackSurfaceColor
 import com.anish18.classflow.core.designsystem.glass.agsl.effects.ios27FloatingChromeDepthShadow
 import com.anish18.classflow.core.designsystem.glass.agsl.shapes.LiquidCapsule
+import com.anish18.classflow.core.designsystem.layout.LocalClassFlowLayoutSpec
+import com.anish18.classflow.core.designsystem.layout.responsiveMaxWidth
 import com.anish18.classflow.core.designsystem.theme.*
 import com.anish18.classflow.features.settings.GeminiSettingsDialog
 import kotlinx.coroutines.launch
@@ -165,14 +167,18 @@ fun FlowAiScreen(
             }
 
             // ── Messages ──────────────────────────────────────────────────────
+            val layoutSpec = LocalClassFlowLayoutSpec.current
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .responsiveMaxWidth(layoutSpec.contentMaxWidth)
+                    .align(Alignment.CenterHorizontally),
                 contentPadding = PaddingValues(
-                    start = 16.dp, end = 16.dp,
-                    top = 14.dp, bottom = 10.dp
+                    start = layoutSpec.horizontalPadding,
+                    end = layoutSpec.horizontalPadding,
+                    top = 14.dp,
+                    bottom = 10.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -547,7 +553,7 @@ private fun ChatBubble(
             ) {
                 if (cleanRaw.isNotBlank()) {
                     val formattedText = cleanRaw.replace(Regex("(?m)^[*-]\\s+"), "• ")
-                    val annotated = buildMarkdownAnnotatedString(formattedText)
+                    val blocks = remember(formattedText) { parseMarkdownBlocks(formattedText) }
                     val assistantShape = RoundedCornerShape(18.dp)
 
                     Box(
@@ -578,14 +584,50 @@ private fun ChatBubble(
                             )
                     ) {
                         SelectionContainer {
-                            Text(
-                                text = annotated,
-                                color = TextPrimary,
-                                fontSize = 15.sp,
-                                lineHeight = 21.sp,
-                                fontWeight = FontWeight.Normal,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                            )
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                blocks.forEach { block ->
+                                    when (block) {
+                                        is MarkdownBlock.TextBlock -> {
+                                            Text(
+                                                text = buildMarkdownAnnotatedString(block.text),
+                                                color = TextPrimary,
+                                                fontSize = 15.sp,
+                                                lineHeight = 21.sp,
+                                                fontWeight = FontWeight.Normal
+                                            )
+                                        }
+                                        is MarkdownBlock.Divider -> {
+                                            HorizontalDivider(
+                                                thickness = 0.6.dp,
+                                                color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
+                                            )
+                                        }
+                                        is MarkdownBlock.CodeBlock -> {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(
+                                                        if (isDark) Color.Black.copy(alpha = 0.36f)
+                                                        else Color.Black.copy(alpha = 0.05f)
+                                                    )
+                                                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                                            ) {
+                                                Text(
+                                                    text = block.code,
+                                                    color = TextPrimary,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontSize = 13.sp,
+                                                    lineHeight = 18.sp
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -781,9 +823,10 @@ private fun ChatInputBar(
 
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .responsiveMaxWidth(LocalClassFlowLayoutSpec.current.contentMaxWidth)
+                .align(Alignment.CenterHorizontally)
+                .windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime))
+                .padding(horizontal = LocalClassFlowLayoutSpec.current.horizontalPadding, vertical = 10.dp)
         ) {
             // Attached Image Preview Card
             AnimatedVisibility(

@@ -1,8 +1,9 @@
 package com.anish18.classflow.core.designsystem.components
 
-import androidx.activity.compose.BackHandler
+import android.graphics.drawable.ColorDrawable
+import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,13 +14,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -27,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -34,16 +34,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.util.lerp
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,8 +65,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.zIndex
-import androidx.compose.material3.Text
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.anish18.classflow.core.designsystem.layout.LocalClassFlowLayoutSpec
+import com.anish18.classflow.core.designsystem.layout.responsiveMaxWidth
 import com.anish18.classflow.core.designsystem.theme.ThemeState
 import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
 import com.anish18.classflow.core.designsystem.glass.engine.backdrops.layerBackdrop
@@ -86,6 +91,7 @@ import com.anish18.classflow.core.designsystem.glass.agsl.drawLiquidGlass
 import com.anish18.classflow.core.designsystem.glass.agsl.effects.applyIos27RegularGlass
 import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidMergedSource
 import com.anish18.classflow.core.designsystem.glass.agsl.specular.LiquidSpecular
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 val LocalLiquidDialogDismiss = staticCompositionLocalOf<() -> Unit> { {} }
@@ -178,17 +184,26 @@ private class SolidColorSheetBackdrop(
     }
 }
 
-fun Backdrop.toLiquidGlassBackdrop(): LiquidGlassBackdrop = object : LiquidGlassBackdrop {
-    override val isCoordinatesDependent: Boolean
-        get() = this@toLiquidGlassBackdrop.isCoordinatesDependent
+fun Backdrop.toLiquidGlassBackdrop(): LiquidGlassBackdrop {
+    val source = this
+    return object : LiquidGlassBackdrop {
+        override val isCoordinatesDependent: Boolean
+            get() = source.isCoordinatesDependent
 
-    override fun DrawScope.drawLiquidGlass(
-        density: Density,
-        coordinates: LayoutCoordinates?,
-        layerBlock: (GraphicsLayerScope.() -> Unit)?
-    ) {
-        with(this@toLiquidGlassBackdrop) {
-            drawBackdrop(density, coordinates, layerBlock)
+        override fun readSamplingState() {
+            if (source is com.anish18.classflow.core.designsystem.glass.engine.backdrops.LayerBackdrop) {
+                source.layerCoordinates
+            }
+        }
+
+        override fun DrawScope.drawLiquidGlass(
+            density: Density,
+            coordinates: LayoutCoordinates?,
+            layerBlock: (GraphicsLayerScope.() -> Unit)?
+        ) {
+            with(source) {
+                drawBackdrop(density, coordinates, layerBlock)
+            }
         }
     }
 }
@@ -227,56 +242,12 @@ fun LiquidDialog(
     content: @Composable () -> Unit
 ) {
     val sheetDepth = LocalLiquidSheetDepth.current
-    val portal = LocalLiquidSheetPortal.current
     val callerLocalBackdrop = LocalBackdrop.current
     val callerLocalLiquidBackdrop = LocalLiquidGlassBackdrop.current
-
-    if (portal != null) {
-        val portalToken = remember { Any() }
-        var portalActive by remember { mutableStateOf(visible) }
-        SideEffect {
-            if (visible && !portalActive) {
-                portalActive = true
-            }
-        }
-        val latestPortalSlot by rememberUpdatedState<@Composable () -> Unit> {
-            LiquidDialogImpl(
-                visible = visible,
-                onDismissRequest = onDismissRequest,
-                onClosedComplete = { portalActive = false },
-                sheetDepth = sheetDepth,
-                callerLocalBackdrop = callerLocalBackdrop,
-                callerLocalLiquidBackdrop = callerLocalLiquidBackdrop,
-                modifier = modifier,
-                title = title,
-                cornerRadius = cornerRadius,
-                dialogHeight = dialogHeight,
-                topGap = topGap,
-                avoidNavBar = avoidNavBar,
-                containerColor = containerColor,
-                solidContainer = solidContainer,
-                backdrop = backdrop,
-                liquidBackdrop = liquidBackdrop,
-                showDragHandle = showDragHandle,
-                overlay = overlay,
-                content = content
-            )
-        }
-        if (portalActive || visible) {
-            DisposableEffect(portal, portalToken) {
-                portal.entries[portalToken] = @Composable { latestPortalSlot() }
-                onDispose {
-                    portal.entries.remove(portalToken)
-                }
-            }
-        }
-        return
-    }
 
     LiquidDialogImpl(
         visible = visible,
         onDismissRequest = onDismissRequest,
-        onClosedComplete = {},
         sheetDepth = sheetDepth,
         callerLocalBackdrop = callerLocalBackdrop,
         callerLocalLiquidBackdrop = callerLocalLiquidBackdrop,
@@ -296,11 +267,59 @@ fun LiquidDialog(
     )
 }
 
+internal fun configureEdgeToEdgeDialogWindow(
+    win: android.view.Window,
+    dialogView: android.view.View,
+    adjustResize: Boolean = false,
+    isDark: Boolean? = null
+) {
+    win.setDimAmount(0f)
+    win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+    win.addFlags(
+        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
+    )
+    win.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+    if (adjustResize) {
+        @Suppress("DEPRECATION")
+        win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    }
+    win.setLayout(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.MATCH_PARENT
+    )
+    win.attributes = win.attributes.apply {
+        windowAnimations = 0
+        gravity = android.view.Gravity.FILL
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            fitInsetsTypes = 0
+            layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+    }
+    WindowCompat.setDecorFitsSystemWindows(win, false)
+    if (isDark != null) {
+        updateDialogSystemBarAppearance(win, dialogView, isDark)
+    }
+}
+
+internal fun updateDialogSystemBarAppearance(
+    win: android.view.Window,
+    dialogView: android.view.View,
+    isDark: Boolean
+) {
+    val insetsController = WindowInsetsControllerCompat(win, dialogView)
+    insetsController.isAppearanceLightStatusBars = !isDark
+    insetsController.isAppearanceLightNavigationBars = !isDark
+}
+
 @Composable
 private fun LiquidDialogImpl(
     visible: Boolean,
     onDismissRequest: () -> Unit,
-    onClosedComplete: () -> Unit,
     sheetDepth: Int,
     callerLocalBackdrop: Backdrop,
     callerLocalLiquidBackdrop: LiquidGlassBackdrop?,
@@ -320,91 +339,62 @@ private fun LiquidDialogImpl(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val sheetToken = remember { Any() }
-    var isDismissing by remember { mutableStateOf(false) }
-    val lastVisibleRef = remember { booleanArrayOf(visible) }
-    SideEffect {
-        if (visible && !lastVisibleRef[0]) {
-            isDismissing = false
-        }
-        lastVisibleRef[0] = visible
-    }
-    var dismissTrigger by remember { mutableIntStateOf(0) }
+    var isClosing by remember { mutableStateOf(false) }
+    var dismissJob by remember { mutableStateOf<Job?>(null) }
     val swipeOffset = remember { Animatable(0f) }
     val presentation = remember { Animatable(0f) }
 
-    LaunchedEffect(visible) {
-        if (visible) {
-            swipeOffset.snapTo(0f)
-        }
-    }
-
-    var hasBeenVisible by remember { mutableStateOf(visible) }
-    SideEffect {
-        if (visible && !hasBeenVisible) {
-            hasBeenVisible = true
-        }
-    }
-
     val latestVisible by rememberUpdatedState(visible)
     val latestOnDismissRequest by rememberUpdatedState(onDismissRequest)
-    val latestOnClosedComplete by rememberUpdatedState(onClosedComplete)
-    val targetVisible = visible && !isDismissing
-    LaunchedEffect(targetVisible) {
-        if (targetVisible) {
-            presentation.animateTo(1f, animationSpec = SheetOpenSpring)
-        } else if (hasBeenVisible) {
-            if (presentation.value > 0.001f) {
-                presentation.animateTo(0f, animationSpec = SheetCloseSpring)
-            }
-            if (presentation.value != 0f) {
-                presentation.snapTo(0f)
-            }
-            swipeOffset.snapTo(0f)
-            if (isDismissing) {
-                // Keep isDismissing=true until parent flips visible=false so targetVisible never rebounds mid-close
-                latestOnDismissRequest()
-            }
-            if (!latestVisible) {
-                isDismissing = false
-                hasBeenVisible = false
-                latestOnClosedComplete()
-            }
-        }
-    }
-
-    LaunchedEffect(visible, isDismissing) {
-        if (!visible && hasBeenVisible) {
-            snapshotFlow { presentation.isRunning to presentation.value }
-                .collect { (running, value) ->
-                    if (!running && value <= 0.002f) {
-                        isDismissing = false
-                        hasBeenVisible = false
-                        latestOnClosedComplete()
-                    }
-                }
-        }
-    }
-
-    LaunchedEffect(dismissTrigger) {
-        if (dismissTrigger == 0) return@LaunchedEffect
-        if (!isDismissing) {
-            isDismissing = true
-        }
-    }
+    val targetVisible = visible && !isClosing
 
     val animateDismiss: () -> Unit = remember {
         {
-            dismissTrigger++
+            if (!isClosing && latestVisible) {
+                isClosing = true
+                dismissJob?.cancel()
+                dismissJob = coroutineScope.launch {
+                    if (presentation.value > 0.001f) {
+                        presentation.animateTo(0f, animationSpec = SheetCloseSpring)
+                    }
+                    presentation.snapTo(0f)
+                    swipeOffset.snapTo(0f)
+                    if (latestVisible) {
+                        latestOnDismissRequest()
+                    }
+                    withFrameNanos { }
+                    withFrameNanos { }
+                    if (latestVisible) {
+                        isClosing = false
+                        presentation.animateTo(1f, animationSpec = SheetOpenSpring)
+                    } else {
+                        isClosing = false
+                    }
+                }
+            }
         }
     }
 
-    val shouldRender = visible || isDismissing || (hasBeenVisible && (presentation.value > 0.002f || presentation.isRunning))
+    LaunchedEffect(visible) {
+        dismissJob?.cancel()
+        dismissJob = null
+        isClosing = false
+        if (visible) {
+            swipeOffset.snapTo(0f)
+            presentation.animateTo(1f, animationSpec = SheetOpenSpring)
+        } else {
+            if (presentation.value > 0.001f) {
+                presentation.animateTo(0f, animationSpec = SheetCloseSpring)
+            }
+            presentation.snapTo(0f)
+            swipeOffset.snapTo(0f)
+        }
+    }
+
+    val shouldRender = visible || isClosing || presentation.value > 0.002f || presentation.isRunning
     if (!shouldRender) {
         SideEffect {
             ThemeState.updateSheetProgress(sheetToken, sheetDepth, 0f)
-            if (!visible && !isDismissing && !presentation.isRunning && presentation.value <= 0.002f) {
-                latestOnClosedComplete()
-            }
         }
         return
     }
@@ -416,8 +406,6 @@ private fun LiquidDialogImpl(
             ThemeState.unregisterDialog()
         }
     }
-
-    BackHandler(enabled = targetVisible, onBack = animateDismiss)
 
     val density = LocalDensity.current
     val isDark = ThemeState.isDark
@@ -449,249 +437,294 @@ private fun LiquidDialogImpl(
     val childLiquidGlassBackdrop = remember(solidContainer, solidSheetBackdrop, effectiveLiquidGlassBackdrop) {
         if (solidContainer) solidSheetBackdrop else effectiveLiquidGlassBackdrop
     }
-    val currentView = LocalView.current
-    val sheetMenuHostState = remember(currentView) { LiquidMenuHostState(currentView) }
-    val sheetLayerBackdrop = rememberLayerBackdrop()
-    val sheetLayerLiquidBackdrop = remember(sheetLayerBackdrop) { sheetLayerBackdrop.toLiquidGlassBackdrop() }
     val overlayBaseBackdrop = remember(solidContainer, solidSheetBackdrop, backdrop) {
         if (solidContainer) solidSheetBackdrop else backdrop
     }
-    val overlayCombinedBackdrop = rememberCombinedBackdrop(overlayBaseBackdrop, sheetLayerBackdrop)
     val overlayBaseLiquidBackdrop = remember(solidContainer, solidSheetBackdrop, effectiveLiquidGlassBackdrop) {
         if (solidContainer) solidSheetBackdrop else effectiveLiquidGlassBackdrop
     }
-    val sheetMergedBackdrop = rememberLiquidMergedSource(overlayBaseLiquidBackdrop, sheetLayerLiquidBackdrop)
 
-    CompositionLocalProvider(LocalLiquidDialogDismiss provides animateDismiss) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .zIndex(999f + sheetDepth * 10f)
-                .imePadding()
-        ) {
-            val screenHeight = maxHeight
-            val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-            val stackedTopGap = if (sheetDepth > 0) topGap + 12.dp else topGap
-            val safeTop = statusBarTop + stackedTopGap
-            val availableHeight = (screenHeight - safeTop).coerceAtLeast(280.dp)
-            val availableHeightPx = with(density) { availableHeight.toPx() }.coerceAtLeast(1f)
-            val dragProgress = (1f - swipeOffset.value / availableHeightPx).coerceIn(0f, 1f)
-            val effectiveProgress = (presentation.value * dragProgress).coerceIn(0f, 1f)
-            val childRecess = ThemeState.recessProgressAbove(sheetDepth)
-            val scrimAlpha = ModalScrimDim * effectiveProgress * (1f - 0.25f * childRecess)
-
-            SideEffect {
-                ThemeState.updateSheetProgress(sheetToken, sheetDepth, effectiveProgress)
+    Dialog(
+        onDismissRequest = animateDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false
+        )
+    ) {
+        val dialogView = LocalView.current
+        val configuredWindow = remember { arrayOfNulls<android.view.Window>(1) }
+        val lastIsDark = remember { arrayOfNulls<Boolean>(1) }
+        SideEffect {
+            val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+            dialogWindow?.let { win ->
+                if (configuredWindow[0] !== win) {
+                    configuredWindow[0] = win
+                    configureEdgeToEdgeDialogWindow(
+                        win = win,
+                        dialogView = dialogView,
+                        adjustResize = true,
+                        isDark = isDark
+                    )
+                    lastIsDark[0] = isDark
+                } else if (lastIsDark[0] != isDark) {
+                    lastIsDark[0] = isDark
+                    updateDialogSystemBarAppearance(win, dialogView, isDark)
+                }
             }
+        }
 
-            // 1. Outside dimming backdrop scrim with tap-to-dismiss (only intercepts while actively open)
-            Box(
+        val sheetMenuHostState = remember(dialogView) { LiquidMenuHostState(dialogView) }
+        val sheetAlertPortalState = remember(dialogView) { LiquidSheetPortalState() }
+        val hasActiveSheetMenu = sheetMenuHostState.entries.isNotEmpty() || sheetAlertPortalState.entries.isNotEmpty()
+        val sheetLayerBackdrop = rememberLayerBackdrop()
+        val sheetLayerLiquidBackdrop = remember(sheetLayerBackdrop) { sheetLayerBackdrop.toLiquidGlassBackdrop() }
+        val overlayCombinedBackdrop = rememberCombinedBackdrop(overlayBaseBackdrop, sheetLayerBackdrop)
+        val sheetMergedBackdrop = rememberLiquidMergedSource(overlayBaseLiquidBackdrop, sheetLayerLiquidBackdrop)
+
+        CompositionLocalProvider(
+            LocalLiquidDialogDismiss provides animateDismiss,
+            LocalLiquidSheetPortal provides sheetAlertPortalState
+        ) {
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = scrimAlpha))
-                    .then(
-                        if (targetVisible) {
-                            Modifier.pointerInput(animateDismiss) {
-                                detectTapGestures { animateDismiss() }
-                            }
-                        } else {
-                            Modifier
-                        }
-                    )
-            )
-
-            // 2. Authentic Liquid AGSL Liquid Glass Bottom Sheet
-            val sheetHeightModifier = if (dialogHeight != null) {
-                val targetSheetHeight = dialogHeight.coerceAtMost(availableHeight)
-                Modifier.height(targetSheetHeight)
-            } else {
-                Modifier
-                    .heightIn(max = availableHeight)
-                    .wrapContentHeight()
-            }
-
-            val depthScale = lerp(1f, 0.925f, childRecess)
-            val recessOffsetY = with(density) { lerp(0f, (-6).dp.toPx(), childRecess) }
-
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.BottomCenter
+                    .zIndex(999f + sheetDepth * 10f)
+                    .imePadding()
             ) {
+                val layoutSpec = LocalClassFlowLayoutSpec.current
+                val screenHeight = maxHeight
+                val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                val baseTopGap = if (layoutSpec.isCompactHeight) topGap.coerceAtMost(8.dp) else topGap
+                val stackedTopGap = if (sheetDepth > 0) baseTopGap + if (layoutSpec.isCompactHeight) 8.dp else 12.dp else baseTopGap
+                val safeTop = statusBarTop + stackedTopGap
+                val availableHeight = (screenHeight - safeTop).coerceAtLeast(layoutSpec.minSheetAvailableHeight)
+                val availableHeightPx = with(density) { availableHeight.toPx() }.coerceAtLeast(1f)
+                val dragProgress = (1f - swipeOffset.value / availableHeightPx).coerceIn(0f, 1f)
+                val effectiveProgress = (presentation.value * dragProgress).coerceIn(0f, 1f)
+                val childRecess = ThemeState.recessProgressAbove(sheetDepth)
+                val scrimAlpha = ModalScrimDim * effectiveProgress * (1f - 0.25f * childRecess)
+
+                SideEffect {
+                    ThemeState.updateSheetProgress(sheetToken, sheetDepth, effectiveProgress)
+                }
+
+                // 1. Outside dimming backdrop scrim with tap-to-dismiss (only intercepts while actively open)
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .then(sheetHeightModifier)
-                        .graphicsLayer {
-                            val offsetY = (1f - presentation.value) * availableHeightPx
-                            translationY = offsetY + swipeOffset.value + recessOffsetY
-                            scaleX = depthScale
-                            scaleY = depthScale
-                            alpha = if (presentation.value > 0.004f) 1f else 0f
-                            transformOrigin = TransformOrigin(0.5f, 0f)
-                            shape = sheetShape
-                            clip = true
-                        }
-                        .layerBackdrop(sheetLayerBackdrop)
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = scrimAlpha))
                         .then(
                             if (targetVisible) {
-                                Modifier.pointerInput(Unit) {
-                                    detectTapGestures { /* consume click inside sheet */ }
+                                Modifier.pointerInput(animateDismiss) {
+                                    detectTapGestures { animateDismiss() }
                                 }
                             } else {
                                 Modifier
                             }
                         )
+                )
+
+                // 2. Authentic Liquid AGSL Liquid Glass Bottom Sheet
+                val sheetHeightModifier = if (dialogHeight != null) {
+                    val targetSheetHeight = dialogHeight.coerceAtMost(availableHeight)
+                    Modifier.height(targetSheetHeight)
+                } else {
+                    Modifier
+                        .heightIn(max = availableHeight)
+                        .wrapContentHeight()
+                }
+
+                val depthScale = lerp(1f, 0.925f, childRecess)
+                val recessOffsetY = with(density) { lerp(0f, (-6).dp.toPx(), childRecess) }
+
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.BottomCenter
                 ) {
-                    // Sheet Background Layer (solid iOS pageSheet canvas or AGSL Liquid Glass)
                     Box(
                         modifier = Modifier
-                            .matchParentSize()
+                            .responsiveMaxWidth(layoutSpec.dialogMaxWidth)
+                            .then(sheetHeightModifier)
+                            .graphicsLayer {
+                                val offsetY = (1f - presentation.value) * availableHeightPx
+                                translationY = offsetY + swipeOffset.value + recessOffsetY
+                                scaleX = depthScale
+                                scaleY = depthScale
+                                alpha = if (presentation.value > 0.004f) 1f else 0f
+                                transformOrigin = TransformOrigin(0.5f, 0f)
+                                shape = sheetShape
+                                clip = true
+                            }
+                            .layerBackdrop(sheetLayerBackdrop, captureEnabled = hasActiveSheetMenu)
                             .then(
-                                if (solidContainer) {
-                                    Modifier
-                                        .background(resolvedSurfaceTint, sheetShape)
-                                        .border(
-                                            width = 0.8.dp,
-                                            color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f),
-                                            shape = sheetShape
-                                        )
+                                if (targetVisible) {
+                                    Modifier.pointerInput(Unit) {
+                                        detectTapGestures { }
+                                    }
                                 } else {
-                                    Modifier.drawLiquidGlass(
-                                        backdrop = effectiveLiquidGlassBackdrop,
-                                        shape = { sheetShape },
-                                        effects = modalGlassEffects(density),
-                                        specular = if (LiquidGlass.supportsRefraction) null else {
-                                            { LiquidSpecular.Default }
-                                        },
-                                        depthShadow = {
-                                            LiquidDepthShadow(
-                                                radius = 28.dp,
-                                                offset = DpOffset(0.dp, (-6).dp),
-                                                color = Color.Black.copy(alpha = if (isDark) 0.50f else 0.20f)
-                                            )
-                                        },
-                                        nestedGlassSource = null,
-                                        onDrawSurface = if (LiquidGlass.supportsRefraction) null else {
-                                            { drawRect(resolvedSurfaceTint) }
-                                        }
-                                    )
+                                    Modifier
                                 }
                             )
-                    )
-
-                    // Sheet Body Column
-                    val innerModifier = if (dialogHeight != null) {
-                        modifier.fillMaxSize()
-                    } else {
-                        modifier.fillMaxWidth().wrapContentHeight()
-                    }
-
-                    Column(
-                        modifier = innerModifier
-                            .then(if (avoidNavBar) Modifier.navigationBarsPadding() else Modifier),
-                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        val sheetSwipeModifier = Modifier.pointerInput(animateDismiss) {
-                            val velocityTracker = VelocityTracker()
-                            detectVerticalDragGestures(
-                                onDragStart = { velocityTracker.resetTracking() },
-                                onVerticalDrag = { change, dragAmount ->
-                                    val newOffset = (swipeOffset.value + dragAmount).coerceAtLeast(0f)
-                                    velocityTracker.addPosition(change.uptimeMillis, change.position)
-                                    coroutineScope.launch { swipeOffset.snapTo(newOffset) }
-                                },
-                                onDragEnd = {
-                                    val vy = velocityTracker.calculateVelocity().y
-                                    coroutineScope.launch {
-                                        if (swipeOffset.value > 120f || vy > 750f) {
-                                            animateDismiss()
-                                        } else {
-                                            swipeOffset.animateTo(
-                                                targetValue = 0f,
-                                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 350f)
+                        // Sheet Background Layer (solid iOS pageSheet canvas or AGSL Liquid Glass)
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .then(
+                                    if (solidContainer) {
+                                        Modifier
+                                            .background(resolvedSurfaceTint, sheetShape)
+                                            .border(
+                                                width = 0.8.dp,
+                                                color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f),
+                                                shape = sheetShape
                                             )
+                                    } else {
+                                        Modifier.drawLiquidGlass(
+                                            backdrop = effectiveLiquidGlassBackdrop,
+                                            shape = { sheetShape },
+                                            effects = modalGlassEffects(density),
+                                            specular = if (LiquidGlass.supportsRefraction) null else {
+                                                { LiquidSpecular.Default }
+                                            },
+                                            depthShadow = {
+                                                LiquidDepthShadow(
+                                                    radius = 28.dp,
+                                                    offset = DpOffset(0.dp, (-6).dp),
+                                                    color = Color.Black.copy(alpha = if (isDark) 0.50f else 0.20f)
+                                                )
+                                            },
+                                            nestedGlassSource = null,
+                                            onDrawSurface = if (LiquidGlass.supportsRefraction) null else {
+                                                { drawRect(resolvedSurfaceTint) }
+                                            }
+                                        )
+                                    }
+                                )
+                        )
+
+                        // Sheet Body Column
+                        val innerModifier = if (dialogHeight != null) {
+                            modifier.fillMaxSize()
+                        } else {
+                            modifier.fillMaxWidth().wrapContentHeight()
+                        }
+
+                        Column(
+                            modifier = innerModifier
+                                .then(if (avoidNavBar) Modifier.navigationBarsPadding() else Modifier),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            val sheetSwipeModifier = Modifier.pointerInput(animateDismiss) {
+                                val velocityTracker = VelocityTracker()
+                                detectVerticalDragGestures(
+                                    onDragStart = { velocityTracker.resetTracking() },
+                                    onVerticalDrag = { change, dragAmount ->
+                                        val newOffset = (swipeOffset.value + dragAmount).coerceAtLeast(0f)
+                                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                        coroutineScope.launch { swipeOffset.snapTo(newOffset) }
+                                    },
+                                    onDragEnd = {
+                                        val vy = velocityTracker.calculateVelocity().y
+                                        coroutineScope.launch {
+                                            if (swipeOffset.value > 120f || vy > 750f) {
+                                                animateDismiss()
+                                            } else {
+                                                swipeOffset.animateTo(
+                                                    targetValue = 0f,
+                                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 350f)
+                                                )
+                                            }
                                         }
                                     }
-                                }
-                            )
-                        }
-
-                        // Top drag-handle capsule pill area with swipe gesture tracking
-                        if (showDragHandle) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(sheetSwipeModifier)
-                                    .padding(top = 10.dp, bottom = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(36.dp)
-                                        .height(5.dp)
-                                        .clip(RoundedCornerShape(100.dp))
-                                        .background(
-                                            if (isDark) Color.White.copy(alpha = 0.45f)
-                                            else Color.Black.copy(alpha = 0.25f)
-                                        )
                                 )
                             }
-                        }
 
-                        if (title != null) {
-                            Text(
-                                text = title,
-                                style = TextStyle(
-                                    fontSize = 17.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isDark) Color.White else Color(0xFF1C1C1E),
-                                    letterSpacing = (-0.3).sp,
-                                    textAlign = TextAlign.Center
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(if (!showDragHandle) sheetSwipeModifier else Modifier)
-                                    .padding(horizontal = 24.dp)
-                                    .padding(top = if (showDragHandle) 2.dp else 12.dp, bottom = 12.dp),
-                                textAlign = TextAlign.Center
-                            )
-                        }
-
-                        CompositionLocalProvider(
-                            LocalBackdrop provides childBackdrop,
-                            LocalLiquidGlassBackdrop provides childLiquidGlassBackdrop,
-                            LocalParentGlassLayer provides null,
-                            LocalLiquidMenuHost provides sheetMenuHostState,
-                            LocalLiquidSheetDepth provides (sheetDepth + 1)
-                        ) {
-                            val contentModifier = if (dialogHeight != null) {
-                                Modifier.fillMaxWidth().weight(1f)
-                            } else {
-                                Modifier.fillMaxWidth().wrapContentHeight()
+                            // Top drag-handle capsule pill area with swipe gesture tracking
+                            if (showDragHandle) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(sheetSwipeModifier)
+                                        .padding(top = 10.dp, bottom = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(36.dp)
+                                            .height(5.dp)
+                                            .clip(RoundedCornerShape(100.dp))
+                                            .background(
+                                                if (isDark) Color.White.copy(alpha = 0.45f)
+                                                else Color.Black.copy(alpha = 0.25f)
+                                            )
+                                    )
+                                }
                             }
-                            Box(
-                                modifier = contentModifier
-                                    .then(if (!showDragHandle && title == null) sheetSwipeModifier else Modifier)
+
+                            if (title != null) {
+                                Text(
+                                    text = title,
+                                    style = TextStyle(
+                                        fontSize = 17.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isDark) Color.White else Color(0xFF1C1C1E),
+                                        letterSpacing = (-0.3).sp,
+                                        textAlign = TextAlign.Center
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(if (!showDragHandle) sheetSwipeModifier else Modifier)
+                                        .padding(horizontal = 24.dp)
+                                        .padding(top = if (showDragHandle) 2.dp else 12.dp, bottom = 12.dp),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+
+                            CompositionLocalProvider(
+                                LocalBackdrop provides childBackdrop,
+                                LocalLiquidGlassBackdrop provides childLiquidGlassBackdrop,
+                                LocalParentGlassLayer provides null,
+                                LocalLiquidMenuHost provides sheetMenuHostState,
+                                LocalLiquidSheetDepth provides (sheetDepth + 1)
                             ) {
-                                content()
+                                val contentModifier = if (dialogHeight != null) {
+                                    Modifier.fillMaxWidth().weight(1f)
+                                } else {
+                                    Modifier.fillMaxWidth().wrapContentHeight()
+                                }
+                                Box(
+                                    modifier = contentModifier
+                                        .then(if (!showDragHandle && title == null) sheetSwipeModifier else Modifier)
+                                ) {
+                                    content()
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // Overlay rendered at root container above the sheet for dropdowns, popups, pickers
-            CompositionLocalProvider(
-                LocalBackdrop provides overlayCombinedBackdrop,
-                LocalLiquidGlassBackdrop provides sheetMergedBackdrop,
-                LocalParentGlassLayer provides null,
-                LocalLiquidMenuHost provides sheetMenuHostState
-            ) {
-                overlay()
-                LiquidMenuOverlayHost(
-                    state = sheetMenuHostState,
-                    modifier = Modifier.fillMaxSize()
-                )
+                // Overlay rendered at root container above the sheet for dropdowns, popups, pickers
+                CompositionLocalProvider(
+                    LocalBackdrop provides overlayCombinedBackdrop,
+                    LocalLiquidGlassBackdrop provides sheetMergedBackdrop,
+                    LocalParentGlassLayer provides null,
+                    LocalLiquidMenuHost provides sheetMenuHostState
+                ) {
+                    overlay()
+                    LiquidMenuOverlayHost(
+                        state = sheetMenuHostState,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    LiquidSheetPortalHost(
+                        state = sheetAlertPortalState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .zIndex(1200f)
+                    )
+                }
             }
         }
     }

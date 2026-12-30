@@ -445,6 +445,7 @@ class FlowAiViewModel @Inject constructor(
                         msg.copy(actionCard = c.copy(resolved = true, resolution = "Cancelled"))
                     } else msg
                 }
+                persistMessages(updated)
                 state.copy(messages = updated)
             }
         }

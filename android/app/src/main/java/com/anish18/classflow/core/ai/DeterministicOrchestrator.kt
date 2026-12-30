@@ -34,8 +34,12 @@ class DeterministicOrchestrator @Inject constructor(
         if (imageBitmap != null || extraImages.isNotEmpty()) {
             pendingAction = null
             val label = documentName ?: "timetable or syllabus image"
+            val parsedSem = IntentParser.extractSemesterName(userText)
+            val semNote = parsedSem?.let {
+                "\n\nTip: Once Gemini is connected, retry with the image to create **$it** and import all sessions in one step."
+            }.orEmpty()
             return AssistantResponse(
-                text = "📄 Received **$label**! Vision scanning requires an active internet connection and valid Gemini API key.",
+                text = "📄 Received **$label**! Vision scanning requires an active internet connection and valid Gemini API key.$semNote",
                 card = ActionCard.ErrorCard(
                     reason = "Connect internet & verify your Gemini key in Setup to scan images or PDFs.",
                     canRetry = true
@@ -426,6 +430,40 @@ class DeterministicOrchestrator @Inject constructor(
                 text = card.detail,
                 card = card,
                 suggestions = listOf("Exam readiness", "Show attendance", "Today's schedule")
+            )
+        }
+
+        is UserIntent.QuerySemesters -> {
+            val sems = executor.getAllSemesters()
+            val text = if (sems.isEmpty()) {
+                "No semesters set up yet. Try **\"create new sem 7\"**!"
+            } else {
+                val lines = sems.joinToString("\n") { s ->
+                    "• **${s.name}** (${s.startDate} → ${s.endDate})${if (s.isActive) " — **Active**" else ""}"
+                }
+                "**Your Semesters:**\n$lines"
+            }
+            AssistantResponse(
+                text = text,
+                suggestions = listOf("Today's schedule", "Show courses", "Create new semester")
+            )
+        }
+
+        is UserIntent.CreateSemester -> {
+            val card = executor.createSemester(intent.name, intent.startDateHint, intent.endDateHint, intent.makeActive)
+            AssistantResponse(
+                text = card.detail,
+                card = card,
+                suggestions = listOf("Show semesters", "Today's schedule", "Revert back")
+            )
+        }
+
+        is UserIntent.SwitchSemester -> {
+            val card = executor.switchSemester(intent.nameHint)
+            AssistantResponse(
+                text = card.detail,
+                card = card,
+                suggestions = listOf("Today's schedule", "Show courses", "Revert back")
             )
         }
 

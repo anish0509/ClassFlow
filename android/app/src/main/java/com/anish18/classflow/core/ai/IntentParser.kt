@@ -24,7 +24,7 @@ object IntentParser {
     fun parse(text: String, now: LocalDate = LocalDate.now()): UserIntent {
         val raw = text.trim()
         if (raw.isEmpty()) return UserIntent.Unknown("")
-        val q = raw.lowercase(Locale.ROOT)
+        val q = normalizeStudentText(raw.lowercase(Locale.ROOT))
 
         // ── 1. Greeting ──────────────────────────────────────────────────────
         if (GREETING_REGEX.containsMatchIn(q) && q.length < 30 && !hasAnyWord(q, ACADEMIC_APP_TOKENS)) {
@@ -62,7 +62,30 @@ object IntentParser {
         val isQuestion = QUESTION_GUARD_REGEX.containsMatchIn(q) || q.endsWith("?")
         val allowMutations = !isNegated && !isQuestion
 
-        // ── 2b-1. Save Pasted Syllabus Topics (must precede CompleteExam/MarkTaskDone!) ──
+        // ── 2b-1. Semester Management (must precede AddCourse / AddClass!) ──
+        if (q.containsAnyPhrase("show semester", "list semester", "my semester", "which semester", "current semester", "active semester") ||
+            q == "semesters" || q == "semester"
+        ) {
+            return UserIntent.QuerySemesters
+        }
+        if (allowMutations &&
+            q.containsAnyWord("switch", "change", "open", "activate", "select") &&
+            q.containsWord("semester") &&
+            !q.containsAnyWord("course", "class", "task", "exam")
+        ) {
+            extractSemesterName(raw)?.let { return UserIntent.SwitchSemester(it) }
+        }
+        if (allowMutations &&
+            (q.containsAnyWord("create", "add", "new", "start", "make", "setup") || q.contains("set up")) &&
+            q.containsWord("semester")
+        ) {
+            val semName = extractSemesterName(raw)
+            if (!semName.isNullOrBlank()) {
+                return UserIntent.CreateSemester(name = semName, makeActive = true)
+            }
+        }
+
+        // ── 2b-1b. Save Pasted Syllabus Topics (must precede CompleteExam/MarkTaskDone!) ──
         if (allowMutations &&
             (q.contains("add syllabus") || q.contains("save syllabus") || q.contains("syllabus topics")) &&
             raw.contains(":")
@@ -221,13 +244,26 @@ object IntentParser {
         val isAdd = q.containsAnyWord("add", "create", "new", "schedule", "put") || q.contains("set up")
         val isRemind = q.containsAnyPhrase("remind me", "remember to", "make a")
 
-        // 3a. Add class session
+        // 3a. Add task / assignment (must precede AddClass so "add hw submit lab report" isn't parsed as AddClass!)
+        if (allowMutations && (isAdd || isRemind) && q.containsAnyWord("task", "assignment", "homework", "todo", "work", "submit") ||
+            (allowMutations && (isAdd || isRemind) && q.containsAnyPhrase("to-do", "to do"))
+        ) {
+            return UserIntent.AddTask(
+                title = extractTaskTitle(raw),
+                courseHint = extractCourseHint(raw),
+                dueDateHint = extractDateHint(q, now),
+                priority = extractPriority(q)
+            )
+        }
+
+        // 3b. Add class session
         val specifiedRepeat = when {
             q.containsWord("weekly") || q.containsAnyPhrase("every week", "repeats weekly") || q.containsWord("recurring") -> "weekly"
             q.containsWord("once") || q.containsAnyPhrase("one time", "just today", "only today", "one-off") || q.containsWord("single") -> "once"
             else -> null
         }
-        if (allowMutations && (isAdd || isRemind) && q.containsAnyWord("class", "lecture", "session", "lab", "tutorial")) {
+        val isLabDocument = q.containsAnyPhrase("lab report", "lab manual", "lab sheet", "lab exam", "lab viva", "lab record", "lab file")
+        if (allowMutations && (isAdd || isRemind) && q.containsAnyWord("class", "lecture", "session", "lab", "tutorial") && !isLabDocument) {
             if (!q.containsAnyPhrase("my class", "next class", "no class")) {
                 val startTime = extractStartTime(q)
                 val endTime = sanitizeEndTime(startTime, extractEndTime(q))
@@ -242,18 +278,6 @@ object IntentParser {
                     dateHint = dateHint
                 )
             }
-        }
-
-        // 3b. Add task / assignment
-        if (allowMutations && (isAdd || isRemind) && q.containsAnyWord("task", "assignment", "homework", "todo", "work", "submit") ||
-            (allowMutations && (isAdd || isRemind) && q.containsAnyPhrase("to-do", "to do"))
-        ) {
-            return UserIntent.AddTask(
-                title = extractTaskTitle(raw),
-                courseHint = extractCourseHint(raw),
-                dueDateHint = extractDateHint(q, now),
-                priority = extractPriority(q)
-            )
         }
 
         // 3c. Add exam
@@ -719,7 +743,7 @@ object IntentParser {
 
     private fun extractTaskTitle(text: String): String {
         return text
-            .replace(Regex("""(?i)^(add|create|new|remind me to?|remember to?|make a?|put)\s+(a\s+)?(task|assignment|homework|todo|work|to-do)\s*"""), "")
+            .replace(Regex("""(?i)^(add|create|new|remind me to?|remember to?|make a?|put)\s+(a\s+)?(task|assignment|homework|hw|assgn|asmt|todo|work|to-do)\s*"""), "")
             .replace(Regex("""(?i)^(add|create|new|remind me to?|remember to?|make a?|put)\s+"""), "")
             .replace(Regex("""(?i)\s+\b(?:for\s+(?:course|subject|my\s+course|[A-Za-z]{2,6}\s*-?\s*\d{2,4}|[A-Za-z][A-Za-z ]{1,25})|due|by|priority|high\s+priority|medium\s+priority|low\s+priority|today|tomorrow|on\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d))\b.*$"""), "")
             .trim()
@@ -783,7 +807,7 @@ object IntentParser {
     }
 
     fun isOffTopic(text: String): Boolean {
-        val q = text.trim().lowercase(Locale.ROOT)
+        val q = normalizeStudentText(text.trim().lowercase(Locale.ROOT))
         if (hasAnyWord(q, ACADEMIC_APP_TOKENS)) return false
         if (GREETING_REGEX.containsMatchIn(q) || HELP_EXACT_REGEX.matches(q) || HELP_PHRASES.any { q.contains(it) }) return false
         if (OFF_TOPIC_PATTERNS.any { q.contains(it) }) return true
@@ -803,6 +827,58 @@ object IntentParser {
             "notification", "settings", "theme", "undo", "revert"
         )
         return isHowTo && hasFeature
+    }
+
+    internal fun normalizeStudentText(rawLower: String): String {
+        var s = rawLower
+        s = s.replace(Regex("""(?<![a-z0-9\-])(\d+)(?:st|nd|rd|th)\s*(?:sem|semester)(?![a-z0-9\-])"""), "semester $1")
+        s = s.replace(Regex("""(?<![a-z0-9\-])(?:sem|sems)(?![a-z0-9\-])"""), "semester")
+        s = s.replace(Regex("""(?<![a-z0-9\-])attendence(?![a-z0-9\-])"""), "attendance")
+        s = s.replace(Regex("""(?<![a-z0-9\-])att(?![a-z0-9\-])"""), "attendance")
+        s = s.replace(Regex("""(?<![a-z0-9\-])(?:tmrw|tomm|tomorow|tom)(?![a-z0-9\-])"""), "tomorrow")
+        s = s.replace(Regex("""(?<![a-z0-9\-])tdy(?![a-z0-9\-])"""), "today")
+        s = s.replace(Regex("""(?<![a-z0-9\-])yday(?![a-z0-9\-])"""), "yesterday")
+        s = s.replace(Regex("""(?<![a-z0-9\-])tt(?![a-z0-9\-])"""), "timetable")
+        s = s.replace(Regex("""(?<![a-z0-9\-])sched(?![a-z0-9\-])"""), "schedule")
+        s = s.replace(Regex("""(?<![a-z0-9\-])hw(?![a-z0-9\-])"""), "homework")
+        s = s.replace(Regex("""(?<![a-z0-9\-])(?:assgn|asmt)(?![a-z0-9\-])"""), "assignment")
+        s = s.replace(Regex("""(?<![a-z0-9\-])lecs(?![a-z0-9\-])"""), "lectures")
+        s = s.replace(Regex("""(?<![a-z0-9\-])lec(?![a-z0-9\-])"""), "lecture")
+        s = s.replace(Regex("""(?<![a-z0-9\-])tuts(?![a-z0-9\-])"""), "tutorials")
+        s = s.replace(Regex("""(?<![a-z0-9\-])tut(?![a-z0-9\-])"""), "tutorial")
+        s = s.replace(Regex("""(?<![a-z0-9\-])nxt(?![a-z0-9\-])"""), "next")
+        s = s.replace(Regex("""(?<![a-z0-9\-])del(?![a-z0-9\-])"""), "delete")
+        s = s.replace(Regex("""(?<![a-z0-9\-])cncl(?![a-z0-9\-])"""), "cancel")
+        s = s.replace(Regex("""(?<![a-z0-9\-])mon(?![a-z0-9\-])"""), "monday")
+        s = s.replace(Regex("""(?<![a-z0-9\-])tues?(?![a-z0-9\-])"""), "tuesday")
+        s = s.replace(Regex("""(?<![a-z0-9\-])wed(?![a-z0-9\-])"""), "wednesday")
+        s = s.replace(Regex("""(?<![a-z0-9\-])thurs?(?![a-z0-9\-])"""), "thursday")
+        s = s.replace(Regex("""(?<![a-z0-9\-])fri(?![a-z0-9\-])"""), "friday")
+        s = s.replace(Regex("""(?<![a-z0-9\-])sat(?![a-z0-9\-])"""), "saturday")
+        s = s.replace(Regex("""(?<![a-z0-9\-])sun(?![a-z0-9\-])"""), "sunday")
+        return s.replace(MULTI_SPACE_REGEX, " ").trim()
+    }
+
+    internal fun extractSemesterName(raw: String): String? {
+        val norm = raw.trim()
+        Regex("""(?i)\b(?:sem|semester)\s*[-_]?\s*(\d{1,2})\b""").find(norm)?.let {
+            return "Semester ${it.groupValues[1]}"
+        }
+        Regex("""(?i)\b(\d{1,2})(?:st|nd|rd|th)\s*(?:sem|semester)\b""").find(norm)?.let {
+            return "Semester ${it.groupValues[1]}"
+        }
+        Regex("""(?i)\b((?:fall|spring|summer|winter|autumn|monsoon)\s+\d{4})\b""").find(norm)?.let {
+            return it.groupValues[1].split(MULTI_SPACE_REGEX)
+                .joinToString(" ") { w -> w.lowercase(Locale.ROOT).replaceFirstChar { ch -> ch.uppercase() } }
+        }
+        Regex("""(?i)\b(?:sem|semester)\s+(?:named|called)?\s*([A-Za-z0-9][A-Za-z0-9\- ]{0,24}?)(?:\s+(?:and|with|then|from|for|to|add|import|courses?|slots?|classes?)\b|$)""")
+            .find(norm)?.let {
+                val candidate = it.groupValues[1].trim()
+                if (candidate.isNotBlank() && !candidate.equals("new", ignoreCase = true) && !candidate.equals("to", ignoreCase = true)) {
+                    return candidate.replaceFirstChar { ch -> ch.uppercase() }
+                }
+            }
+        return null
     }
 
     private fun String.containsWord(word: String): Boolean =
@@ -870,7 +946,8 @@ object IntentParser {
         "tasks", "assignment", "assignments", "homework", "todo", "to-do", "exam", "exams",
         "test", "tests", "midterm", "midterms", "quiz", "quizzes", "viva", "final", "finals",
         "practical", "practicals", "holiday", "holidays", "vacation", "break", "fest",
-        "symposium", "college", "university", "institute", "campus", "school", "semester",
+        "symposium", "college", "university", "institute", "campus", "school", "semester", "sem", "sems",
+        "term", "trimester", "slot", "slots", "period", "periods", "tt", "sched",
         "credits", "gpa", "cgpa", "professor", "prof", "teacher", "faculty", "sir", "room",
         "hall", "audi", "block", "building", "floor", "reschedule", "swap", "cancel",
         "free time", "free slot", "free window", "study plan", "study schedule", "revision",

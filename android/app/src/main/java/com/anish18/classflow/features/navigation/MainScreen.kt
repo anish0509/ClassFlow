@@ -114,6 +114,9 @@ import com.anish18.classflow.core.data.model.Attendance
 import com.anish18.classflow.core.designsystem.components.AppBottomBar
 import com.anish18.classflow.core.designsystem.components.GlobalUndoManager
 import com.anish18.classflow.core.designsystem.components.LocalUndoManager
+import com.anish18.classflow.core.designsystem.layout.LocalClassFlowLayoutSpec
+import com.anish18.classflow.core.designsystem.layout.rememberClassFlowLayoutSpec
+import com.anish18.classflow.core.designsystem.layout.responsiveMaxWidth
 import com.anish18.classflow.features.classes.AddClassLiquidDialog
 import com.anish18.classflow.features.classes.AddCourseLiquidDialog
 import com.anish18.classflow.features.holiday.AddHolidayLiquidDialog
@@ -509,15 +512,18 @@ fun MainScreen(
         com.anish18.classflow.core.designsystem.components.LiquidSheetPortalState()
     }
 
-    CompositionLocalProvider(
-        LocalTutorialController provides tutorialController,
-        LocalUndoManager provides undoManager,
-        LocalBackdrop provides rootBackdrop,
-        LocalLiquidGlassBackdrop provides safeWallpaperLiquidGlassBackdrop,
-        com.anish18.classflow.core.designsystem.glass.agsl.components.LocalLiquidMenuHost provides liquidMenuHostState,
-        com.anish18.classflow.core.designsystem.components.LocalLiquidSheetPortal provides sheetPortalState
-    ) {
-        Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val layoutSpec = rememberClassFlowLayoutSpec(maxWidth, maxHeight)
+        CompositionLocalProvider(
+            LocalClassFlowLayoutSpec provides layoutSpec,
+            LocalTutorialController provides tutorialController,
+            LocalUndoManager provides undoManager,
+            LocalBackdrop provides rootBackdrop,
+            LocalLiquidGlassBackdrop provides safeWallpaperLiquidGlassBackdrop,
+            com.anish18.classflow.core.designsystem.glass.agsl.components.LocalLiquidMenuHost provides liquidMenuHostState,
+            com.anish18.classflow.core.designsystem.components.LocalLiquidSheetPortal provides sheetPortalState
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
             // Background mesh layer — recorded once without nested GraphicsLayer.record() calls
             // so wallpaperLiquidGlassBackdrop and rootBackdrop never drop pixels across transitions.
             val bgDensity = LocalDensity.current
@@ -840,36 +846,45 @@ fun MainScreen(
                                     .zIndex(110f)
                                     .fillMaxWidth()
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .navigationBarsPadding()
-                                        .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = Alignment.BottomCenter
                                 ) {
-                                    AppBottomBar(
-                                        selectedIndex = selectedIndex,
-                                        onItemSelected = { index ->
-                                            isAddMenuOpen = false
-                                            isSettingsSearchOpen = false
-                                            settingsSearchQuery = ""
-                                            val screen = navigationItems[index]
-                                            navController.navigate(screen.route) {
-                                                popUpTo(navController.graph.findStartDestination().id) {
-                                                    saveState = true
+                                    Row(
+                                        modifier = Modifier
+                                            .responsiveMaxWidth(layoutSpec.bottomBarMaxWidth)
+                                            .navigationBarsPadding()
+                                            .padding(
+                                                start = layoutSpec.horizontalPadding,
+                                                end = layoutSpec.horizontalPadding,
+                                                bottom = layoutSpec.bottomBarBottomPadding
+                                            ),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(layoutSpec.bottomBarSpacing)
+                                    ) {
+                                        AppBottomBar(
+                                            selectedIndex = selectedIndex,
+                                            onItemSelected = { index ->
+                                                isAddMenuOpen = false
+                                                isSettingsSearchOpen = false
+                                                settingsSearchQuery = ""
+                                                val screen = navigationItems[index]
+                                                navController.navigate(screen.route) {
+                                                    popUpTo(navController.graph.findStartDestination().id) {
+                                                        saveState = true
+                                                    }
+                                                    launchSingleTop = true
+                                                    restoreState = true
                                                 }
-                                                launchSingleTop = true
-                                                restoreState = true
-                                            }
-                                        },
-                                        backdrop = rootBackdrop,
-                                        liquidBackdrop = combinedLiquidGlassBackdrop,
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                            },
+                                            backdrop = rootBackdrop,
+                                            liquidBackdrop = combinedLiquidGlassBackdrop,
+                                            modifier = Modifier.weight(1f)
+                                        )
 
-                                    // Slot reserved for the persistent Liquid Glass Add/Search Action Orb
-                                    Spacer(modifier = Modifier.size(62.dp))
+                                        // Slot reserved for the persistent Liquid Glass Add/Search Action Orb
+                                        Spacer(modifier = Modifier.size(layoutSpec.actionOrbSize))
+                                    }
                                 }
                             }
 
@@ -909,103 +924,111 @@ fun MainScreen(
                                     .fillMaxWidth()
                             ) {
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .navigationBarsPadding(),
-                                    contentAlignment = Alignment.BottomEnd
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = Alignment.BottomCenter
                                 ) {
-                                    LiquidSearchMenu(
-                                        isOpen = isSettingsTab && isSettingsSearchOpen,
-                                        onToggleOpen = {
-                                            isSettingsSearchOpen = !isSettingsSearchOpen
-                                            if (!isSettingsSearchOpen) {
-                                                settingsSearchQuery = ""
-                                            }
-                                        },
-                                        onDismiss = {
-                                            isSettingsSearchOpen = false
-                                            settingsSearchQuery = ""
-                                        },
-                                        query = settingsSearchQuery,
-                                        onQueryChange = { settingsSearchQuery = it },
-                                        backdrop = rootBackdrop,
-                                        liquidBackdrop = combinedLiquidGlassBackdrop,
-                                        buttonSize = 62.dp,
-                                        showButton = false,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-
-                                    MorphingAddActionMenu(
-                                        isOpen = !isSettingsTab && isAddMenuOpen && !isAnyDialogOpen,
-                                        onToggleOpen = {
-                                            if (!isAnyDialogOpen) {
-                                                isAddMenuOpen = !isAddMenuOpen
-                                            }
-                                        },
-                                        onDismiss = { isAddMenuOpen = false },
-                                        onAddClass = {
-                                            isAddMenuOpen = false
-                                            showAddClassDialog = true
-                                        },
-                                        onAddCourse = {
-                                            isAddMenuOpen = false
-                                            showAddCourseDialog = true
-                                        },
-                                        onAddExam = {
-                                            isAddMenuOpen = false
-                                            showAddExamDialog = true
-                                        },
-                                        onAddTask = {
-                                            isAddMenuOpen = false
-                                            showAddTaskDialog = true
-                                        },
-                                        onAddHoliday = {
-                                            isAddMenuOpen = false
-                                            showAddHolidayDialog = true
-                                        },
-                                        onAddSemester = {
-                                            isAddMenuOpen = false
-                                            showAddSemesterDialog = true
-                                        },
-                                        buttonSize = 62.dp,
-                                        showButton = false,
-                                        anchorBounds = addActionAnchorBounds,
-                                        backdrop = rootBackdrop,
-                                        liquidBackdrop = addMenuLiquidGlassBackdrop,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-
-                                    LiquidFloatingActionOrb(
-                                        onClick = {
-                                            if (isSettingsTab) {
+                                    Box(
+                                        modifier = Modifier
+                                            .responsiveMaxWidth(layoutSpec.bottomBarMaxWidth)
+                                            .navigationBarsPadding(),
+                                        contentAlignment = Alignment.BottomEnd
+                                    ) {
+                                        LiquidSearchMenu(
+                                            isOpen = isSettingsTab && isSettingsSearchOpen,
+                                            onToggleOpen = {
                                                 isSettingsSearchOpen = !isSettingsSearchOpen
                                                 if (!isSettingsSearchOpen) {
                                                     settingsSearchQuery = ""
                                                 }
-                                            } else if (!isAnyDialogOpen) {
-                                                isAddMenuOpen = !isAddMenuOpen
-                                            }
-                                        },
-                                        contentDescription = when {
-                                            isSettingsTab && isSettingsSearchOpen -> "Close Search"
-                                            isSettingsTab -> "Open Search"
-                                            isAddMenuOpen -> "Close menu"
-                                            else -> "Add item"
-                                        },
-                                        buttonSize = 62.dp,
-                                        backdrop = rootBackdrop,
-                                        liquidBackdrop = addMenuLiquidGlassBackdrop,
-                                        onButtonPositioned = { bounds ->
-                                            addActionAnchorBounds = bounds
-                                        },
-                                        pulseKey = isSettingsTab to (if (isSettingsTab) isSettingsSearchOpen else isAddMenuOpen),
-                                        modifier = Modifier.padding(end = 16.dp, bottom = 14.dp)
-                                    ) {
-                                        MorphingActionOrbIcon(
-                                            isSearchMode = isSettingsTab,
-                                            isCloseMode = if (isSettingsTab) isSettingsSearchOpen else isAddMenuOpen,
-                                            tint = if (ThemeState.isDark) Color(0xFFFFFFFF) else Color(0xFF000000)
+                                            },
+                                            onDismiss = {
+                                                isSettingsSearchOpen = false
+                                                settingsSearchQuery = ""
+                                            },
+                                            query = settingsSearchQuery,
+                                            onQueryChange = { settingsSearchQuery = it },
+                                            backdrop = rootBackdrop,
+                                            liquidBackdrop = combinedLiquidGlassBackdrop,
+                                            buttonSize = layoutSpec.actionOrbSize,
+                                            showButton = false,
+                                            modifier = Modifier.fillMaxWidth()
                                         )
+
+                                        MorphingAddActionMenu(
+                                            isOpen = !isSettingsTab && isAddMenuOpen && !isAnyDialogOpen,
+                                            onToggleOpen = {
+                                                if (!isAnyDialogOpen) {
+                                                    isAddMenuOpen = !isAddMenuOpen
+                                                }
+                                            },
+                                            onDismiss = { isAddMenuOpen = false },
+                                            onAddClass = {
+                                                isAddMenuOpen = false
+                                                showAddClassDialog = true
+                                            },
+                                            onAddCourse = {
+                                                isAddMenuOpen = false
+                                                showAddCourseDialog = true
+                                            },
+                                            onAddExam = {
+                                                isAddMenuOpen = false
+                                                showAddExamDialog = true
+                                            },
+                                            onAddTask = {
+                                                isAddMenuOpen = false
+                                                showAddTaskDialog = true
+                                            },
+                                            onAddHoliday = {
+                                                isAddMenuOpen = false
+                                                showAddHolidayDialog = true
+                                            },
+                                            onAddSemester = {
+                                                isAddMenuOpen = false
+                                                showAddSemesterDialog = true
+                                            },
+                                            buttonSize = layoutSpec.actionOrbSize,
+                                            showButton = false,
+                                            anchorBounds = addActionAnchorBounds,
+                                            backdrop = rootBackdrop,
+                                            liquidBackdrop = addMenuLiquidGlassBackdrop,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+
+                                        LiquidFloatingActionOrb(
+                                            onClick = {
+                                                if (isSettingsTab) {
+                                                    isSettingsSearchOpen = !isSettingsSearchOpen
+                                                    if (!isSettingsSearchOpen) {
+                                                        settingsSearchQuery = ""
+                                                    }
+                                                } else if (!isAnyDialogOpen) {
+                                                    isAddMenuOpen = !isAddMenuOpen
+                                                }
+                                            },
+                                            contentDescription = when {
+                                                isSettingsTab && isSettingsSearchOpen -> "Close Search"
+                                                isSettingsTab -> "Open Search"
+                                                isAddMenuOpen -> "Close menu"
+                                                else -> "Add item"
+                                            },
+                                            buttonSize = layoutSpec.actionOrbSize,
+                                            backdrop = rootBackdrop,
+                                            liquidBackdrop = addMenuLiquidGlassBackdrop,
+                                            onButtonPositioned = { bounds ->
+                                                addActionAnchorBounds = bounds
+                                            },
+                                            pulseKey = isSettingsTab to (if (isSettingsTab) isSettingsSearchOpen else isAddMenuOpen),
+                                            modifier = Modifier.padding(
+                                                end = layoutSpec.horizontalPadding,
+                                                bottom = layoutSpec.bottomBarBottomPadding
+                                            )
+                                        ) {
+                                            MorphingActionOrbIcon(
+                                                isSearchMode = isSettingsTab,
+                                                isCloseMode = if (isSettingsTab) isSettingsSearchOpen else isAddMenuOpen,
+                                                tint = if (ThemeState.isDark) Color(0xFFFFFFFF) else Color(0xFF000000)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1206,7 +1229,8 @@ fun MainScreen(
                 }
             }
         }
-}
+    }
+    }
 }
 
 @Stable

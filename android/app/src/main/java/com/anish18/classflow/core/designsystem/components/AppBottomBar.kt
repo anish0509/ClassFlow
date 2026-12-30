@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anish18.classflow.R
+import com.anish18.classflow.core.designsystem.layout.LocalClassFlowLayoutSpec
 import com.anish18.classflow.core.designsystem.theme.InterFontFamily
 import com.anish18.classflow.core.designsystem.theme.ThemeState
 import com.anish18.classflow.core.designsystem.glass.engine.Backdrop
@@ -111,6 +112,7 @@ private fun RowScope.IosTabItem(
     onClick: () -> Unit
 ) {
     val isDark = ThemeState.isDark
+    val layoutSpec = LocalClassFlowLayoutSpec.current
     val highlightedIndex = LocalLiquidBottomTabHighlightedIndex.current()
     val selected = highlightedIndex == index
     val tabContentColor = if (isDark) Color(0xFFFFFFFF) else Color(0xFF000000)
@@ -119,14 +121,14 @@ private fun RowScope.IosTabItem(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            modifier = Modifier.size(25.dp),
+            modifier = Modifier.size(layoutSpec.bottomNavIconSize),
             tint = tabContentColor
         )
         Text(
             text = label,
             style = TextStyle(
                 fontFamily = InterFontFamily,
-                fontSize = 10.5.sp,
+                fontSize = layoutSpec.bottomNavLabelSize,
                 lineHeight = 12.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 letterSpacing = (-0.1).sp

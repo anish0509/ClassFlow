@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,6 +46,8 @@ import com.anish18.classflow.core.designsystem.components.LiquidCard
 import com.anish18.classflow.core.designsystem.components.TaskTimelineGlassCard
 import com.anish18.classflow.core.designsystem.components.liquidCascadeItem
 import com.anish18.classflow.core.designsystem.components.parseMinutesFromTimeString
+import com.anish18.classflow.core.designsystem.layout.LocalClassFlowLayoutSpec
+import com.anish18.classflow.core.designsystem.layout.responsiveMaxWidth
 import com.anish18.classflow.core.designsystem.theme.NeonGreen
 import com.anish18.classflow.core.designsystem.theme.NeonRed
 import com.anish18.classflow.core.designsystem.theme.TextPrimary
@@ -168,11 +171,23 @@ fun HomeChronologicalTimeline(
         tasksForTargetDate.filter { it.dueTime.isNullOrBlank() }
     }
 
-    LazyColumn(
-        state = listState,
+    val layoutSpec = LocalClassFlowLayoutSpec.current
+    Box(
         modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(top = topContentPadding, start = 16.dp, end = 16.dp, bottom = 130.dp)
+        contentAlignment = Alignment.TopCenter
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .responsiveMaxWidth(layoutSpec.contentMaxWidth)
+                .fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(
+                top = topContentPadding,
+                start = layoutSpec.horizontalPadding,
+                end = layoutSpec.horizontalPadding,
+                bottom = layoutSpec.bottomScrollPadding
+            )
     ) {
         if (topSpacerHeight > 0.dp) {
             item(key = "home_header_spacer_$targetDateStr") {
@@ -445,5 +460,6 @@ fun HomeChronologicalTimeline(
                 }
             }
         }
+    }
     }
 }
