@@ -96,6 +96,7 @@ import com.anish18.classflow.core.designsystem.components.LocalUndoManager
 import com.anish18.classflow.core.designsystem.components.MorphingActionOrbIcon
 import com.anish18.classflow.core.designsystem.components.MorphingAddActionMenu
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassBackdrop
+import com.anish18.classflow.core.designsystem.glass.agsl.components.BarOrbUnionChrome
 import com.anish18.classflow.core.designsystem.glass.agsl.sources.liquidGlassLayer
 import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidCanvasSource
 import com.anish18.classflow.core.designsystem.glass.agsl.sources.rememberLiquidGlassLayer
@@ -124,6 +125,8 @@ import com.anish18.classflow.features.settings.SettingsScreen
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -460,6 +463,8 @@ fun MainScreen(
     )
 
     var lastSelectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
+    val tabNavScope = androidx.compose.runtime.rememberCoroutineScope()
+    var pendingTabNavJob by remember { mutableStateOf<Job?>(null) }
     val activeTabRoute = when {
         currentRoute?.startsWith("coursedetails") == true -> Screen.Classes.route
         currentRoute == Screen.Help.route || currentRoute == Screen.About.route -> Screen.Settings.route
@@ -628,11 +633,7 @@ fun MainScreen(
                                     val initialRank = getTabRank(initialState.destination.route)
                                     val targetRank = getTabRank(targetState.destination.route)
                                     if (initialRank >= 0 && targetRank >= 0) {
-                                        if (targetRank > initialRank) {
-                                            slideInHorizontally(initialOffsetX = { (it * 0.12f).toInt() }, animationSpec = spring(dampingRatio = 0.88f, stiffness = 280f)) + fadeIn(tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)))
-                                        } else {
-                                            slideInHorizontally(initialOffsetX = { (-it * 0.12f).toInt() }, animationSpec = spring(dampingRatio = 0.88f, stiffness = 280f)) + fadeIn(tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)))
-                                        }
+                                        fadeIn(tween(110, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
                                     } else {
                                         androidx.compose.animation.scaleIn(
                                             initialScale = 0.94f,
@@ -649,11 +650,7 @@ fun MainScreen(
                                     val initialRank = getTabRank(initialState.destination.route)
                                     val targetRank = getTabRank(targetState.destination.route)
                                     if (initialRank >= 0 && targetRank >= 0) {
-                                        if (targetRank > initialRank) {
-                                            slideOutHorizontally(targetOffsetX = { (-it * 0.12f).toInt() }, animationSpec = spring(dampingRatio = 0.88f, stiffness = 280f)) + fadeOut(tween(200, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f)))
-                                        } else {
-                                            slideOutHorizontally(targetOffsetX = { (it * 0.12f).toInt() }, animationSpec = spring(dampingRatio = 0.88f, stiffness = 280f)) + fadeOut(tween(200, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f)))
-                                        }
+                                        fadeOut(tween(90, easing = androidx.compose.animation.core.FastOutLinearInEasing))
                                     } else {
                                         androidx.compose.animation.scaleOut(
                                             targetScale = 0.96f,
@@ -791,7 +788,54 @@ fun MainScreen(
                             val selectedIndex = lastSelectedTabIndex
                             val isSettingsTab = currentRoute == Screen.Settings.route
                             val isAddMenuShowing = showBottomBar && !isSettingsTab && isAddMenuOpen && !isAnyDialogOpen
+                            val tabBarHoldProgress = remember { mutableFloatStateOf(0f) }
+                            val tabBarActiveFraction = remember { mutableFloatStateOf(selectedIndex / 3f) }
+                            val unionLayer = rememberLiquidGlassLayer()
+                            val menuOrSearchOpen = isAddMenuOpen || (isSettingsTab && isSettingsSearchOpen)
+                            val unionBlendAlpha: () -> Float = {
+                                if (menuOrSearchOpen) 0f
+                                else {
+                                    val p = tabBarHoldProgress.floatValue.coerceIn(0f, 1f)
+                                    val t = ((p - 0.02f) / 0.14f).coerceIn(0f, 1f)
+                                    t * t * (3f - 2f * t)
+                                }
+                            }
                             SideEffect { scrimColorMutableState.value = Color.Transparent }
+
+                            // iOS 27.2 seamless fused bar+orb glass silhouette during hold/drag (zIndex 109)
+                            AnimatedVisibility(
+                                visible = showBottomBar && !menuOrSearchOpen,
+                                enter = fadeIn(animationSpec = tween(120)),
+                                exit = fadeOut(animationSpec = tween(80)),
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .zIndex(109f)
+                                    .fillMaxWidth()
+                            ) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = Alignment.BottomCenter
+                                ) {
+                                    BarOrbUnionChrome(
+                                        backdrop = combinedLiquidGlassBackdrop,
+                                        unionLayer = unionLayer,
+                                        pressProgress = { if (menuOrSearchOpen) 0f else tabBarHoldProgress.floatValue },
+                                        orbSize = layoutSpec.actionOrbSize,
+                                        gap = layoutSpec.bottomBarSpacing,
+                                        isLightTheme = !ThemeState.isDark,
+                                        activeTabFraction = { tabBarActiveFraction.floatValue },
+                                        modifier = Modifier
+                                            .responsiveMaxWidth(layoutSpec.bottomBarMaxWidth)
+                                            .navigationBarsPadding()
+                                            .padding(
+                                                start = (layoutSpec.horizontalPadding - 14.dp).coerceAtLeast(0.dp),
+                                                end = (layoutSpec.horizontalPadding - 8.dp).coerceAtLeast(0.dp),
+                                                bottom = (layoutSpec.bottomBarBottomPadding - 6.dp).coerceAtLeast(0.dp)
+                                            )
+                                            .height(74.dp)
+                                    )
+                                }
+                            }
 
                             // iOS-style Liquid Glass bottom navigation bar (no dim scrim behind Quick Add)
                             AnimatedVisibility(
@@ -832,16 +876,28 @@ fun MainScreen(
                                                 isSettingsSearchOpen = false
                                                 settingsSearchQuery = ""
                                                 val screen = navigationItems[index]
-                                                navController.navigate(screen.route) {
-                                                    popUpTo(navController.graph.findStartDestination().id) {
-                                                        saveState = true
+                                                pendingTabNavJob?.cancel()
+                                                val tabDistance = kotlin.math.abs(index - lastSelectedTabIndex)
+                                                // Switch destination right as the droplet approaches landing so
+                                                // lift + glide run uninterrupted at 60/120fps without mid-flight stalls.
+                                                val navDelayMs = if (tabDistance > 1) 240L else 190L
+                                                pendingTabNavJob = tabNavScope.launch {
+                                                    delay(navDelayMs)
+                                                    navController.navigate(screen.route) {
+                                                        popUpTo(navController.graph.findStartDestination().id) {
+                                                            saveState = true
+                                                        }
+                                                        launchSingleTop = true
+                                                        restoreState = true
                                                     }
-                                                    launchSingleTop = true
-                                                    restoreState = true
                                                 }
                                             },
                                             backdrop = rootBackdrop,
                                             liquidBackdrop = combinedLiquidGlassBackdrop,
+                                            onPressProgressChanged = { tabBarHoldProgress.floatValue = it },
+                                            onActiveTabFractionChanged = { tabBarActiveFraction.floatValue = it },
+                                            hideBaseChromeForUnion = unionBlendAlpha,
+                                            unionBackgroundSource = if (!menuOrSearchOpen) unionLayer else null,
                                             modifier = Modifier.weight(1f)
                                         )
 
@@ -974,6 +1030,7 @@ fun MainScreen(
                                                 addActionAnchorBounds = bounds
                                             },
                                             pulseKey = isSettingsTab to (if (isSettingsTab) isSettingsSearchOpen else isAddMenuOpen),
+                                            chromeAlpha = { 1f - unionBlendAlpha() },
                                             modifier = Modifier.padding(
                                                 end = layoutSpec.horizontalPadding,
                                                 bottom = layoutSpec.bottomBarBottomPadding

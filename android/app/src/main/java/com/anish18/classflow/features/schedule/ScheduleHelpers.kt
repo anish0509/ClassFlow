@@ -345,6 +345,7 @@ internal fun WeekViewModePillContent(
 }
 
 internal data class WeekBlockStyle(
+    val accent: Color,
     val fill: Color,
     val border: Color,
     val stripe: Color,
@@ -357,7 +358,8 @@ internal fun weekBlockStyle(
     baseColor: Color,
     isDark: Boolean,
     isSuspended: Boolean,
-    isEmphasizedBorder: Boolean = false
+    isEmphasizedBorder: Boolean = false,
+    isExam: Boolean = false
 ): WeekBlockStyle {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(baseColor.toArgb(), hsv)
@@ -367,45 +369,58 @@ internal fun weekBlockStyle(
     val isChromatic = origSat > 0.12f
 
     return if (isDark) {
-        val accentSat = if (isChromatic) (origSat * 1.06f).coerceIn(0.52f, 0.94f) else origSat
-        val accentVal = origVal.coerceAtLeast(0.92f)
+        val accentSat = if (isChromatic) (origSat * 1.06f).coerceIn(0.58f, 0.92f) else origSat
+        val accentVal = origVal.coerceAtLeast(0.96f)
         val accent = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, accentSat, accentVal)))
-        val fill = lerp(Color(0xFF101013), accent, if (isSuspended) 0.11f else 0.25f)
+        val fillAlpha = when {
+            isSuspended -> 0.16f
+            isExam -> 0.38f
+            else -> 0.32f
+        }
         val borderAlpha = when {
             isEmphasizedBorder -> 0.78f
-            isSuspended -> 0.28f
-            else -> 0.46f
+            isSuspended -> 0.22f
+            isExam -> 0.48f
+            else -> 0.38f
         }
-        val title = lerp(accent, Color.White, 0.36f).copy(alpha = if (isSuspended) 0.60f else 1f)
+        val title = lerp(accent, Color.White, 0.56f).copy(alpha = if (isSuspended) 0.62f else 1f)
+        val subtitle = lerp(accent, Color.White, 0.76f).copy(alpha = if (isSuspended) 0.48f else 0.88f)
         WeekBlockStyle(
-            fill = fill,
+            accent = accent,
+            fill = accent.copy(alpha = fillAlpha),
             border = accent.copy(alpha = borderAlpha),
-            stripe = accent.copy(alpha = if (isSuspended) 0.48f else 0.98f),
+            stripe = accent.copy(alpha = if (isSuspended) 0.50f else 0.96f),
             title = title,
-            expandedTitle = Color.White.copy(alpha = if (isSuspended) 0.62f else 0.96f),
-            subtitle = Color.White.copy(alpha = if (isSuspended) 0.45f else 0.78f)
+            expandedTitle = Color.White.copy(alpha = if (isSuspended) 0.64f else 0.98f),
+            subtitle = subtitle
         )
     } else {
-        val accentSat = if (isChromatic) (origSat * 1.04f).coerceIn(0.45f, 0.92f) else origSat
-        val accentVal = origVal.coerceAtMost(0.86f)
+        val accentSat = if (isChromatic) (origSat * 1.05f).coerceIn(0.50f, 0.92f) else origSat
+        val accentVal = origVal.coerceAtMost(0.88f)
         val accent = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, accentSat, accentVal)))
-        val fill = lerp(Color.White, accent, if (isSuspended) 0.08f else 0.15f)
-        val borderAlpha = when {
-            isEmphasizedBorder -> 0.68f
-            isSuspended -> 0.22f
-            else -> 0.34f
+        val fillAlpha = when {
+            isSuspended -> 0.11f
+            isExam -> 0.26f
+            else -> 0.21f
         }
-        val titleSat = if (isChromatic) origSat.coerceAtLeast(0.62f) else origSat
-        val titleVal = origVal.coerceAtMost(0.46f)
+        val borderAlpha = when {
+            isEmphasizedBorder -> 0.62f
+            isSuspended -> 0.18f
+            isExam -> 0.34f
+            else -> 0.26f
+        }
+        val titleSat = if (isChromatic) origSat.coerceAtLeast(0.68f) else origSat
+        val titleVal = origVal.coerceAtMost(0.42f)
         val title = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, titleSat, titleVal)))
             .copy(alpha = if (isSuspended) 0.58f else 1f)
         WeekBlockStyle(
-            fill = fill,
+            accent = accent,
+            fill = accent.copy(alpha = fillAlpha),
             border = accent.copy(alpha = borderAlpha),
             stripe = accent.copy(alpha = if (isSuspended) 0.45f else 0.95f),
             title = title,
-            expandedTitle = Color(0xFF111113).copy(alpha = if (isSuspended) 0.58f else 0.95f),
-            subtitle = lerp(title, Color(0xFF1C1C1E), 0.35f).copy(alpha = if (isSuspended) 0.45f else 0.78f)
+            expandedTitle = Color(0xFF111113).copy(alpha = if (isSuspended) 0.58f else 0.96f),
+            subtitle = lerp(title, Color(0xFF18181A), 0.28f).copy(alpha = if (isSuspended) 0.46f else 0.82f)
         )
     }
 }

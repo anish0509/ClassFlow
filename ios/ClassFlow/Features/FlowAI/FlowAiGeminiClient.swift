@@ -299,7 +299,7 @@ extension FlowAiView {
                     ])
                 }
 
-                contents.append(["role": "function", "parts": responseParts])
+                contents.append(["role": "user", "parts": responseParts])
                 continue
             }
 

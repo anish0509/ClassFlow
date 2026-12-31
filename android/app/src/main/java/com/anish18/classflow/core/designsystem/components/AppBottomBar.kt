@@ -59,6 +59,10 @@ fun AppBottomBar(
     modifier: Modifier = Modifier,
     backdrop: Backdrop = LocalBackdrop.current,
     liquidBackdrop: LiquidGlassBackdrop? = null,
+    onPressProgressChanged: ((Float) -> Unit)? = null,
+    onActiveTabFractionChanged: ((Float) -> Unit)? = null,
+    hideBaseChromeForUnion: (() -> Float)? = null,
+    unionBackgroundSource: LiquidGlassBackdrop? = null,
 ) {
     var selected by remember { mutableIntStateOf(selectedIndex.coerceIn(0, NavigationTabs.size - 1)) }
 
@@ -70,7 +74,7 @@ fun AppBottomBar(
     }
 
     val isDark = ThemeState.isDark
-    val systemBlue = if (isDark) Color(0xFF0099FF) else Color(0xFF007AFF)
+    val systemBlue = if (isDark) Color(0xFF069BFF) else Color(0xFF008DF5)
 
     val localLiquidBackdrop = LocalLiquidGlassBackdrop.current
     val effectiveBackdrop = liquidBackdrop
@@ -88,6 +92,10 @@ fun AppBottomBar(
         specular = { LiquidSpecular.Default },
         dropletContentTint = systemBlue,
         isLightTheme = !isDark,
+        onPressProgressChanged = onPressProgressChanged,
+        onActiveTabFractionChanged = onActiveTabFractionChanged,
+        hideBaseChromeForUnion = hideBaseChromeForUnion,
+        unionBackgroundSource = unionBackgroundSource,
         modifier = modifier
     ) {
         NavigationTabs.forEachIndexed { index, tab ->
@@ -121,7 +129,13 @@ private fun RowScope.IosTabItem(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            modifier = Modifier.size(layoutSpec.bottomNavIconSize),
+            modifier = Modifier.size(
+                when (index) {
+                    2 -> layoutSpec.bottomNavIconSize + 1.5.dp
+                    1 -> layoutSpec.bottomNavIconSize + 1.dp
+                    else -> layoutSpec.bottomNavIconSize
+                }
+            ),
             tint = tabContentColor
         )
         Text(

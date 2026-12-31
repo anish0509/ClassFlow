@@ -19,11 +19,6 @@ public struct FlowAiView: View {
     @State var queryText: String = ""
     @State var isGenerating: Bool = false
     @State var showingKeySettings: Bool = false
-    @State var apiKeyDraft: String = ""
-    @State var selectedModelDraft: String = "gemini-2.5-flash"
-    @State var isTestingKey: Bool = false
-    @State var keyTestFeedback: (ok: Bool, message: String)? = nil
-    @State var showingRemoveKeyAlert: Bool = false
     @State var messages: [FlowAiChatMessage] = []
     @State var pendingAttachment: FlowAiAttachment? = nil
     @State var showingFileImporter: Bool = false
@@ -161,7 +156,7 @@ public struct FlowAiView: View {
                 }
             }
             .sheet(isPresented: $showingKeySettings) {
-                geminiKeySheet
+                GeminiSetupSheet(store: store)
             }
             .onAppear {
                 if messages.isEmpty {
@@ -212,25 +207,7 @@ public struct FlowAiView: View {
 
     @ViewBuilder
     var statusBanner: some View {
-        if isGeminiConfigured {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(Color.green)
-                    .frame(width: 7, height: 7)
-                Text("Key Saved • \(normalizedActiveModel)")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundColor(.secondary)
-                Spacer()
-                Button("Change") {
-                    openKeySetup()
-                }
-                .font(.system(size: 11.5, weight: .bold))
-                .foregroundColor(.blue)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 7)
-            .background(CFTheme.groupedCardFill(colorScheme))
-        } else {
+        if !isGeminiConfigured {
             HStack(spacing: 8) {
                 Image(systemName: "sparkles")
                     .font(.system(size: 12))
@@ -563,90 +540,6 @@ public struct FlowAiView: View {
         !isGenerating && (!queryText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || pendingAttachment != nil)
     }
 
-    var geminiKeySheet: some View {
-        NavigationStack {
-            Form {
-                Section("Gemini Configuration") {
-                    SecureField("Paste Gemini API Key", text: $apiKeyDraft)
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        #endif
-
-                    Picker("Model", selection: $selectedModelDraft) {
-                        ForEach(availableModels, id: \.id) { model in
-                            Text(model.label).tag(model.id)
-                        }
-                    }
-
-                    Button {
-                        testApiKeyConnection()
-                    } label: {
-                        HStack {
-                            if isTestingKey {
-                                ProgressView().controlSize(.small)
-                                Text("Testing Gemini Key...")
-                            } else {
-                                Image(systemName: "checkmark.shield")
-                                Text("Test API Connection")
-                            }
-                        }
-                    }
-                    .disabled(isTestingKey || apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-                    if let keyTestFeedback {
-                        Label(
-                            keyTestFeedback.message,
-                            systemImage: keyTestFeedback.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
-                        )
-                        .font(.footnote.weight(.medium))
-                        .foregroundColor(keyTestFeedback.ok ? .green : .red)
-                    }
-                }
-
-                Section {
-                    Text("Your Gemini API key is stored encrypted inside the iOS Keychain on this device and never included in SQLite exports.")
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                }
-
-                if isGeminiConfigured {
-                    Section {
-                        Button("Remove Stored API Key", role: .destructive) {
-                            showingRemoveKeyAlert = true
-                        }
-                    }
-                }
-            }
-            .navigationTitle("Gemini API Setup")
-            .inlineNavigationTitle()
-            .alert("Remove Stored API Key?", isPresented: $showingRemoveKeyAlert) {
-                Button("Remove", role: .destructive) {
-                    store.setGeminiApiKey(nil)
-                    apiKeyDraft = ""
-                    keyTestFeedback = nil
-                    showingKeySettings = false
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This removes your saved Gemini API key from the iOS Keychain on this device. You can paste a new key anytime.")
-            }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { showingKeySettings = false }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        let cleaned = apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                        store.setGeminiApiKey(cleaned.isEmpty ? nil : cleaned)
-                        store.setGeminiModel(selectedModelDraft)
-                        showingKeySettings = false
-                    }
-                }
-            }
-        }
-    }
-
     func scrollToBottom(proxy: ScrollViewProxy) {
         if let lastId = messages.last?.id {
             withAnimation(.easeOut(duration: 0.25)) {
@@ -656,11 +549,6 @@ public struct FlowAiView: View {
     }
 
     func openKeySetup() {
-        apiKeyDraft = store.geminiApiKey ?? ""
-        selectedModelDraft = availableModels.contains(where: { $0.id == normalizedActiveModel })
-            ? normalizedActiveModel
-            : "gemini-2.5-flash"
-        keyTestFeedback = nil
         showingKeySettings = true
     }
 
@@ -787,16 +675,186 @@ public struct FlowAiView: View {
         }
     }
 
-    func testApiKeyConnection() {
+}
+
+public struct GeminiSetupSheet: View {
+    @ObservedObject public var store: TimetableStore
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var apiKeyDraft: String = ""
+    @State private var showApiKey: Bool = false
+    @State private var selectedModelDraft: String = "gemini-2.5-flash"
+    @State private var isTestingKey: Bool = false
+    @State private var keyTestFeedback: (ok: Bool, message: String)? = nil
+    @State private var showingRemoveKeyAlert: Bool = false
+
+    private let availableModels: [(id: String, label: String)] = [
+        ("gemini-2.5-flash", "2.5 Flash"),
+        ("gemini-2.5-pro", "2.5 Pro"),
+        ("gemini-2.5-flash-lite", "2.5 Flash-Lite")
+    ]
+
+    private var hasSavedKey: Bool {
+        guard let key = store.geminiApiKey?.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
+        return !key.isEmpty
+    }
+
+    private var normalizedActiveModel: String {
+        let raw = store.geminiModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        if raw.isEmpty || raw.contains("1.5") || raw.contains("2.0") {
+            return "gemini-2.5-flash"
+        }
+        return raw
+    }
+
+    public init(store: TimetableStore = .shared) {
+        self.store = store
+    }
+
+    public var body: some View {
+        NavigationStack {
+            Form {
+                Section("Gemini Configuration") {
+                    HStack(spacing: 10) {
+                        Group {
+                            if showApiKey {
+                                TextField("Paste Gemini API Key", text: $apiKeyDraft)
+                            } else {
+                                SecureField("Paste Gemini API Key", text: $apiKeyDraft)
+                            }
+                        }
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
+                        .onChange(of: apiKeyDraft) { _, _ in
+                            keyTestFeedback = nil
+                        }
+
+                        if !apiKeyDraft.isEmpty {
+                            Button {
+                                showApiKey.toggle()
+                            } label: {
+                                Image(systemName: showApiKey ? "eye.slash" : "eye")
+                                    .foregroundColor(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(showApiKey ? "Hide API Key" : "Show API Key")
+
+                            Button {
+                                apiKeyDraft = ""
+                                keyTestFeedback = nil
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundColor(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Clear API Key")
+                        }
+                    }
+
+                    Picker("Model", selection: $selectedModelDraft) {
+                        ForEach(availableModels, id: \.id) { model in
+                            Text(model.label).tag(model.id)
+                        }
+                    }
+
+                    Button {
+                        testApiKeyConnection()
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isTestingKey {
+                                ProgressView().controlSize(.small)
+                                Text("Testing Gemini Key...")
+                            } else {
+                                Image(systemName: "checkmark.shield")
+                                Text("Test API Connection")
+                            }
+                        }
+                    }
+                    .disabled(isTestingKey || apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                    if let keyTestFeedback {
+                        Label(
+                            keyTestFeedback.message,
+                            systemImage: keyTestFeedback.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+                        )
+                        .font(.footnote.weight(.medium))
+                        .foregroundColor(keyTestFeedback.ok ? .green : .red)
+                    }
+                }
+
+                Section {
+                    if let studioURL = URL(string: "https://aistudio.google.com/app/apikey") {
+                        Link(destination: studioURL) {
+                            HStack {
+                                Text("Get a free key at Google AI Studio")
+                                    .foregroundColor(.blue)
+                                Spacer()
+                                Image(systemName: "arrow.up.right.square")
+                                    .foregroundColor(.blue)
+                            }
+                        }
+                    }
+                } footer: {
+                    Text("Your Gemini API key is stored encrypted inside the iOS Keychain on this device and never included in backups or exports. Without a key, Flow AI runs with offline timetable tools.")
+                }
+
+                if hasSavedKey {
+                    Section {
+                        Button("Remove Stored API Key", role: .destructive) {
+                            showingRemoveKeyAlert = true
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Gemini API Setup")
+            .inlineNavigationTitle()
+            .onAppear {
+                apiKeyDraft = store.geminiApiKey ?? ""
+                selectedModelDraft = availableModels.contains(where: { $0.id == normalizedActiveModel })
+                    ? normalizedActiveModel
+                    : "gemini-2.5-flash"
+                keyTestFeedback = nil
+            }
+            .alert("Remove Stored API Key?", isPresented: $showingRemoveKeyAlert) {
+                Button("Remove", role: .destructive) {
+                    store.setGeminiApiKey(nil)
+                    apiKeyDraft = ""
+                    keyTestFeedback = nil
+                    dismiss()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This removes your saved Gemini API key from the iOS Keychain on this device. You can paste a new key anytime.")
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        let cleaned = apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        store.setGeminiApiKey(cleaned.isEmpty ? nil : cleaned)
+                        store.setGeminiModel(selectedModelDraft)
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+
+    private func testApiKeyConnection() {
         let key = apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return }
         isTestingKey = true
         keyTestFeedback = nil
         let targetModel = selectedModelDraft
+        let tester = FlowAiView(store: store)
         Task { @MainActor in
             defer { isTestingKey = false }
             do {
-                _ = try await performGeminiRequest(
+                _ = try await tester.performGeminiRequest(
                     apiKey: key,
                     model: targetModel,
                     systemPrompt: "Respond with OK.",
@@ -809,5 +867,4 @@ public struct FlowAiView: View {
             }
         }
     }
-
 }

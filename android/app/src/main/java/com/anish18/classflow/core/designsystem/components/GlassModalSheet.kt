@@ -301,6 +301,7 @@ internal fun configureEdgeToEdgeDialogWindow(
         }
     }
     WindowCompat.setDecorFitsSystemWindows(win, false)
+    com.anish18.classflow.core.designsystem.display.HighRefreshRate.apply(dialogView.context, win)
     if (isDark != null) {
         updateDialogSystemBarAppearance(win, dialogView, isDark)
     }

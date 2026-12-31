@@ -54,7 +54,7 @@ struct WeekSessionBlockView: View {
             isSuspended: isDimmed,
             isEmphasizedBorder: isShifted
         )
-        let cornerRadius: CGFloat = density == .compact ? 7 : 11
+        let cornerRadius: CGFloat = density == .compact ? 8 : 12
         let blockShape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         
         Menu {
@@ -70,109 +70,104 @@ struct WeekSessionBlockView: View {
                 onSelectCourse: onSelectCourse
             )
         } label: {
-            HStack(spacing: 0) {
-                Rectangle()
-                    .fill(style.stripe)
-                    .frame(width: density == .compact ? 3 : 3.5)
-
-                VStack(alignment: .leading, spacing: density == .compact ? 2 : 3) {
-                    HStack(alignment: .top, spacing: 3) {
-                        Text(density == .expanded ? (course?.name ?? code) : (density == .medium && blockHeight >= 70 ? (course?.name ?? code) : code))
-                            .font(.system(size: density == .compact ? 10.5 : (density == .medium ? 11.5 : 13), weight: .bold))
-                            .foregroundColor(density == .expanded ? style.expandedTitle : style.title)
-                            .lineLimit(density == .compact ? 1 : (density == .expanded || blockHeight >= 70 ? 2 : 1))
-                            .minimumScaleFactor(density == .compact ? 0.72 : 0.85)
-                        
-                        Spacer(minLength: 2)
-                        
-                        if let badge = statusBadgeIcon {
-                            Image(systemName: badge.name)
-                                .font(.system(size: density == .compact ? 9.5 : 12, weight: .bold))
-                                .foregroundColor(badge.color)
-                        }
-                    }
+            VStack(alignment: .leading, spacing: density == .compact ? 1.5 : 2.5) {
+                HStack(alignment: .center, spacing: 1.5) {
+                    Text(density == .expanded ? (course?.name ?? code) : (density == .medium && blockHeight >= 70 ? (course?.name ?? code) : code))
+                        .font(.system(size: density == .compact ? 9.5 : (density == .medium ? 11.5 : 13), weight: .semibold))
+                        .foregroundColor(density == .expanded ? style.expandedTitle : style.title)
+                        .lineLimit(density == .compact ? 1 : (density == .expanded || blockHeight >= 70 ? 2 : 1))
+                        .minimumScaleFactor(density == .compact ? 0.68 : 0.85)
                     
-                    switch density {
-                    case .compact:
-                        if !roomText.isEmpty, blockHeight >= 40 {
-                            Text(roomText)
-                                .font(.system(size: 8.5, weight: .medium))
-                                .foregroundColor(style.subtitle)
-                                .lineLimit(1)
-                        }
-                    case .medium:
-                        Text("\(session.startTime)–\(session.endTime)")
-                            .font(.system(size: 9.5, weight: .semibold))
+                    Spacer(minLength: 1)
+                    
+                    if let badge = statusBadgeIcon {
+                        Image(systemName: badge.name)
+                            .font(.system(size: density == .compact ? 8.5 : 12, weight: .bold))
+                            .foregroundColor(badge.color)
+                    }
+                }
+                
+                switch density {
+                case .compact:
+                    if !roomText.isEmpty, blockHeight >= 36 {
+                        Text(roomText)
+                            .font(.system(size: 8.5, weight: .medium))
                             .foregroundColor(style.subtitle)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                        
-                        if blockHeight >= 60 {
-                            HStack(spacing: 4) {
-                                if !roomText.isEmpty {
-                                    Text(roomText)
-                                        .font(.system(size: 9.5, weight: .medium))
-                                        .foregroundColor(style.subtitle)
-                                        .lineLimit(1)
-                                }
-                                Spacer(minLength: 2)
-                                if let status = record?.status {
-                                    Text(status.title.uppercased())
-                                        .font(.system(size: 8.5, weight: .heavy))
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 2)
-                                        .background(Capsule().fill(CFTheme.elevatedPill(colorScheme)))
-                                        .foregroundColor(.primary)
-                                        .lineLimit(1)
-                                }
-                            }
-                        }
-                    case .expanded:
-                        HStack(spacing: 8) {
-                            Text("\(session.startTime) – \(session.endTime)")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(style.subtitle)
-                                .lineLimit(1)
-                            
+                            .minimumScaleFactor(0.8)
+                    }
+                case .medium:
+                    Text("\(session.startTime)–\(session.endTime)")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundColor(style.subtitle)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    
+                    if blockHeight >= 60 {
+                        HStack(spacing: 4) {
                             if !roomText.isEmpty {
-                                Text("• \(roomText)")
-                                    .font(.system(size: 11, weight: .medium))
+                                Text(roomText)
+                                    .font(.system(size: 9.5, weight: .medium))
                                     .foregroundColor(style.subtitle)
                                     .lineLimit(1)
                             }
-                            
-                            Spacer(minLength: 4)
-                            
+                            Spacer(minLength: 2)
                             if let status = record?.status {
                                 Text(status.title.uppercased())
-                                    .font(.system(size: 9.5, weight: .heavy))
-                                    .padding(.horizontal, 7)
+                                    .font(.system(size: 8.5, weight: .heavy))
+                                    .padding(.horizontal, 5)
                                     .padding(.vertical, 2)
                                     .background(Capsule().fill(CFTheme.elevatedPill(colorScheme)))
                                     .foregroundColor(.primary)
                                     .lineLimit(1)
-                            } else if !isHoliday {
-                                Text("MARK ⌄")
-                                    .font(.system(size: 9.5, weight: .bold))
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(Capsule().fill(CFTheme.elevatedPill(colorScheme)))
-                                    .foregroundColor(.primary.opacity(0.9))
-                                    .lineLimit(1)
                             }
                         }
                     }
+                case .expanded:
+                    HStack(spacing: 8) {
+                        Text("\(session.startTime) – \(session.endTime)")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(style.subtitle)
+                            .lineLimit(1)
+                        
+                        if !roomText.isEmpty {
+                            Text("• \(roomText)")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(style.subtitle)
+                                .lineLimit(1)
+                        }
+                        
+                        Spacer(minLength: 4)
+                        
+                        if let status = record?.status {
+                            Text(status.title.uppercased())
+                                .font(.system(size: 9.5, weight: .heavy))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(CFTheme.elevatedPill(colorScheme)))
+                                .foregroundColor(.primary)
+                                .lineLimit(1)
+                        } else if !isHoliday {
+                            Text("MARK ⌄")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(CFTheme.elevatedPill(colorScheme)))
+                                .foregroundColor(.primary.opacity(0.9))
+                                .lineLimit(1)
+                        }
+                    }
                 }
-                .padding(.leading, density == .compact ? 4 : (density == .medium ? 6 : 8))
-                .padding(.trailing, density == .compact ? 3 : (density == .medium ? 6 : 8))
-                .padding(.vertical, density == .compact ? 3.5 : (density == .medium ? 5.5 : 8))
+                Spacer(minLength: 0)
             }
+            .padding(.horizontal, density == .compact ? 4.5 : (density == .medium ? 8 : 10))
+            .padding(.vertical, density == .compact ? 4.5 : (density == .medium ? 6 : 8))
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .frame(height: blockHeight, alignment: .topLeading)
             .background(style.fill)
             .clipShape(blockShape)
             .overlay(
-                blockShape.strokeBorder(style.border, lineWidth: isShifted ? 1 : 0.65)
+                blockShape.strokeBorder(style.border, lineWidth: isShifted ? 0.9 : 0.55)
             )
             .padding(.horizontal, 2)
         }
@@ -204,9 +199,10 @@ struct WeekExamBlockView: View {
         let style = WeekBlockStyle.make(
             hex: accentColorHex,
             isDark: colorScheme == .dark,
-            isSuspended: exam.isCompleted
+            isSuspended: exam.isCompleted,
+            isExam: true
         )
-        let blockShape = RoundedRectangle(cornerRadius: density == .compact ? 7 : 11, style: .continuous)
+        let blockShape = RoundedRectangle(cornerRadius: density == .compact ? 8 : 12, style: .continuous)
         Menu {
             Button(action: onToggleComplete) {
                 Label(
@@ -227,73 +223,67 @@ struct WeekExamBlockView: View {
                 Label("Delete Exam", systemImage: "trash")
             }
         } label: {
-            HStack(spacing: 0) {
-                Rectangle()
-                    .fill(style.stripe)
-                    .frame(width: density == .compact ? 3 : 3.5)
-
-                VStack(alignment: .leading, spacing: density == .compact ? 2 : 3) {
-                    if density == .compact {
-                        HStack(alignment: .top, spacing: 2) {
-                            Text(code)
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(style.title)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.72)
-                            Spacer(minLength: 1)
-                            Image(systemName: exam.isCompleted ? "checkmark.circle.fill" : "pencil.and.list.clipboard")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundColor(accentColor)
-                        }
-                        Text(exam.title)
-                            .font(.system(size: 8.5, weight: .medium))
+            VStack(alignment: .leading, spacing: density == .compact ? 1.5 : 2.5) {
+                if density == .compact {
+                    HStack(alignment: .center, spacing: 1.5) {
+                        Text(code)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundColor(style.title)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.68)
+                        Spacer(minLength: 1)
+                        Image(systemName: exam.isCompleted ? "checkmark.circle.fill" : "star.fill")
+                            .font(.system(size: 7.5, weight: .bold))
+                            .foregroundColor(accentColor)
+                    }
+                    Text(exam.title)
+                        .font(.system(size: 8.5, weight: .medium))
+                        .strikethrough(exam.isCompleted)
+                        .foregroundColor(style.subtitle)
+                        .lineLimit(blockHeight >= 46 ? 2 : 1)
+                } else {
+                    HStack(spacing: 4) {
+                        Image(systemName: exam.isCompleted ? "checkmark.circle.fill" : "pencil.and.list.clipboard")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(accentColor)
+                        Text(density == .expanded ? "\(code): \(exam.title)" : exam.title)
+                            .font(.system(size: 11.5, weight: .semibold))
                             .strikethrough(exam.isCompleted)
+                            .foregroundColor(style.expandedTitle)
+                            .lineLimit(2)
+                        Spacer(minLength: 0)
+                    }
+
+                    HStack(spacing: 4) {
+                        Text("\(exam.examTime)\(exam.location.map { " • \($0)" } ?? "")")
+                            .font(.system(size: 10, weight: .semibold))
+                            .monospacedDigit()
                             .foregroundColor(style.subtitle)
-                            .lineLimit(blockHeight >= 48 ? 2 : 1)
-                    } else {
-                        HStack(spacing: 4) {
-                            Image(systemName: exam.isCompleted ? "checkmark.circle.fill" : "pencil.and.list.clipboard")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(accentColor)
-                            Text(density == .expanded ? "\(code): \(exam.title)" : exam.title)
-                                .font(.system(size: 11.5, weight: .bold))
-                                .strikethrough(exam.isCompleted)
-                                .foregroundColor(style.expandedTitle)
-                                .lineLimit(2)
-                            Spacer(minLength: 0)
-                        }
+                            .lineLimit(1)
 
-                        HStack(spacing: 4) {
-                            Text("\(exam.examTime)\(exam.location.map { " • \($0)" } ?? "")")
-                                .font(.system(size: 10, weight: .semibold))
-                                .monospacedDigit()
-                                .foregroundColor(style.subtitle)
+                        Spacer(minLength: 2)
+
+                        if density == .expanded {
+                            Text(exam.isCompleted ? "DONE" : "EXAM ⌄")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(CFTheme.elevatedPill(colorScheme)))
+                                .foregroundColor(.primary)
                                 .lineLimit(1)
-
-                            Spacer(minLength: 2)
-
-                            if density == .expanded {
-                                Text(exam.isCompleted ? "DONE" : "EXAM ⌄")
-                                    .font(.system(size: 9.5, weight: .bold))
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(Capsule().fill(CFTheme.elevatedPill(colorScheme)))
-                                    .foregroundColor(.primary)
-                                    .lineLimit(1)
-                            }
                         }
                     }
                 }
-                .padding(.leading, density == .compact ? 4 : (density == .medium ? 6 : 8))
-                .padding(.trailing, density == .compact ? 3 : (density == .medium ? 6 : 8))
-                .padding(.vertical, density == .compact ? 3.5 : (density == .medium ? 5.5 : 8))
+                Spacer(minLength: 0)
             }
+            .padding(.horizontal, density == .compact ? 4.5 : (density == .medium ? 8 : 10))
+            .padding(.vertical, density == .compact ? 4.5 : (density == .medium ? 6 : 8))
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .frame(height: blockHeight, alignment: .topLeading)
             .background(style.fill)
             .clipShape(blockShape)
             .overlay(
-                blockShape.strokeBorder(style.border, lineWidth: 0.7)
+                blockShape.strokeBorder(style.border, lineWidth: 0.55)
             )
             .padding(.horizontal, 2)
         }
@@ -339,7 +329,6 @@ struct WeekTaskBlockView: View {
                 Label("Delete Task", systemImage: "trash")
             }
         } label: {
-            let compactHeader = course.flatMap { $0.shortName.isEmpty ? nil : $0.shortName } ?? "TASK"
             let taskHex: String = {
                 if task.status == .completed { return "#30D158" }
                 if task.isOverdue { return "#FF453A" }
@@ -350,78 +339,89 @@ struct WeekTaskBlockView: View {
                 isDark: colorScheme == .dark,
                 isSuspended: task.status == .completed
             )
-            let blockShape = RoundedRectangle(cornerRadius: density == .compact ? 7 : 11, style: .continuous)
-            HStack(spacing: 0) {
-                Rectangle()
-                    .fill(style.stripe)
-                    .frame(width: density == .compact ? 3 : 3.5)
-
-                VStack(alignment: .leading, spacing: density == .compact ? 2 : 3) {
-                    if density == .compact {
-                        HStack(alignment: .top, spacing: 2) {
-                            Text(compactHeader)
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(style.title)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.72)
-                            Spacer(minLength: 1)
-                            Image(systemName: task.status == .completed ? "checkmark.circle.fill" : "checklist")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundColor(accentColor)
-                        }
+            let blockShape = RoundedRectangle(cornerRadius: density == .compact ? 8 : 12, style: .continuous)
+            if density == .compact {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .top, spacing: 2.5) {
+                        Image(systemName: task.status == .completed ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundColor(style.stripe)
+                            .padding(.top, 1.5)
                         Text(task.title)
-                            .font(.system(size: 8.5, weight: .medium))
+                            .font(.system(size: 8, weight: .semibold))
                             .strikethrough(task.status == .completed)
-                            .foregroundColor(style.subtitle)
+                            .foregroundColor(style.title)
+                            .lineLimit(blockHeight >= 26 ? 2 : 1)
+                            .minimumScaleFactor(0.8)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 3.5)
+                .padding(.vertical, 3.5)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .frame(height: blockHeight, alignment: .topLeading)
+                .background(style.fill)
+                .clipShape(blockShape)
+                .overlay(
+                    blockShape.strokeBorder(
+                        style.stripe.opacity(task.status == .completed ? 0.35 : 0.55),
+                        style: StrokeStyle(lineWidth: 0.75, dash: [3, 2])
+                    )
+                )
+                .padding(.horizontal, 2)
+            } else {
+                VStack(alignment: .leading, spacing: 2.5) {
+                    HStack(spacing: 4) {
+                        Image(systemName: task.status == .completed ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundColor(style.stripe)
+                        Text(task.title)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .strikethrough(task.status == .completed)
+                            .foregroundColor(style.expandedTitle)
                             .lineLimit(1)
-                    } else {
+                        Spacer(minLength: 0)
+                    }
+
+                    if let time = task.dueTime {
                         HStack(spacing: 4) {
-                            Image(systemName: task.status == .completed ? "checkmark.circle.fill" : "checklist")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(accentColor)
-                            Text(task.title)
-                                .font(.system(size: 11.5, weight: .bold))
-                                .strikethrough(task.status == .completed)
-                                .foregroundColor(style.expandedTitle)
+                            Text("Due \(time)\(course.map { " • \($0.shortName)" } ?? "")")
+                                .font(.system(size: 9.5, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundColor(style.subtitle)
                                 .lineLimit(1)
-                            Spacer(minLength: 0)
-                        }
 
-                        if let time = task.dueTime {
-                            HStack(spacing: 4) {
-                                Text("Due \(time)\(course.map { " • \($0.shortName)" } ?? "")")
-                                    .font(.system(size: 9.5, weight: .medium))
-                                    .monospacedDigit()
-                                    .foregroundColor(style.subtitle)
+                            Spacer(minLength: 2)
+
+                            if density == .expanded {
+                                Text(task.status == .completed ? "DONE" : "TASK ⌄")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(CFTheme.elevatedPill(colorScheme)))
+                                    .foregroundColor(.primary)
                                     .lineLimit(1)
-
-                                Spacer(minLength: 2)
-
-                                if density == .expanded {
-                                    Text(task.status == .completed ? "DONE" : "TASK ⌄")
-                                        .font(.system(size: 9.5, weight: .bold))
-                                        .padding(.horizontal, 7)
-                                        .padding(.vertical, 2)
-                                        .background(Capsule().fill(CFTheme.elevatedPill(colorScheme)))
-                                        .foregroundColor(.primary)
-                                        .lineLimit(1)
-                                }
                             }
                         }
                     }
+                    Spacer(minLength: 0)
                 }
-                .padding(.leading, density == .compact ? 4 : (density == .medium ? 6 : 8))
-                .padding(.trailing, density == .compact ? 3 : (density == .medium ? 6 : 8))
-                .padding(.vertical, density == .compact ? 3.5 : (density == .medium ? 5.5 : 8))
+                .padding(.horizontal, density == .medium ? 8 : 10)
+                .padding(.vertical, density == .medium ? 6 : 8)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .frame(height: blockHeight, alignment: .topLeading)
+                .background(style.fill)
+                .clipShape(blockShape)
+                .overlay(
+                    blockShape.strokeBorder(
+                        style.stripe.opacity(task.status == .completed ? 0.35 : 0.55),
+                        style: StrokeStyle(lineWidth: 0.75, dash: [3.5, 2.5])
+                    )
+                )
+                .padding(.horizontal, 2)
             }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .frame(height: blockHeight, alignment: .topLeading)
-            .background(style.fill)
-            .clipShape(blockShape)
-            .overlay(
-                blockShape.strokeBorder(style.border, lineWidth: 0.7)
-            )
-            .padding(.horizontal, 2)
         }
         .suppressFocusRing()
     }

@@ -1,0 +1,111 @@
+uniform shader content;
+
+uniform float2 size;
+uniform float2 offset;
+uniform float4 cornerRadii;
+uniform float pressProgress;
+uniform float isLight;
+uniform float densityPx; // px per dp (e.g. 3.0 on 480dpi)
+
+const float3 LUMA_W = float3(0.2126, 0.7152, 0.0722);
+
+float2 sampleClamped(float2 coord) {
+    float2 lo = float2(0.5);
+    float2 hi = max(size - 2.0 * offset - float2(0.5), lo);
+    return clamp(coord, lo, hi);
+}
+
+float3 sampleRgb(float2 coord) {
+    half4 s = content.eval(sampleClamped(coord));
+    float a = clamp(float(s.a), 0.0, 1.0);
+    return a > 0.001 ? clamp(float3(s.rgb) / a, 0.0, 1.0) : float3(0.0);
+}
+
+// Single continuous C-infinity physical lens displacement along outward normal (+n):
+//   - Centered Gaussian dPush (peak at 6.3dp, sigma 2.95dp) stays tiny at outer shoulders
+//     (inDp < 3dp) so the bar rim curves UPWARD cleanly into the pill corners (matching
+//     iOS 27.2 f40aa2ec instead of drooping downward), while forming a tall rounded flat
+//     black/translucent overhang pill across the top & bottom and sweeping 12->3->6 crescent
+//     on Settings / Home.
+//   - Crisp outer Snell TIR lip (dTir) wraps the real bar rim onto the 0..1.1dp edge.
+float dispAlongN(float inDp, float tirShiftDp, float spreadDp, float p, float pxPerDp) {
+    float pArg = (inDp - 6.3) / 2.95;
+    float dPush = 4.9 * exp(-0.5 * pArg * pArg);
+    float tArg = (inDp + tirShiftDp) / 1.05;
+    float dTir = -10.8 * exp(-(tArg * tArg));
+    float sArg = (inDp - 7.9) / 2.25;
+    float dSpread = spreadDp * exp(-0.5 * sArg * sArg);
+    return (dPush + dTir + dSpread) * pxPerDp * p;
+}
+
+// Clean normalized 7-tap spectral dispersion (R,O,Y,G,C,B,V) summing strictly to (1,1,1)
+// so uniform grey/white stays 100% neutral while real edges split into crisp prism fringes.
+float3 sampleSpectral(float2 coord, float2 n, float inDp, float p, float pxPerDp) {
+    float3 c0 = sampleRgb(coord + n * dispAlongN(inDp, -0.65,  1.65, p, pxPerDp)); // Red
+    float3 c1 = sampleRgb(coord + n * dispAlongN(inDp, -0.43,  1.10, p, pxPerDp)); // Orange
+    float3 c2 = sampleRgb(coord + n * dispAlongN(inDp, -0.22,  0.55, p, pxPerDp)); // Yellow
+    float3 c3 = sampleRgb(coord + n * dispAlongN(inDp,  0.00,  0.00, p, pxPerDp)); // Green
+    float3 c4 = sampleRgb(coord + n * dispAlongN(inDp,  0.22, -0.55, p, pxPerDp)); // Cyan
+    float3 c5 = sampleRgb(coord + n * dispAlongN(inDp,  0.43, -1.10, p, pxPerDp)); // Blue
+    float3 c6 = sampleRgb(coord + n * dispAlongN(inDp,  0.65, -1.65, p, pxPerDp)); // Violet
+
+    float3 rSum = c0 * 0.56 + c1 * 0.34 + c2 * 0.10;
+    float3 gSum = c2 * 0.22 + c3 * 0.52 + c4 * 0.26;
+    float3 bSum = c4 * 0.14 + c5 * 0.38 + c6 * 0.48;
+    return clamp(float3(rSum.r, gSum.g, bSum.b), 0.0, 1.0);
+}
+
+half4 main(float2 coord) {
+    float2 halfSize = size * 0.5;
+    float2 centered = (coord + offset) - halfSize;
+    float radius = glassCornerRadiusAt(centered, cornerRadii);
+    float halfMinor = max(min(halfSize.x, halfSize.y), 0.001);
+    float sd = glassSdRoundRect(centered, halfSize, radius);
+    if (sd > 1.2) {
+        return half4(0.0);
+    }
+
+    float p = clamp(pressProgress, 0.0, 1.0);
+    float pxPerDp = max(densityPx, 1.0);
+    float inward = max(-sd, 0.0);
+    float inDp = inward / pxPerDp;
+
+    float gradRadius = min(radius * 1.5, halfMinor);
+    float2 rawGrad = glassGradSdRoundRect(centered, halfSize, gradRadius);
+    float gLen = length(rawGrad);
+    float2 n = gLen > 1e-4 ? (rawGrad / gLen) : float2(0.0);
+
+    float3 outCol = sampleSpectral(coord, n, inDp, p, pxPerDp);
+    float lum = dot(outCol, LUMA_W);
+    float outA = smoothstep(0.7, -0.6, sd);
+
+    // Pure luminous 3D thick-glass dome matching iOS 27.2 clarity & glossy meniscus rim:
+    float wallArg = (inDp - 4.8) / 4.2;
+    float wallBand = exp(-0.5 * wallArg * wallArg);
+    float bevelOrient = 0.42 + 0.58 * abs(n.y);
+    float rimArg = (inDp - 0.85) / 0.65;
+    float innerRimPeak = exp(-(rimArg * rimArg));
+
+    if (isLight > 0.5) {
+        outCol = mix(outCol, float3(254.0 / 255.0, 254.0 / 255.0, 255.0 / 255.0), 0.06 * (1.0 - wallBand * 0.70) * p);
+        outCol *= (1.0 - 0.015 * wallBand * p);
+
+        // Delicate glossy white rim inside subtle silver-grey outer contact edge
+        outCol = clamp(outCol + float3(0.085 * innerRimPeak * bevelOrient * p), 0.0, 1.0);
+        float outerContact = 1.0 - clamp(inward / (0.60 * pxPerDp), 0.0, 1.0);
+        outCol *= (1.0 - 0.095 * outerContact * p);
+    } else {
+        float glassMask = smoothstep(0.03, 0.12, lum);
+        outCol += float3(0.042 * p * glassMask);
+        outCol *= (1.0 - 0.06 * wallBand * glassMask * p);
+
+        // Crisp 3D luminous glass rim highlight wrapping the top/bottom dome lip like iOS 27.2
+        float rimGlow = exp(-inDp / 0.85) * 0.27 * bevelOrient + exp(-inDp / 2.6) * 0.04 * bevelOrient;
+        outCol = clamp(outCol + float3(rimGlow * p), 0.0, 1.0);
+
+        float outerContact = 1.0 - clamp(inward / (0.42 * pxPerDp), 0.0, 1.0);
+        outCol *= (1.0 - 0.24 * outerContact * p);
+    }
+
+    return half4(half3(clamp(outCol, 0.0, 1.0) * outA), half(outA));
+}

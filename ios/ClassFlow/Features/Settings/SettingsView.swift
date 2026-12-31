@@ -267,12 +267,12 @@ public struct SettingsView: View {
                     icon: "sparkles",
                     iconColor: Color(red: 0.62, green: 0.35, blue: 0.95),
                     title: "Flow AI & Gemini",
-                    statusValue: (store.geminiApiKey?.isEmpty == false) ? "Key Saved" : "Setup",
+                    statusValue: (store.geminiApiKey?.isEmpty == false) ? "Connected" : "Setup",
                     statusColor: (store.geminiApiKey?.isEmpty == false) ? .green : .purple,
                     accessibilityId: "settingsRowFlowAI"
                 ) {
                     ThemeManager.shared.triggerHaptic()
-                    nav.showingAiSheet = true
+                    nav.showingGeminiSetupSheet = true
                 }
             }
         }
@@ -570,7 +570,7 @@ public struct SettingsView: View {
                 keywords: ["ai", "gemini", "flow", "assistant", "api key"],
                 isDestructive: false
             ) {
-                nav.showingAiSheet = true
+                nav.showingGeminiSetupSheet = true
             },
             SearchableSettingEntry(
                 id: "notifications",

@@ -14,8 +14,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
@@ -81,7 +87,7 @@ internal fun ScheduleSessionCard(
         isCancelled || isAcademicHolidayDay -> NeonOrange.copy(alpha = if (isDark) 0.42f else 0.36f)
         else -> blockStyle.border
     }
-    val rimBorderWidth = if (isShiftedIn || isShiftedAway) 1.dp else 0.65.dp
+    val rimBorderWidth = if (isShiftedIn || isShiftedAway) 0.9.dp else 0.55.dp
     val statusBadge: Pair<ImageVector, Color>? = when {
         isAcademicHolidayDay -> Icons.Default.WbSunny to NeonGreen
         isPresent -> Icons.Default.CheckCircle to Color(0xFF34C759)
@@ -94,7 +100,8 @@ internal fun ScheduleSessionCard(
     val blockKey = "${session.id}_${dateStr}_${session.startTime}"
     var blockBounds by remember(blockKey) { mutableStateOf<Rect?>(null) }
     var badgeBounds by remember(blockKey) { mutableStateOf<Rect?>(null) }
-    val blockShape = RoundedCornerShape(cornerRadius)
+    val resolvedCornerRadius = if (isCompactBlock) 8.dp else maxOf(cornerRadius, 12.dp)
+    val blockShape = RoundedCornerShape(resolvedCornerRadius)
     val isOriginBadgeHidden = isExpandedSingleDay && isAttendanceOriginHidden && activeBlockKey == blockKey
 
     Box(
@@ -111,16 +118,9 @@ internal fun ScheduleSessionCard(
             .border(rimBorderWidth, rimBorderColor, blockShape)
             .clickable {
                 val useBadgeSeed = isExpandedSingleDay && badgeBounds != null
-                                        onClick(if (useBadgeSeed) badgeBounds else blockBounds, blockKey)
+                onClick(if (useBadgeSeed) badgeBounds else blockBounds, blockKey)
             }
     ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .width(if (isCompactBlock) 3.dp else 3.5.dp)
-                .fillMaxHeight()
-                .background(blockStyle.stripe)
-        )
         val titleColor = if (isExpandedSingleDay) {
             blockStyle.expandedTitle
         } else {
@@ -161,7 +161,7 @@ internal fun ScheduleSessionCard(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 13.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
+                    .padding(start = 11.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -240,54 +240,48 @@ internal fun ScheduleSessionCard(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(
-                        start = if (isCompactBlock) 6.dp else 9.dp,
-                        end = if (isCompactBlock) 3.dp else 6.dp,
-                        top = if (isCompactBlock) 4.dp else 5.5.dp,
-                        bottom = if (isCompactBlock) 3.5.dp else 5.dp
+                        horizontal = if (isCompactBlock) 4.5.dp else 8.dp,
+                        vertical = if (isCompactBlock) 4.5.dp else 6.dp
                     ),
                 verticalArrangement = Arrangement.spacedBy(if (isCompactBlock) 1.5.dp else 2.dp)
             ) {
                 val titleText = associatedCourse?.shortName?.takeIf { it.isNotBlank() } ?: "CLASS"
                 if (isCompactBlock) {
-                    Text(
-                        text = titleText,
-                        color = titleColor,
-                        fontSize = 10.sp,
-                        lineHeight = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if ((!classRoom.isNullOrBlank() && cardHeight >= 30.dp) || statusBadge != null) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (!classRoom.isNullOrBlank() && cardHeight >= 30.dp) {
-                                Text(
-                                    text = classRoom,
-                                    color = subtitleColor,
-                                    fontSize = 8.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            } else {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                            statusBadge?.let { (badgeIcon, badgeColor) ->
-                                Icon(
-                                    imageVector = badgeIcon,
-                                    contentDescription = null,
-                                    tint = badgeColor,
-                                    modifier = Modifier
-                                        .padding(start = 2.dp)
-                                        .size(10.dp)
-                                )
-                            }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = titleText,
+                            color = titleColor,
+                            fontSize = 9.5.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        statusBadge?.let { (badgeIcon, badgeColor) ->
+                            Icon(
+                                imageVector = badgeIcon,
+                                contentDescription = null,
+                                tint = badgeColor,
+                                modifier = Modifier
+                                    .padding(start = 1.5.dp)
+                                    .size(8.5.dp)
+                            )
                         }
+                    }
+                    if (!classRoom.isNullOrBlank() && cardHeight >= 30.dp) {
+                        Text(
+                            text = classRoom,
+                            color = subtitleColor,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 } else {
                     Row(
@@ -363,9 +357,11 @@ internal fun ScheduleExamCard(
     val examStyle = weekBlockStyle(
         baseColor = examAccent,
         isDark = isDark,
-        isSuspended = exam.isCompleted
+        isSuspended = exam.isCompleted,
+        isExam = true
     )
-    val examShape = RoundedCornerShape(cornerRadius)
+    val resolvedExamCorner = if (isCompactBlock) 8.dp else maxOf(cornerRadius, 12.dp)
+    val examShape = RoundedCornerShape(resolvedExamCorner)
     Box(
         modifier = Modifier
             .offset(x = leftOffset, y = cardY)
@@ -373,42 +369,58 @@ internal fun ScheduleExamCard(
             .height(cardHeight)
             .clip(examShape)
             .background(examStyle.fill)
-            .border(0.65.dp, examStyle.border, examShape)
+            .border(0.55.dp, examStyle.border, examShape)
             .clickable { onClick() }
     ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .width(if (isCompactBlock) 3.dp else 3.5.dp)
-                .fillMaxHeight()
-                .background(examStyle.stripe)
-        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
-                    start = if (isCompactBlock) 6.dp else 9.dp,
-                    end = if (isCompactBlock) 3.dp else 8.dp,
-                    top = if (isCompactBlock) 4.dp else 6.dp,
-                    bottom = if (isCompactBlock) 3.5.dp else 6.dp
+                    horizontal = if (isCompactBlock) 4.5.dp else 8.dp,
+                    vertical = if (isCompactBlock) 4.5.dp else 6.dp
                 ),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(1.5.dp)
         ) {
-            Text(
-                text = if (isCompactBlock) (examCourse?.shortName ?: "EXAM") else "${examCourse?.shortName?.let { "$it: " } ?: ""}${exam.title}",
-                color = if (isCompactBlock) examStyle.title else examStyle.expandedTitle,
-                fontSize = if (isCompactBlock) 9.5.sp else 12.sp,
-                fontWeight = FontWeight.Bold,
-                textDecoration = if (exam.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
-                maxLines = if (isCompactBlock) 1 else 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (isCompactBlock && cardHeight >= 30.dp) {
+            if (isCompactBlock) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = examCourse?.shortName?.takeIf { it.isNotBlank() } ?: "EXAM",
+                        color = examStyle.title,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textDecoration = if (exam.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = if (exam.isCompleted) Icons.Default.CheckCircle else Icons.Default.Star,
+                        contentDescription = null,
+                        tint = examAccent,
+                        modifier = Modifier.size(8.dp)
+                    )
+                }
+                if (cardHeight >= 30.dp) {
+                    Text(
+                        text = exam.title,
+                        color = examStyle.subtitle,
+                        fontSize = 8.5.sp,
+                        maxLines = if (cardHeight >= 46.dp) 2 else 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else {
                 Text(
-                    text = exam.title,
-                    color = examStyle.subtitle,
-                    fontSize = 8.5.sp,
-                    maxLines = 1,
+                    text = "${examCourse?.shortName?.let { "$it: " } ?: ""}${exam.title}",
+                    color = examStyle.expandedTitle,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textDecoration = if (exam.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -448,7 +460,9 @@ internal fun ScheduleTaskCard(
         isDark = isDark,
         isSuspended = isDone
     )
-    val taskShape = RoundedCornerShape(cornerRadius)
+    val resolvedTaskCorner = if (isCompactBlock) 8.dp else maxOf(cornerRadius, 12.dp)
+    val taskShape = RoundedCornerShape(resolvedTaskCorner)
+    val dashColor = taskStyle.stripe.copy(alpha = if (isDone) 0.35f else 0.55f)
     val taskBlockBounds = remember { object { var rect = Rect.Zero } }
     Box(
         modifier = Modifier
@@ -458,45 +472,82 @@ internal fun ScheduleTaskCard(
             .onGloballyPositioned { if (it.isAttached) taskBlockBounds.rect = it.boundsInWindow() }
             .clip(taskShape)
             .background(taskStyle.fill)
-            .border(0.65.dp, taskStyle.border, taskShape)
+            .drawWithContent {
+                drawContent()
+                val strokePx = 0.75.dp.toPx()
+                val inset = strokePx / 2f
+                val cornerPx = resolvedTaskCorner.toPx()
+                drawRoundRect(
+                    color = dashColor,
+                    topLeft = Offset(inset, inset),
+                    size = Size(size.width - strokePx, size.height - strokePx),
+                    cornerRadius = CornerRadius(cornerPx, cornerPx),
+                    style = Stroke(
+                        width = strokePx,
+                        pathEffect = PathEffect.dashPathEffect(
+                            if (isCompactBlock) floatArrayOf(3.dp.toPx(), 2.dp.toPx())
+                            else floatArrayOf(3.5.dp.toPx(), 2.5.dp.toPx())
+                        )
+                    )
+                )
+            }
             .clickable {
                 onClick(taskBlockBounds.rect)
             }
     ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .width(if (isCompactBlock) 3.dp else 3.5.dp)
-                .fillMaxHeight()
-                .background(taskStyle.stripe)
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    start = if (isCompactBlock) 6.dp else 9.dp,
-                    end = if (isCompactBlock) 3.dp else 6.dp,
-                    top = if (isCompactBlock) 3.5.dp else 5.5.dp,
-                    bottom = if (isCompactBlock) 3.5.dp else 5.dp
-                ),
-            verticalArrangement = Arrangement.spacedBy(1.5.dp)
-        ) {
-            Text(
-                text = if (isCompactBlock) (taskCourse?.shortName ?: "TASK") else task.title,
-                color = if (isCompactBlock) taskStyle.title else taskStyle.expandedTitle,
-                fontSize = if (isCompactBlock) 9.5.sp else 11.sp,
-                fontWeight = FontWeight.Bold,
-                textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (isCompactBlock && cardHeight >= 28.dp) {
+        if (isCompactBlock) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 3.5.dp, vertical = 3.5.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(2.5.dp)
+            ) {
+                Icon(
+                    imageVector = if (isDone) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                    contentDescription = null,
+                    tint = taskStyle.stripe,
+                    modifier = Modifier
+                        .padding(top = 1.dp)
+                        .size(8.dp)
+                )
                 Text(
                     text = task.title,
-                    color = taskStyle.subtitle,
-                    fontSize = 8.5.sp,
+                    color = taskStyle.title,
+                    fontSize = 8.sp,
+                    lineHeight = 9.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
+                    maxLines = if (cardHeight >= 26.dp) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = if (isDone) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                    contentDescription = null,
+                    tint = taskStyle.stripe,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(11.dp)
+                )
+                Text(
+                    text = task.title,
+                    color = taskStyle.expandedTitle,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }

@@ -133,5 +133,29 @@ half4 main(float2 coord) {
         result = clamp(result + rainbow * rimEnergy * 0.24, float3(0.0), float3(1.0));
     }
 
+    // Crisp floating chrome rim matching live iOS 27.2 measurements:
+    // - Dark mode: razor-sharp symmetric top/bottom specular bevel (90 -> 73 -> 59 -> 43 -> 36 -> 32/255)
+    //   with clean neutral vertical capsule ends (no double-blackened outer border erasing the rim).
+    // - Light mode: crisp subtle grey hairline outside a soft bright white inner bevel.
+    if (contourDirectionality < 0.05) {
+        float pxPerDpEst = max(contourWidth, 1.0);
+        float inDpEst = inward / pxPerDpEst;
+        float topBotWeight = smoothstep(0.08, 0.88, abs(normalXY.y));
+        float isLightChrome = step(0.5, dot(emissionColor, LUMA_WEIGHTS));
+        if (isLightChrome > 0.5) {
+            float outerLine = 1.0 - clamp(inward / max(contourWidth * 0.70, 1.0), 0.0, 1.0);
+            float innerGlow = clamp(1.0 - abs(inDpEst - 1.1) / 0.85, 0.0, 1.0) * (0.45 + 0.55 * topBotWeight);
+            result = clamp(result + float3(innerGlow * 0.08), float3(0.0), float3(1.0));
+            result *= (1.0 - outerLine * contourAlpha * 0.85);
+        } else {
+            // Re-base onto un-darkened baseColor so top/bottom rim hits exact 90/255 -> 32/255 curve
+            float bevelTight = exp(-inDpEst / 0.62);
+            float bevelTail = exp(-inDpEst / 2.65);
+            float bevelLevel = (bevelTight * 0.205 + bevelTail * 0.032) * (0.04 + 0.96 * topBotWeight);
+            float sideSoft = exp(-inDpEst / 0.55) * 0.012 * (1.0 - topBotWeight);
+            result = clamp(baseColor + float3(bevelLevel + sideSoft), float3(0.0), float3(1.0));
+        }
+    }
+
     return half4(half3(result * srcA), half(srcA));
 }

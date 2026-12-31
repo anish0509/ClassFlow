@@ -15,6 +15,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import com.anish18.classflow.core.alarm.AlarmScheduler
 import com.anish18.classflow.core.data.repository.AppSettings
 import com.anish18.classflow.core.data.repository.TimetableRepository
+import com.anish18.classflow.core.designsystem.display.HighRefreshRate
 import com.anish18.classflow.core.designsystem.theme.ThemeState
 import com.anish18.classflow.core.designsystem.theme.UniTimetableTheme
 import com.anish18.classflow.core.widgets.ClassesWidgetReceiver
@@ -38,9 +39,17 @@ class MainActivity : ComponentActivity() {
 
     private val destinationFlow = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     private var lastNotificationDateCheck: java.time.LocalDate? = null
+    private val displayListener = object : android.hardware.display.DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            HighRefreshRate.apply(this@MainActivity, window)
+        }
+    }
 
     override fun onResume() {
         super.onResume()
+        HighRefreshRate.apply(this, window)
         val today = java.time.LocalDate.now()
         val dayChanged = lastNotificationDateCheck != today
         lastNotificationDateCheck = today
@@ -91,6 +100,19 @@ class MainActivity : ComponentActivity() {
         destinationFlow.value = intent.getStringExtra("destination")
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            HighRefreshRate.apply(this, window)
+        }
+    }
+
+    override fun onDestroy() {
+        getSystemService(android.hardware.display.DisplayManager::class.java)
+            ?.unregisterDisplayListener(displayListener)
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -98,6 +120,9 @@ class MainActivity : ComponentActivity() {
         )
         WindowCompat.setDecorFitsSystemWindows(window, false)
         super.onCreate(savedInstanceState)
+        HighRefreshRate.apply(this, window)
+        getSystemService(android.hardware.display.DisplayManager::class.java)
+            ?.registerDisplayListener(displayListener, null)
         
         destinationFlow.value = intent?.getStringExtra("destination")
 

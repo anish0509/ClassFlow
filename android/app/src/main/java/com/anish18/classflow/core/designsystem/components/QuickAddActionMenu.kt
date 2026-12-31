@@ -99,6 +99,7 @@ fun LiquidFloatingActionOrb(
     liquidBackdrop: LiquidGlassBackdrop = LocalLiquidGlassBackdrop.current ?: remember(backdrop) { backdrop.toLiquidGlassBackdrop() },
     onButtonPositioned: ((Rect) -> Unit)? = null,
     pulseKey: Any? = null,
+    chromeAlpha: (() -> Float)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val density = LocalDensity.current
@@ -142,29 +143,6 @@ fun LiquidFloatingActionOrb(
             .graphicsLayer {
                 alpha = if (originHidden) 0f else 1f
             }
-            .drawLiquidGlass(
-                backdrop = effectiveLiquidGlassBackdrop,
-                shape = { LiquidCapsule() },
-                specular = if (LiquidGlass.supportsRefraction) null else {
-                    { glassFallbackSpecular(!isDark) }
-                },
-                depthShadow = { floatingChromeDepthShadow(!isDark) },
-                layerBlock = {
-                    with(buttonMotion) { applyTransform(extraScale = pulseScale.value) }
-                },
-                effects = {
-                    applyFloatingChromeGlass(
-                        density = density,
-                        isLightTheme = !isDark,
-                    )
-                },
-                onDrawSurface = if (LiquidGlass.supportsRefraction) null else {
-                    { drawRect(glassFallbackSurfaceColor(!isDark)) }
-                }
-            )
-            .then(
-                if (originHidden) Modifier else Modifier.liquidGlassButtonHighlight(buttonMotion) { CircleShape }
-            )
             .liquidGlassButtonInput(
                 motion = buttonMotion,
                 enabled = !originHidden,
@@ -173,8 +151,47 @@ fun LiquidFloatingActionOrb(
                 onClick = onClick
             ),
         contentAlignment = Alignment.Center,
-        content = content
-    )
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    alpha = (chromeAlpha?.invoke() ?: 1f).coerceIn(0f, 1f)
+                }
+                .drawLiquidGlass(
+                    backdrop = effectiveLiquidGlassBackdrop,
+                    shape = { LiquidCapsule() },
+                    specular = if (LiquidGlass.supportsRefraction) null else {
+                        { glassFallbackSpecular(!isDark) }
+                    },
+                    depthShadow = { floatingChromeDepthShadow(!isDark) },
+                    layerBlock = {
+                        with(buttonMotion) { applyTransform(extraScale = pulseScale.value) }
+                    },
+                    effects = {
+                        applyFloatingChromeGlass(
+                            density = density,
+                            isLightTheme = !isDark,
+                        )
+                    },
+                    onDrawSurface = if (LiquidGlass.supportsRefraction) null else {
+                        { drawRect(glassFallbackSurfaceColor(!isDark)) }
+                    }
+                )
+                .then(
+                    if (originHidden) Modifier else Modifier.liquidGlassButtonHighlight(buttonMotion) { CircleShape }
+                )
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    with(buttonMotion) { applyTransform(extraScale = pulseScale.value) }
+                },
+            contentAlignment = Alignment.Center,
+            content = content
+        )
+    }
 }
 
 /**

@@ -8,6 +8,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastCoerceAtLeast
 import androidx.compose.ui.util.fastCoerceAtMost
 import com.anish18.classflow.core.designsystem.glass.agsl.LiquidGlassEffectProvider
+import com.anish18.classflow.core.designsystem.glass.agsl.internal.LiquidIconLensShader
+import com.anish18.classflow.core.designsystem.glass.agsl.internal.LiquidLoupeDomeShader
 import com.anish18.classflow.core.designsystem.glass.agsl.internal.LiquidRectRefractionDispersionShader
 import com.anish18.classflow.core.designsystem.glass.agsl.internal.LiquidRectRefractionShader
 import com.anish18.classflow.core.designsystem.glass.agsl.internal.LiquidShaderEffect
@@ -71,6 +73,56 @@ fun LiquidGlassEffectProvider.liquidLens(
     }
     val effect = LiquidShaderEffect(shader, "content") ?: return
     effect(effect)
+}
+
+/**
+ * Finite-slope meniscus lens (`pow(t, 2.2)`) tuned specifically for refracting isolated
+ * active tab glyphs inside the floating loupe without infinite-slope edge tearing.
+ */
+fun LiquidGlassEffectProvider.liquidIconLens(
+    @FloatRange(from = 0.0) refractionHeight: Float,
+    @FloatRange(from = 0.0) refractionAmount: Float,
+    isLightTheme: Boolean = false,
+) {
+    if (!isAGSLShaderSupported()) return
+    if (refractionHeight <= 0f || refractionAmount <= 0f) return
+    if (!size.isSpecified) return
+    val radii = cornerRadii ?: return
+    val shader = obtainAGSLShader("LiquidIconLens", LiquidIconLensShader).apply {
+        setFloatUniform("size", size.width, size.height)
+        setFloatUniform("offset", -padding, -padding)
+        setFloatUniform("cornerRadii", radii)
+        setFloatUniform("refractionHeight", refractionHeight)
+        setFloatUniform("refractionAmount", refractionAmount)
+        setFloatUniform("isLight", if (isLightTheme) 1f else 0f)
+    }
+    LiquidShaderEffect(shader, "content")?.let { effect(it) }
+}
+
+/**
+ * Single-pass thick-glass plano-convex loupe dome shader matching iOS 27.2's
+ * Liquid Glass tab bar indicator: curved bow-tie overhang refraction, jet-black
+ * overhang cavities, 3D corner bevel trough, razor-thin outer contact line,
+ * crisp specular glass shell rim, inner bar crease caustic, and subtle real RGB
+ * optical dispersion along the lens meniscus.
+ */
+fun LiquidGlassEffectProvider.liquidLoupeDome(
+    @FloatRange(from = 0.0, to = 1.0) pressProgress: Float,
+    isLightTheme: Boolean,
+    densityPx: Float,
+) {
+    if (!isAGSLShaderSupported()) return
+    if (!size.isSpecified) return
+    val radii = cornerRadii ?: return
+    val shader = obtainAGSLShader("LiquidLoupeDome", LiquidLoupeDomeShader).apply {
+        setFloatUniform("size", size.width, size.height)
+        setFloatUniform("offset", -padding, -padding)
+        setFloatUniform("cornerRadii", radii)
+        setFloatUniform("pressProgress", pressProgress.coerceIn(0f, 1f))
+        setFloatUniform("isLight", if (isLightTheme) 1f else 0f)
+        setFloatUniform("densityPx", densityPx.coerceAtLeast(1f))
+    }
+    LiquidShaderEffect(shader, "content")?.let { effect(it) }
 }
 
 internal val LiquidGlassEffectProvider.cornerRadii: FloatArray?

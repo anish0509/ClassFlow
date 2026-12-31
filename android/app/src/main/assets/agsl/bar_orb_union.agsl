@@ -1,0 +1,131 @@
+uniform shader content;
+
+uniform float2 size;
+uniform float4 barRect;   // left, top, right, bottom in px
+uniform float3 orbCircle; // cx, cy, radius in px
+uniform float smoothK;    // polynomial smin blending radius in px
+uniform float isLight;    // 1.0 light, 0.0 dark
+uniform float holdLift;   // 0..1 hold luminosity lift
+uniform float rimPx;      // hairline rim width in px
+uniform float densityPx;  // px per dp
+
+float sdCapsuleHoriz(float2 p, float4 rect) {
+    float2 center = 0.5 * (rect.xy + rect.zw);
+    float2 halfExt = 0.5 * (rect.zw - rect.xy);
+    float r = max(min(halfExt.x, halfExt.y), 1.0);
+    float2 q = abs(p - center) - (halfExt - float2(r));
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+float smin(float a, float b, float k) {
+    if (k <= 0.001) return min(a, b);
+    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+    return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+float unionSd(float2 p) {
+    float db = sdCapsuleHoriz(p, barRect);
+    float do_ = length(p - orbCircle.xy) - orbCircle.z;
+    return smin(db, do_, smoothK);
+}
+
+float glassArcLift(float x) {
+    return 1.0 - sqrt(max(0.0, 1.0 - x * x));
+}
+
+half4 main(float2 coord) {
+    float db = sdCapsuleHoriz(coord, barRect);
+    float do_ = length(coord - orbCircle.xy) - orbCircle.z;
+    float sd = smin(db, do_, smoothK);
+    if (sd > 1.5) {
+        return half4(0.0);
+    }
+
+    float pxPerDp = max(densityPx, 1.0);
+    float cov = smoothstep(0.9, -0.7, sd);
+    float inward = max(-sd, 0.0);
+
+    // Estimate surface normal via central differences for clean uniform wrap rim & lens refraction.
+    // Divide -sd by local gradient magnitude so smin saddle points do not collapse inward distance.
+    float2 grad = float2(
+        unionSd(coord + float2(1.0, 0.0)) - unionSd(coord - float2(1.0, 0.0)),
+        unionSd(coord + float2(0.0, 1.0)) - unionSd(coord - float2(0.0, 1.0))
+    );
+    float gLen = max(length(grad), 1e-4);
+    float2 n = grad / gLen;
+    float gradMag = max(gLen * 0.5, 0.12);
+    float trueInward = inward / gradMag;
+
+    // 1. Reverted to HEAD (`0175295`) bottom-bar refraction: 12.dp bevel, 22.dp circular-arc lens
+    float bevel = 12.0 * pxPerDp;
+    float amount = 22.0 * pxPerDp;
+    float2 sampleCoord = coord;
+    if (trueInward < bevel) {
+        float t = clamp(1.0 - trueInward / bevel, 0.0, 1.0);
+        // Attenuate smoothly right inside the neck saddle so pixels never tear
+        float saddleDamp = clamp(gLen * 0.5, 0.0, 1.0);
+        float d = glassArcLift(t) * amount * saddleDamp;
+        sampleCoord = coord - n * d;
+    }
+    float2 lo = float2(0.5);
+    float2 hi = max(size - float2(0.5), lo);
+    float2 span = max(hi - lo, float2(0.001));
+    float2 mirrored = lo + span - abs(span - abs(sampleCoord - lo));
+    sampleCoord = clamp(mirrored, lo, hi);
+
+    half4 sampled = content.eval(sampleCoord);
+    float srcA = clamp(float(sampled.a), 0.0, 1.0);
+    float3 bg = srcA > 0.001 ? clamp(float3(sampled.rgb) / srcA, 0.0, 1.0) : float3(0.0);
+    float bgLum = dot(bg, float3(0.2126, 0.7152, 0.0722));
+
+    // Region masks matching live iOS 27.2: bar swells and lifts (Dark 43 / Light 255),
+    // neck pinches darkly (Dark 31 / Light 241), + orb stays stationary (Dark 32 / Light 245).
+    float orbW = smoothstep(-18.0, 18.0, db - do_);
+    float neckD = (db - do_) / 28.0;
+    float neckW = exp(-0.5 * neckD * neckD);
+
+    float3 body;
+    if (isLight > 0.5) {
+        // Match HEAD (`0175295`) regularLight glass transmittance (0.4032 emission, 0.5994 transmittance)
+        float barBase = mix(0.4032, 0.44, holdLift);
+        float orbBase = 0.4032;
+        float veil = mix(barBase, orbBase, orbW);
+        float3 whiteWash = float3(mix(0.957, 1.0, holdLift * (1.0 - orbW)));
+        body = mix(bg, whiteWash, veil);
+        body = mix(body, float3(241.0 / 255.0, 241.0 / 255.0, 247.0 / 255.0), 0.20 * neckW * holdLift);
+
+        // Inner bright white hairline right inside outer grey contact border
+        float rimDist = abs(trueInward - 1.1 * pxPerDp) / max(0.58 * pxPerDp, 0.9);
+        float innerRim = clamp(1.0 - rimDist, 0.0, 1.0) * (0.50 + 0.50 * abs(n.y)) * (1.0 - 0.55 * neckW);
+        body = clamp(body + float3(innerRim * 0.15), 0.0, 1.0);
+
+        // Crisp iOS 27.2 outer grey border (~RGB 215..225 over #F2F2F7)
+        float outerLine = 1.0 - clamp(trueInward / max(0.70 * pxPerDp, 1.1), 0.0, 1.0);
+        body *= (1.0 - 0.12 * outerLine);
+    } else {
+        float barEmission = mix(32.5 / 255.0, 44.5 / 255.0, holdLift);
+        float orbEmission = 32.5 / 255.0;
+        float emission = mix(barEmission, orbEmission, orbW);
+        emission = mix(emission, 31.0 / 255.0, 0.70 * neckW * holdLift);
+
+        // Match HEAD (`0175295`) regularDark glass transmittance (0.52625 transmittance, 0.583 lift, 1.005 chroma)
+        float liftLum = clamp(bgLum * (1.0 + 0.583 * (1.0 - bgLum)), 0.0, 1.0);
+        float3 neutral = float3(liftLum * 0.52625) + (bg - float3(bgLum)) * 1.005;
+        body = clamp(float3(emission) + neutral, 0.0, 1.0);
+
+        // Exact iOS 27.2 symmetric outer top/bottom specular bevel (90 rest -> 107 hold, exponential tail)
+        // without darkening the outer pixel back down.
+        float inDpU = trueInward / pxPerDp;
+        float topBotW = smoothstep(0.08, 0.88, abs(n.y)) * (1.0 - 0.72 * neckW);
+        float barAmp = mix(0.205, 0.245, holdLift);
+        float orbAmp = 0.190;
+        float amp = mix(barAmp, orbAmp, orbW);
+        float bevelTight = exp(-inDpU / 0.62);
+        float bevelTail = exp(-inDpU / 2.65);
+        float bevelLevel = (bevelTight * amp + bevelTail * 0.032) * (0.06 + 0.94 * topBotW);
+        float sideSoft = exp(-inDpU / 0.55) * 0.014 * (1.0 - topBotW) * (1.0 - 0.70 * neckW);
+        body = clamp(body + float3(bevelLevel + sideSoft), 0.0, 1.0);
+    }
+
+    return half4(half3(body * cov), half(cov));
+}

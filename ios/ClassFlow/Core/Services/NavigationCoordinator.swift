@@ -12,6 +12,7 @@ public enum ActiveSheet: Identifiable, Equatable {
     case addSemester
     case addHoliday
     case ai
+    case geminiSetup
     case courseDetail(Course)
     
     public var id: String {
@@ -27,6 +28,7 @@ public enum ActiveSheet: Identifiable, Equatable {
         case .addSemester: return "addSemester"
         case .addHoliday: return "addHoliday"
         case .ai: return "ai"
+        case .geminiSetup: return "geminiSetup"
         case .courseDetail(let c): return "course_\(c.id)"
         }
     }
@@ -69,6 +71,10 @@ public final class NavigationCoordinator: ObservableObject {
     public var showingAiSheet: Bool {
         get { activeSheet == .ai }
         set { activeSheet = newValue ? .ai : nil }
+    }
+    public var showingGeminiSetupSheet: Bool {
+        get { activeSheet == .geminiSetup }
+        set { activeSheet = newValue ? .geminiSetup : nil }
     }
     public var selectedCourseForDetail: Course? {
         get {

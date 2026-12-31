@@ -153,6 +153,8 @@ public struct ContentView: View {
                     AddHolidayDialog()
                 case .ai:
                     FlowAiView()
+                case .geminiSetup:
+                    GeminiSetupSheet()
                 case .courseDetail(let course):
                     CourseDetailView(course: course)
                 }

@@ -1,0 +1,66 @@
+uniform shader content;
+
+uniform float2 size;
+uniform float2 offset;
+uniform float4 cornerRadii;
+uniform float refractionHeight;
+uniform float refractionAmount;
+uniform float isLight;
+
+float2 sampleClamped(float2 coord) {
+    float2 lo = float2(0.5);
+    float2 hi = max(size - 2.0 * offset - float2(0.5), lo);
+    return clamp(coord, lo, hi);
+}
+
+half4 main(float2 coord) {
+    float2 halfSize = size * 0.5;
+    float2 centered = (coord + offset) - halfSize;
+    float radius = glassCornerRadiusAt(centered, cornerRadii);
+    float halfMinor = max(min(halfSize.x, halfSize.y), 0.001);
+    float bevel = min(refractionHeight, halfMinor * 0.92);
+    float sd = glassSdRoundRect(centered, halfSize, radius);
+
+    if (sd > 0.5 || -sd >= bevel || bevel <= 0.001 || refractionAmount <= 0.001) {
+        return content.eval(sampleClamped(coord));
+    }
+
+    float inward = max(-sd, 0.0);
+    float t = clamp(1.0 - inward / bevel, 0.0, 1.0);
+    // Smooth finite-slope meniscus with normalized 7-tap spectral dispersion (R,O,Y,G,C,B,V).
+    float bend = pow(max(t, 0.0001), 1.95);
+    float2 rawGrad = glassGradSdRoundRect(centered, halfSize, min(radius * 1.5, halfMinor));
+    float gLen = length(rawGrad);
+    float2 grad = gLen > 1e-4 ? (rawGrad / gLen) : float2(0.0);
+    float2 baseDisp = -grad * (bend * refractionAmount);
+
+    half4 s0 = content.eval(sampleClamped(coord + baseDisp * 0.25)); // Red
+    half4 s1 = content.eval(sampleClamped(coord + baseDisp * 0.37)); // Orange
+    half4 s2 = content.eval(sampleClamped(coord + baseDisp * 0.50)); // Yellow
+    half4 s3 = content.eval(sampleClamped(coord + baseDisp * 0.62)); // Green
+    half4 s4 = content.eval(sampleClamped(coord + baseDisp * 0.75)); // Cyan
+    half4 s5 = content.eval(sampleClamped(coord + baseDisp * 0.87)); // Blue
+    half4 s6 = content.eval(sampleClamped(coord + baseDisp * 1.00)); // Violet
+
+    float r = float(s0.r) * 0.56 + float(s1.r) * 0.34 + float(s2.r) * 0.10;
+    float g = float(s2.g) * 0.22 + float(s3.g) * 0.52 + float(s4.g) * 0.26;
+    float b = float(s4.b) * 0.14 + float(s5.b) * 0.38 + float(s6.b) * 0.48;
+
+    float aR = float(s0.a) * 0.56 + float(s1.a) * 0.34 + float(s2.a) * 0.10;
+    float aG = float(s2.a) * 0.22 + float(s3.a) * 0.52 + float(s4.a) * 0.26;
+    float aB = float(s4.a) * 0.14 + float(s5.a) * 0.38 + float(s6.a) * 0.48;
+    float outA = clamp(max(aR, max(aG, aB)), 0.0, 1.0);
+
+    // Fix premultiplied-alpha dark-green/black stain in Light mode: missing-channel
+    // taps over transparent background represent WHITE light (1.0), not black (0.0),
+    // splitting blue icons cleanly into luminous sky-cyan / lavender-pink like iOS 27.2.
+    if (isLight > 0.5) {
+        r += max(outA - aR, 0.0);
+        g += max(outA - aG, 0.0);
+        b += max(outA - aB, 0.0);
+    }
+
+    float clipA = smoothstep(0.5, -0.5, sd);
+    float3 outRgb = clamp(float3(r, g, b), float3(0.0), float3(outA));
+    return half4(half3(outRgb * clipA), half(outA * clipA));
+}

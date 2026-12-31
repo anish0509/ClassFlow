@@ -114,6 +114,7 @@ enum WeekDayLayout {
 }
 
 struct WeekBlockStyle {
+    let accent: Color
     let fill: Color
     let border: Color
     let stripe: Color
@@ -125,67 +126,65 @@ struct WeekBlockStyle {
         hex: String,
         isDark: Bool,
         isSuspended: Bool,
-        isEmphasizedBorder: Bool = false
+        isEmphasizedBorder: Bool = false,
+        isExam: Bool = false
     ) -> WeekBlockStyle {
         let (r, g, b) = parseRGB(hex: hex)
         let (h, s, v) = rgbToHSV(r: r, g: g, b: b)
         let isChromatic = s > 0.12
 
         if isDark {
-            let accentSat = isChromatic ? min(0.94, max(0.52, s * 1.06)) : s
-            let accentVal = max(0.92, v)
+            let accentSat = isChromatic ? min(0.92, max(0.58, s * 1.06)) : s
+            let accentVal = max(0.96, v)
             let (ar, ag, ab) = hsvToRGB(h: h, s: accentSat, v: accentVal)
             let accent = Color(red: ar, green: ag, blue: ab)
-            let t = isSuspended ? 0.11 : 0.25
-            let base = 16.0 / 255.0
-            let baseB = 19.0 / 255.0
-            let fill = Color(
-                red: base + (ar - base) * t,
-                green: base + (ag - base) * t,
-                blue: baseB + (ab - baseB) * t
-            )
-            let borderAlpha: Double = isEmphasizedBorder ? 0.78 : (isSuspended ? 0.28 : 0.46)
+            let fillAlpha: Double = isSuspended ? 0.16 : (isExam ? 0.38 : 0.32)
+            let fill = accent.opacity(fillAlpha)
+            let borderAlpha: Double = isEmphasizedBorder ? 0.78 : (isSuspended ? 0.22 : (isExam ? 0.48 : 0.38))
             let title = Color(
-                red: ar + (1.0 - ar) * 0.36,
-                green: ag + (1.0 - ag) * 0.36,
-                blue: ab + (1.0 - ab) * 0.36
-            ).opacity(isSuspended ? 0.60 : 1.0)
+                red: ar + (1.0 - ar) * 0.56,
+                green: ag + (1.0 - ag) * 0.56,
+                blue: ab + (1.0 - ab) * 0.56
+            ).opacity(isSuspended ? 0.62 : 1.0)
+            let subtitle = Color(
+                red: ar + (1.0 - ar) * 0.76,
+                green: ag + (1.0 - ag) * 0.76,
+                blue: ab + (1.0 - ab) * 0.76
+            ).opacity(isSuspended ? 0.48 : 0.88)
             return WeekBlockStyle(
+                accent: accent,
                 fill: fill,
                 border: accent.opacity(borderAlpha),
-                stripe: accent.opacity(isSuspended ? 0.48 : 0.98),
+                stripe: accent.opacity(isSuspended ? 0.50 : 0.96),
                 title: title,
-                expandedTitle: Color.white.opacity(isSuspended ? 0.62 : 0.96),
-                subtitle: Color.white.opacity(isSuspended ? 0.45 : 0.78)
+                expandedTitle: Color.white.opacity(isSuspended ? 0.64 : 0.98),
+                subtitle: subtitle
             )
         } else {
-            let accentSat = isChromatic ? min(0.92, max(0.45, s * 1.04)) : s
-            let accentVal = min(0.86, v)
+            let accentSat = isChromatic ? min(0.92, max(0.50, s * 1.05)) : s
+            let accentVal = min(0.88, v)
             let (ar, ag, ab) = hsvToRGB(h: h, s: accentSat, v: accentVal)
             let accent = Color(red: ar, green: ag, blue: ab)
-            let t = isSuspended ? 0.08 : 0.15
-            let fill = Color(
-                red: 1.0 + (ar - 1.0) * t,
-                green: 1.0 + (ag - 1.0) * t,
-                blue: 1.0 + (ab - 1.0) * t
-            )
-            let borderAlpha: Double = isEmphasizedBorder ? 0.68 : (isSuspended ? 0.22 : 0.34)
-            let titleSat = isChromatic ? max(0.62, s) : s
-            let titleVal = min(0.46, v)
+            let fillAlpha: Double = isSuspended ? 0.11 : (isExam ? 0.26 : 0.21)
+            let fill = accent.opacity(fillAlpha)
+            let borderAlpha: Double = isEmphasizedBorder ? 0.62 : (isSuspended ? 0.18 : (isExam ? 0.34 : 0.26))
+            let titleSat = isChromatic ? max(0.68, s) : s
+            let titleVal = min(0.42, v)
             let (tr, tg, tb) = hsvToRGB(h: h, s: titleSat, v: titleVal)
             let title = Color(red: tr, green: tg, blue: tb).opacity(isSuspended ? 0.58 : 1.0)
-            let darkBase = 28.0 / 255.0
+            let darkBase = 24.0 / 255.0
             let subtitle = Color(
-                red: tr + (darkBase - tr) * 0.35,
-                green: tg + (darkBase - tg) * 0.35,
-                blue: tb + (darkBase - tb) * 0.35
-            ).opacity(isSuspended ? 0.45 : 0.78)
+                red: tr + (darkBase - tr) * 0.28,
+                green: tg + (darkBase - tg) * 0.28,
+                blue: tb + (darkBase - tb) * 0.28
+            ).opacity(isSuspended ? 0.46 : 0.82)
             return WeekBlockStyle(
+                accent: accent,
                 fill: fill,
                 border: accent.opacity(borderAlpha),
                 stripe: accent.opacity(isSuspended ? 0.45 : 0.95),
                 title: title,
-                expandedTitle: Color(red: 17.0 / 255.0, green: 17.0 / 255.0, blue: 19.0 / 255.0).opacity(isSuspended ? 0.58 : 0.95),
+                expandedTitle: Color(red: 17.0 / 255.0, green: 17.0 / 255.0, blue: 19.0 / 255.0).opacity(isSuspended ? 0.58 : 0.96),
                 subtitle: subtitle
             )
         }

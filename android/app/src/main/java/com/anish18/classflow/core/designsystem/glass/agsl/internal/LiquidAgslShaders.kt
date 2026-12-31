@@ -27,3 +27,15 @@ internal val LiquidPressRippleShader: String
 @get:Language("AGSL")
 internal val GlassMaterialShader: String
     get() = GlassAgslAssets.load("glass_material.agsl", ROUNDED_RECT_SDF)
+
+@get:Language("AGSL")
+internal val LiquidIconLensShader: String
+    get() = GlassAgslAssets.load("liquid_icon_lens.agsl", ROUNDED_RECT_SDF)
+
+@get:Language("AGSL")
+internal val LiquidLoupeDomeShader: String
+    get() = GlassAgslAssets.load("liquid_loupe_dome.agsl", ROUNDED_RECT_SDF)
+
+@get:Language("AGSL")
+internal val BarOrbUnionShader: String
+    get() = GlassAgslAssets.load("bar_orb_union.agsl")

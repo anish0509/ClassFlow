@@ -137,6 +137,8 @@ object GlassMaterialPresets {
         contourStrength: Float = 0.43f,
         bevelShadowStrength: Float = 0.036f,
         rimWrap: Float = 0f,
+        contourDirectionality: Float = 0.77f,
+        contourWidthDp: Dp = 0.75.dp,
     ): GlassMaterialParams {
         val t = tintAmount.coerceIn(0f, 1f)
         return GlassMaterialParams(
@@ -154,7 +156,8 @@ object GlassMaterialPresets {
             glintVibrancy = 2.85f,
             rimWrap = rimWrap,
             contourStrength = contourStrength,
-            contourDirectionality = 0.77f,
+            contourWidthDp = contourWidthDp,
+            contourDirectionality = contourDirectionality,
             bevelShadowStrength = bevelShadowStrength,
         )
     }
@@ -166,6 +169,9 @@ object GlassMaterialPresets {
         contourStrength: Float? = null,
         bevelShadowStrength: Float = 0.036f,
         rimWrap: Float = 0f,
+        highlightWidthDp: Dp = 1.2.dp,
+        contourDirectionality: Float = 1f,
+        contourWidthDp: Dp = 0.75.dp,
     ): GlassMaterialParams {
         val t = tintAmount.coerceIn(0f, 1f)
         val transmittance = lerp(0.52625f, 0.2533f, t)
@@ -180,12 +186,14 @@ object GlassMaterialPresets {
             tintAmount = t,
             toneCurve = GlassToneCurves.Dark,
             lightIntensity = lightIntensity,
+            highlightWidthDp = highlightWidthDp,
             glintLuminance = 1.6f,
             glintFaceGain = 0f,
             glintVibrancy = 2.85f,
             rimWrap = rimWrap,
             contourStrength = (contourStrength ?: (0.88f * contourScale)).coerceIn(0f, 1f),
-            contourDirectionality = 1f,
+            contourWidthDp = contourWidthDp,
+            contourDirectionality = contourDirectionality,
             bevelShadowStrength = bevelShadowStrength,
         )
     }
@@ -198,6 +206,9 @@ object GlassMaterialPresets {
         contourStrength: Float? = null,
         bevelShadowStrength: Float = 0.036f,
         rimWrap: Float = 0f,
+        highlightWidthDp: Dp = 1.2.dp,
+        contourDirectionality: Float? = null,
+        contourWidthDp: Dp = 0.75.dp,
     ): GlassMaterialParams =
         if (isLightTheme) {
             regularLight(
@@ -207,7 +218,9 @@ object GlassMaterialPresets {
                 contourStrength = contourStrength ?: 0.43f,
                 bevelShadowStrength = bevelShadowStrength,
                 rimWrap = rimWrap,
-            )
+                contourDirectionality = contourDirectionality ?: 0.77f,
+                contourWidthDp = contourWidthDp,
+            ).copy(highlightWidthDp = highlightWidthDp)
         } else {
             regularDark(
                 tint = tint,
@@ -216,6 +229,9 @@ object GlassMaterialPresets {
                 contourStrength = contourStrength,
                 bevelShadowStrength = bevelShadowStrength,
                 rimWrap = rimWrap,
+                highlightWidthDp = highlightWidthDp,
+                contourDirectionality = contourDirectionality ?: 1f,
+                contourWidthDp = contourWidthDp,
             )
         }
 
@@ -262,23 +278,24 @@ object GlassMaterialPresets {
     ): GlassMaterialParams {
         val p = pressProgress.coerceIn(0f, 1f)
         return GlassMaterialParams(
-            emissionColor = if (isLightTheme) Color.White else Color(216, 224, 240),
-            emissionAlpha = lerp(0f, if (isLightTheme) 0.025f else 0.012f, p),
+            emissionColor = if (isLightTheme) Color.White else Color(220, 226, 236),
+            emissionAlpha = lerp(0f, if (isLightTheme) 0.018f else 0.056f, p),
             transmittance = 1f,
             luminanceLift = 0f,
             chromaGain = lerp(1f, 1.08f, p),
             toneCurve = if (isLightTheme) GlassToneCurves.Light else GlassToneCurves.Dark,
-            lightIntensity = lerp(0.10f, if (isLightTheme) 0.65f else 0.70f, p),
-            highlightWidthDp = 1.05.dp,
-            glintLuminance = if (isLightTheme) 1.35f else 1.25f,
-            glintFaceGain = if (isLightTheme) 1.25f else 2.25f,
-            glintVibrancy = 1.65f,
-            glintBleed = 0.05f,
+            lightIntensity = lerp(0.10f, if (isLightTheme) 0.68f else 0.52f, p),
+            highlightWidthDp = 0.85.dp,
+            glintLuminance = if (isLightTheme) 1.40f else 0.98f,
+            glintFaceGain = if (isLightTheme) 1.25f else 0.55f,
+            glintVibrancy = 0f,
+            glintBleed = 0.02f,
             rimWrap = lerp(0.35f, 0.72f, p),
-            edgeIridescence = p * if (isLightTheme) 0.22f else 0.30f,
-            contourStrength = lerp(0f, 0.30f, p),
-            contourDirectionality = 1f,
-            bevelShadowStrength = if (isLightTheme) 0.015f * p else 0f,
+            edgeIridescence = 0f,
+            contourStrength = lerp(0f, if (isLightTheme) 0.44f else 0.50f, p),
+            contourWidthDp = if (isLightTheme) 1.0.dp else 1.15.dp,
+            contourDirectionality = if (isLightTheme) 0.85f else 0.62f,
+            bevelShadowStrength = if (isLightTheme) 0.024f * p else 0f,
         )
     }
 }
@@ -387,6 +404,9 @@ fun LiquidGlassEffectProvider.applyRegularGlass(
     contourStrength: Float? = null,
     bevelShadowStrength: Float = 0.036f,
     rimWrap: Float = 0f,
+    highlightWidthDp: Dp = 1.2.dp,
+    contourDirectionality: Float? = null,
+    contourWidthDp: Dp = 0.75.dp,
 ) {
     val blurPx = with(density) { frostDp.toPx() }
     if (blurPx > 0f) {
@@ -415,18 +435,22 @@ fun LiquidGlassEffectProvider.applyRegularGlass(
             contourStrength = contourStrength,
             bevelShadowStrength = bevelShadowStrength,
             rimWrap = rimWrap,
+            highlightWidthDp = highlightWidthDp,
+            contourDirectionality = contourDirectionality,
+            contourWidthDp = contourWidthDp,
         )
     )
 }
 
 /**
- * Shared floating chrome preset (bottom bar capsule, `+` orb, `🔍` orb) using crisp
- * `2.6.dp` frost and balanced `12.dp`/`22.dp` bevel refraction so underlying icons stay legible.
+ * Shared floating chrome preset (bottom bar capsule, `+` orb, `🔍` orb) using the
+ * original `2.6.dp` frost and `12.dp`/`22.dp` bevel refraction from `HEAD` (`0175295`)
+ * while preserving the crisp 360° outer contact border.
  */
 fun LiquidGlassEffectProvider.applyFloatingChromeGlass(
     density: Density,
     isLightTheme: Boolean,
-    lightIntensity: Float = 0.76f,
+    lightIntensity: Float = if (isLightTheme) 0.76f else 0.72f,
 ) {
     applyRegularGlass(
         density = density,
@@ -436,7 +460,12 @@ fun LiquidGlassEffectProvider.applyFloatingChromeGlass(
         refractionHeightDp = 12.dp,
         refractionAmountDp = 22.dp,
         lightIntensity = lightIntensity,
+        contourStrength = if (isLightTheme) 0.14f else 0.0f,
+        bevelShadowStrength = if (isLightTheme) 0.020f else 0.0f,
         rimWrap = 0.24f,
+        highlightWidthDp = if (isLightTheme) 1.05.dp else 1.0.dp,
+        contourDirectionality = 0f,
+        contourWidthDp = 1.0.dp,
     )
 }
 

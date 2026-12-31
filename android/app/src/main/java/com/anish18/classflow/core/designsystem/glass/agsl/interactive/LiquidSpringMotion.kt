@@ -15,6 +15,7 @@ import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -122,19 +123,20 @@ class LiquidSpringMotion(
         }
     }
 
-    fun press() {
+    fun press(targetProgress: Float = 1f) {
+        val clamped = targetProgress.coerceIn(0f, 1f)
         velocityTracker.resetTracking()
         releaseJob?.cancel()
         releaseJob = null
         pressJob?.cancel()
         pressJob = animationScope.launch {
-            launch { pressProgressAnimation.animateTo(1f, pressProgressAnimationSpec) }
-            launch { scaleXAnimation.animateTo(pressedScale, scaleXAnimationSpec) }
-            launch { scaleYAnimation.animateTo(pressedScaleY, scaleYAnimationSpec) }
+            launch { pressProgressAnimation.animateTo(clamped, pressProgressAnimationSpec) }
+            launch { scaleXAnimation.animateTo(initialScale + (pressedScale - initialScale) * clamped, scaleXAnimationSpec) }
+            launch { scaleYAnimation.animateTo(initialScale + (pressedScaleY - initialScale) * clamped, scaleYAnimationSpec) }
         }
     }
 
-    fun release(waitForTarget: Float = targetValue) {
+    fun release(waitForTarget: Float = targetValue, waitThreshold: Float = releaseWaitThreshold) {
         activeDragJob?.cancel()
         activeDragJob = null
         if (!isTraveling) {
@@ -143,9 +145,9 @@ class LiquidSpringMotion(
         releaseJob?.cancel()
         releaseJob = animationScope.launch {
             withFrameNanos { }
-            if (isTraveling && abs(valueAnimation.value - waitForTarget) > releaseWaitThreshold) {
+            if (isTraveling && abs(valueAnimation.value - waitForTarget) > waitThreshold) {
                 snapshotFlow { valueAnimation.value }
-                    .filter { abs(it - waitForTarget) <= releaseWaitThreshold || !isTraveling }
+                    .filter { abs(it - waitForTarget) <= waitThreshold || !isTraveling }
                     .first()
             }
             pressJob?.cancel()
@@ -175,8 +177,8 @@ class LiquidSpringMotion(
                 mutatorMutex.mutate {
                     var lastNanos = 0L
                     var vel = dragVelocityState.floatValue
-                    val omega = 30f
-                    val damping = 2f * 0.56f * omega
+                    val omega = 38f
+                    val damping = 2f * 0.82f * omega
                     while (coroutineContext.isActive && activeDragJob === currentJob) {
                         val now = withFrameNanos { it }
                         if (lastNanos == 0L) {
@@ -265,22 +267,34 @@ class LiquidSpringMotion(
         value: Float,
         initialVelocity: Float = dragVelocityState.floatValue,
         liftLoupe: Boolean = true,
+        liftPeak: Float = 0.94f,
+        glideDelayMs: Long = 0L,
     ) {
         val targetValue = value.coerceIn(valueRange)
         activeDragJob?.cancel()
         activeDragJob = null
         dragTargetValue = targetValue
-        val traveling = abs(valueAnimation.value - targetValue) > 0.08f
+        val travelDistance = abs(valueAnimation.value - targetValue)
+        val traveling = travelDistance > 0.08f
         val shouldPress = liftLoupe && traveling
         val shouldRelease = shouldPress ||
             pressJob?.isActive == true ||
             pressProgressAnimation.targetValue > 0.01f ||
             pressProgressAnimation.value > 0.01f
+        val dropThreshold = if (shouldPress) {
+            (travelDistance * 0.42f).coerceAtLeast(releaseWaitThreshold)
+        } else {
+            releaseWaitThreshold
+        }
         isTraveling = traveling
         animationScope.launch {
             mutatorMutex.mutate {
-                if (shouldPress) press()
-                if (shouldRelease) release(waitForTarget = targetValue)
+                if (shouldPress) {
+                    press(targetProgress = liftPeak)
+                    // Brief in-place lift anticipation matching iOS 27.2 TabView (frames 0..4).
+                    if (glideDelayMs > 0L) delay(glideDelayMs)
+                }
+                if (shouldRelease) release(waitForTarget = targetValue, waitThreshold = dropThreshold)
                 try {
                     valueAnimation.animateTo(
                         targetValue = targetValue,

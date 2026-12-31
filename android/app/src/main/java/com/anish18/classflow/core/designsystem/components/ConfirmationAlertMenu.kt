@@ -268,11 +268,12 @@ private fun LiquidAlertDialogContent(
     LaunchedEffect(Unit) {
         var lastNanos = 0L
         var startupFrames = 4
+        // Read animator scale once per menu session to avoid per-frame Binder IPC at 120/144Hz.
+        val animScale = runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }.getOrDefault(1f)
         while (true) {
             withFrameNanos { frameNanos ->
-                val animScale = runCatching {
-                    Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-                }.getOrDefault(1f)
                 val refreshRate = (view.display?.refreshRate ?: DefaultRefreshRate).coerceAtLeast(MinimumRefreshRate)
                 val interval = 1f / refreshRate
                 val elapsed = if (lastNanos == 0L) interval / 2f else (frameNanos - lastNanos) / 1_000_000_000f
